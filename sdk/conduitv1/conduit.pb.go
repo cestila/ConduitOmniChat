@@ -8252,6 +8252,504 @@ func (x *PluginDownloadMediaResponse) GetErrorMessage() string {
 	return ""
 }
 
+// GroupParticipant is one member of a group conversation, as served to clients.
+type GroupParticipant struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RemoteId      string                 `protobuf:"bytes,1,opt,name=remote_id,json=remoteId,proto3" json:"remote_id,omitempty"`    // Id del usuario en el proveedor
+	ContactId     string                 `protobuf:"bytes,2,opt,name=contact_id,json=contactId,proto3" json:"contact_id,omitempty"` // Contacto unificado vinculado, vacío si no se pudo resolver
+	DisplayName   string                 `protobuf:"bytes,3,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	Phone         string                 `protobuf:"bytes,4,opt,name=phone,proto3" json:"phone,omitempty"`
+	AvatarUrl     string                 `protobuf:"bytes,5,opt,name=avatar_url,json=avatarUrl,proto3" json:"avatar_url,omitempty"`
+	Role          string                 `protobuf:"bytes,6,opt,name=role,proto3" json:"role,omitempty"`                    // "owner", "admin", "member" o "unknown"
+	IsSelf        bool                   `protobuf:"varint,7,opt,name=is_self,json=isSelf,proto3" json:"is_self,omitempty"` // Es la cuenta propia que mira el panel
+	Provider      string                 `protobuf:"bytes,8,opt,name=provider,proto3" json:"provider,omitempty"`
+	AccountId     string                 `protobuf:"bytes,9,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	ChannelId     string                 `protobuf:"bytes,10,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"` // Canal 1:1 para iniciar chat, vacío si no se pudo resolver
+	Handle        string                 `protobuf:"bytes,11,opt,name=handle,proto3" json:"handle,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GroupParticipant) Reset() {
+	*x = GroupParticipant{}
+	mi := &file_conduit_proto_msgTypes[126]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GroupParticipant) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GroupParticipant) ProtoMessage() {}
+
+func (x *GroupParticipant) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[126]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GroupParticipant.ProtoReflect.Descriptor instead.
+func (*GroupParticipant) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{126}
+}
+
+func (x *GroupParticipant) GetRemoteId() string {
+	if x != nil {
+		return x.RemoteId
+	}
+	return ""
+}
+
+func (x *GroupParticipant) GetContactId() string {
+	if x != nil {
+		return x.ContactId
+	}
+	return ""
+}
+
+func (x *GroupParticipant) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *GroupParticipant) GetPhone() string {
+	if x != nil {
+		return x.Phone
+	}
+	return ""
+}
+
+func (x *GroupParticipant) GetAvatarUrl() string {
+	if x != nil {
+		return x.AvatarUrl
+	}
+	return ""
+}
+
+func (x *GroupParticipant) GetRole() string {
+	if x != nil {
+		return x.Role
+	}
+	return ""
+}
+
+func (x *GroupParticipant) GetIsSelf() bool {
+	if x != nil {
+		return x.IsSelf
+	}
+	return false
+}
+
+func (x *GroupParticipant) GetProvider() string {
+	if x != nil {
+		return x.Provider
+	}
+	return ""
+}
+
+func (x *GroupParticipant) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *GroupParticipant) GetChannelId() string {
+	if x != nil {
+		return x.ChannelId
+	}
+	return ""
+}
+
+func (x *GroupParticipant) GetHandle() string {
+	if x != nil {
+		return x.Handle
+	}
+	return ""
+}
+
+type GetConversationDetailsRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	ConversationId string                 `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	Refresh        bool                   `protobuf:"varint,2,opt,name=refresh,proto3" json:"refresh,omitempty"` // Pedir info fresca del grupo al proveedor antes de responder
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *GetConversationDetailsRequest) Reset() {
+	*x = GetConversationDetailsRequest{}
+	mi := &file_conduit_proto_msgTypes[127]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetConversationDetailsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetConversationDetailsRequest) ProtoMessage() {}
+
+func (x *GetConversationDetailsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[127]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetConversationDetailsRequest.ProtoReflect.Descriptor instead.
+func (*GetConversationDetailsRequest) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{127}
+}
+
+func (x *GetConversationDetailsRequest) GetConversationId() string {
+	if x != nil {
+		return x.ConversationId
+	}
+	return ""
+}
+
+func (x *GetConversationDetailsRequest) GetRefresh() bool {
+	if x != nil {
+		return x.Refresh
+	}
+	return false
+}
+
+type GetConversationDetailsResponse struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	Conversation       *ProtoConversation     `protobuf:"bytes,1,opt,name=conversation,proto3" json:"conversation,omitempty"`
+	Participants       []*GroupParticipant    `protobuf:"bytes,2,rep,name=participants,proto3" json:"participants,omitempty"`
+	Description        string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"` // Descripción o tema del grupo
+	MemberCount        int32                  `protobuf:"varint,4,opt,name=member_count,json=memberCount,proto3" json:"member_count,omitempty"`
+	SelfRole           string                 `protobuf:"bytes,5,opt,name=self_role,json=selfRole,proto3" json:"self_role,omitempty"`                                  // Rol propio en el grupo: "owner", "admin", "member", "unknown"
+	GroupInfoAvailable bool                   `protobuf:"varint,6,opt,name=group_info_available,json=groupInfoAvailable,proto3" json:"group_info_available,omitempty"` // El plugin declara la capacidad group_info
+	RefreshError       string                 `protobuf:"bytes,7,opt,name=refresh_error,json=refreshError,proto3" json:"refresh_error,omitempty"`                      // No vacío cuando se pidió refresh y falló
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *GetConversationDetailsResponse) Reset() {
+	*x = GetConversationDetailsResponse{}
+	mi := &file_conduit_proto_msgTypes[128]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetConversationDetailsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetConversationDetailsResponse) ProtoMessage() {}
+
+func (x *GetConversationDetailsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[128]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetConversationDetailsResponse.ProtoReflect.Descriptor instead.
+func (*GetConversationDetailsResponse) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{128}
+}
+
+func (x *GetConversationDetailsResponse) GetConversation() *ProtoConversation {
+	if x != nil {
+		return x.Conversation
+	}
+	return nil
+}
+
+func (x *GetConversationDetailsResponse) GetParticipants() []*GroupParticipant {
+	if x != nil {
+		return x.Participants
+	}
+	return nil
+}
+
+func (x *GetConversationDetailsResponse) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *GetConversationDetailsResponse) GetMemberCount() int32 {
+	if x != nil {
+		return x.MemberCount
+	}
+	return 0
+}
+
+func (x *GetConversationDetailsResponse) GetSelfRole() string {
+	if x != nil {
+		return x.SelfRole
+	}
+	return ""
+}
+
+func (x *GetConversationDetailsResponse) GetGroupInfoAvailable() bool {
+	if x != nil {
+		return x.GroupInfoAvailable
+	}
+	return false
+}
+
+func (x *GetConversationDetailsResponse) GetRefreshError() string {
+	if x != nil {
+		return x.RefreshError
+	}
+	return ""
+}
+
+// PluginGroupParticipant is one member of a group as the provider reports it.
+type PluginGroupParticipant struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RemoteId      string                 `protobuf:"bytes,1,opt,name=remote_id,json=remoteId,proto3" json:"remote_id,omitempty"`
+	DisplayName   string                 `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	Phone         string                 `protobuf:"bytes,3,opt,name=phone,proto3" json:"phone,omitempty"`
+	AvatarUrl     string                 `protobuf:"bytes,4,opt,name=avatar_url,json=avatarUrl,proto3" json:"avatar_url,omitempty"`
+	Role          string                 `protobuf:"bytes,5,opt,name=role,proto3" json:"role,omitempty"` // "owner", "admin", "member" o "unknown"
+	IsSelf        bool                   `protobuf:"varint,6,opt,name=is_self,json=isSelf,proto3" json:"is_self,omitempty"`
+	Handle        string                 `protobuf:"bytes,7,opt,name=handle,proto3" json:"handle,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PluginGroupParticipant) Reset() {
+	*x = PluginGroupParticipant{}
+	mi := &file_conduit_proto_msgTypes[129]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PluginGroupParticipant) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PluginGroupParticipant) ProtoMessage() {}
+
+func (x *PluginGroupParticipant) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[129]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PluginGroupParticipant.ProtoReflect.Descriptor instead.
+func (*PluginGroupParticipant) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{129}
+}
+
+func (x *PluginGroupParticipant) GetRemoteId() string {
+	if x != nil {
+		return x.RemoteId
+	}
+	return ""
+}
+
+func (x *PluginGroupParticipant) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *PluginGroupParticipant) GetPhone() string {
+	if x != nil {
+		return x.Phone
+	}
+	return ""
+}
+
+func (x *PluginGroupParticipant) GetAvatarUrl() string {
+	if x != nil {
+		return x.AvatarUrl
+	}
+	return ""
+}
+
+func (x *PluginGroupParticipant) GetRole() string {
+	if x != nil {
+		return x.Role
+	}
+	return ""
+}
+
+func (x *PluginGroupParticipant) GetIsSelf() bool {
+	if x != nil {
+		return x.IsSelf
+	}
+	return false
+}
+
+func (x *PluginGroupParticipant) GetHandle() string {
+	if x != nil {
+		return x.Handle
+	}
+	return ""
+}
+
+type PluginGetGroupInfoRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AccountId     string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	ChatId        string                 `protobuf:"bytes,2,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"` // Id del grupo en el proveedor (conversations.server_id)
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PluginGetGroupInfoRequest) Reset() {
+	*x = PluginGetGroupInfoRequest{}
+	mi := &file_conduit_proto_msgTypes[130]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PluginGetGroupInfoRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PluginGetGroupInfoRequest) ProtoMessage() {}
+
+func (x *PluginGetGroupInfoRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[130]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PluginGetGroupInfoRequest.ProtoReflect.Descriptor instead.
+func (*PluginGetGroupInfoRequest) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{130}
+}
+
+func (x *PluginGetGroupInfoRequest) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *PluginGetGroupInfoRequest) GetChatId() string {
+	if x != nil {
+		return x.ChatId
+	}
+	return ""
+}
+
+type PluginGroupInfoResponse struct {
+	state         protoimpl.MessageState    `protogen:"open.v1"`
+	Title         string                    `protobuf:"bytes,1,opt,name=title,proto3" json:"title,omitempty"`
+	Description   string                    `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
+	AvatarUrl     string                    `protobuf:"bytes,3,opt,name=avatar_url,json=avatarUrl,proto3" json:"avatar_url,omitempty"`
+	Participants  []*PluginGroupParticipant `protobuf:"bytes,4,rep,name=participants,proto3" json:"participants,omitempty"`
+	MemberCount   int32                     `protobuf:"varint,5,opt,name=member_count,json=memberCount,proto3" json:"member_count,omitempty"`
+	SelfRole      string                    `protobuf:"bytes,6,opt,name=self_role,json=selfRole,proto3" json:"self_role,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PluginGroupInfoResponse) Reset() {
+	*x = PluginGroupInfoResponse{}
+	mi := &file_conduit_proto_msgTypes[131]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PluginGroupInfoResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PluginGroupInfoResponse) ProtoMessage() {}
+
+func (x *PluginGroupInfoResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[131]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PluginGroupInfoResponse.ProtoReflect.Descriptor instead.
+func (*PluginGroupInfoResponse) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{131}
+}
+
+func (x *PluginGroupInfoResponse) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *PluginGroupInfoResponse) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *PluginGroupInfoResponse) GetAvatarUrl() string {
+	if x != nil {
+		return x.AvatarUrl
+	}
+	return ""
+}
+
+func (x *PluginGroupInfoResponse) GetParticipants() []*PluginGroupParticipant {
+	if x != nil {
+		return x.Participants
+	}
+	return nil
+}
+
+func (x *PluginGroupInfoResponse) GetMemberCount() int32 {
+	if x != nil {
+		return x.MemberCount
+	}
+	return 0
+}
+
+func (x *PluginGroupInfoResponse) GetSelfRole() string {
+	if x != nil {
+		return x.SelfRole
+	}
+	return ""
+}
+
 var File_conduit_proto protoreflect.FileDescriptor
 
 const file_conduit_proto_rawDesc = "" +
@@ -8895,7 +9393,56 @@ const file_conduit_proto_rawDesc = "" +
 	"\n" +
 	"local_path\x18\x02 \x01(\tR\tlocalPath\x12\x1b\n" +
 	"\tfile_size\x18\x03 \x01(\x03R\bfileSize\x12#\n" +
-	"\rerror_message\x18\x04 \x01(\tR\ferrorMessage*\xc1\x01\n" +
+	"\rerror_message\x18\x04 \x01(\tR\ferrorMessage\"\xc5\x02\n" +
+	"\x10GroupParticipant\x12\x1b\n" +
+	"\tremote_id\x18\x01 \x01(\tR\bremoteId\x12\x1d\n" +
+	"\n" +
+	"contact_id\x18\x02 \x01(\tR\tcontactId\x12!\n" +
+	"\fdisplay_name\x18\x03 \x01(\tR\vdisplayName\x12\x14\n" +
+	"\x05phone\x18\x04 \x01(\tR\x05phone\x12\x1d\n" +
+	"\n" +
+	"avatar_url\x18\x05 \x01(\tR\tavatarUrl\x12\x12\n" +
+	"\x04role\x18\x06 \x01(\tR\x04role\x12\x17\n" +
+	"\ais_self\x18\a \x01(\bR\x06isSelf\x12\x1a\n" +
+	"\bprovider\x18\b \x01(\tR\bprovider\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\t \x01(\tR\taccountId\x12\x1d\n" +
+	"\n" +
+	"channel_id\x18\n" +
+	" \x01(\tR\tchannelId\x12\x16\n" +
+	"\x06handle\x18\v \x01(\tR\x06handle\"b\n" +
+	"\x1dGetConversationDetailsRequest\x12'\n" +
+	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x18\n" +
+	"\arefresh\x18\x02 \x01(\bR\arefresh\"\xde\x02\n" +
+	"\x1eGetConversationDetailsResponse\x12A\n" +
+	"\fconversation\x18\x01 \x01(\v2\x1d.conduit.v1.ProtoConversationR\fconversation\x12@\n" +
+	"\fparticipants\x18\x02 \x03(\v2\x1c.conduit.v1.GroupParticipantR\fparticipants\x12 \n" +
+	"\vdescription\x18\x03 \x01(\tR\vdescription\x12!\n" +
+	"\fmember_count\x18\x04 \x01(\x05R\vmemberCount\x12\x1b\n" +
+	"\tself_role\x18\x05 \x01(\tR\bselfRole\x120\n" +
+	"\x14group_info_available\x18\x06 \x01(\bR\x12groupInfoAvailable\x12#\n" +
+	"\rrefresh_error\x18\a \x01(\tR\frefreshError\"\xd2\x01\n" +
+	"\x16PluginGroupParticipant\x12\x1b\n" +
+	"\tremote_id\x18\x01 \x01(\tR\bremoteId\x12!\n" +
+	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x14\n" +
+	"\x05phone\x18\x03 \x01(\tR\x05phone\x12\x1d\n" +
+	"\n" +
+	"avatar_url\x18\x04 \x01(\tR\tavatarUrl\x12\x12\n" +
+	"\x04role\x18\x05 \x01(\tR\x04role\x12\x17\n" +
+	"\ais_self\x18\x06 \x01(\bR\x06isSelf\x12\x16\n" +
+	"\x06handle\x18\a \x01(\tR\x06handle\"S\n" +
+	"\x19PluginGetGroupInfoRequest\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x01 \x01(\tR\taccountId\x12\x17\n" +
+	"\achat_id\x18\x02 \x01(\tR\x06chatId\"\xf8\x01\n" +
+	"\x17PluginGroupInfoResponse\x12\x14\n" +
+	"\x05title\x18\x01 \x01(\tR\x05title\x12 \n" +
+	"\vdescription\x18\x02 \x01(\tR\vdescription\x12\x1d\n" +
+	"\n" +
+	"avatar_url\x18\x03 \x01(\tR\tavatarUrl\x12F\n" +
+	"\fparticipants\x18\x04 \x03(\v2\".conduit.v1.PluginGroupParticipantR\fparticipants\x12!\n" +
+	"\fmember_count\x18\x05 \x01(\x05R\vmemberCount\x12\x1b\n" +
+	"\tself_role\x18\x06 \x01(\tR\bselfRole*\xc1\x01\n" +
 	"\x13CredentialFieldKind\x12%\n" +
 	"!CREDENTIAL_FIELD_KIND_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aCREDENTIAL_FIELD_KIND_TEXT\x10\x01\x12 \n" +
@@ -8913,11 +9460,12 @@ const file_conduit_proto_rawDesc = "" +
 	"\x11PROVIDER_TELEGRAM\x10\x02\x12\x14\n" +
 	"\x10PROVIDER_DISCORD\x10\x03\x12\x12\n" +
 	"\x0ePROVIDER_SLACK\x10\x04\x12\x12\n" +
-	"\x0ePROVIDER_GMAIL\x10\x052\x88\x19\n" +
+	"\x0ePROVIDER_GMAIL\x10\x052\xf9\x19\n" +
 	"\x0eConduitService\x12N\n" +
 	"\vSendMessage\x12\x1e.conduit.v1.SendMessageRequest\x1a\x1f.conduit.v1.SendMessageResponse\x12L\n" +
 	"\fStreamEvents\x12\x1f.conduit.v1.StreamEventsRequest\x1a\x19.conduit.v1.EventEnvelope0\x01\x12`\n" +
-	"\x11ListConversations\x12$.conduit.v1.ListConversationsRequest\x1a%.conduit.v1.ListConversationsResponse\x12N\n" +
+	"\x11ListConversations\x12$.conduit.v1.ListConversationsRequest\x1a%.conduit.v1.ListConversationsResponse\x12o\n" +
+	"\x16GetConversationDetails\x12).conduit.v1.GetConversationDetailsRequest\x1a*.conduit.v1.GetConversationDetailsResponse\x12N\n" +
 	"\vGetMessages\x12\x1e.conduit.v1.GetMessagesRequest\x1a\x1f.conduit.v1.GetMessagesResponse\x12`\n" +
 	"\x11GetPinnedMessages\x12$.conduit.v1.GetPinnedMessagesRequest\x1a%.conduit.v1.GetPinnedMessagesResponse\x12W\n" +
 	"\x0eSearchMessages\x12!.conduit.v1.SearchMessagesRequest\x1a\".conduit.v1.SearchMessagesResponse\x12Q\n" +
@@ -8953,7 +9501,7 @@ const file_conduit_proto_rawDesc = "" +
 	"\n" +
 	"PinMessage\x12\x1d.conduit.v1.PinMessageRequest\x1a\x1e.conduit.v1.PinMessageResponse\x12i\n" +
 	"\x14MarkConversationRead\x12'.conduit.v1.MarkConversationReadRequest\x1a(.conduit.v1.MarkConversationReadResponse\x12c\n" +
-	"\x12DownloadAttachment\x12%.conduit.v1.DownloadAttachmentRequest\x1a&.conduit.v1.DownloadAttachmentResponse2\x9e\n" +
+	"\x12DownloadAttachment\x12%.conduit.v1.DownloadAttachmentRequest\x1a&.conduit.v1.DownloadAttachmentResponse2\xfa\n" +
 	"\n" +
 	"\rPluginService\x12B\n" +
 	"\aConnect\x12\x1a.conduit.v1.ConnectRequest\x1a\x1b.conduit.v1.ConnectResponse\x12K\n" +
@@ -8962,7 +9510,8 @@ const file_conduit_proto_rawDesc = "" +
 	"\x13SendOutgoingMessage\x12\".conduit.v1.OutgoingMessageRequest\x1a#.conduit.v1.OutgoingMessageResponse\x12R\n" +
 	"\x14StreamIncomingEvents\x12\x1f.conduit.v1.PluginStreamRequest\x1a\x17.conduit.v1.PluginEvent0\x01\x12Z\n" +
 	"\x0fSyncChatHistory\x12\".conduit.v1.SyncChatHistoryRequest\x1a#.conduit.v1.SyncChatHistoryResponse\x12W\n" +
-	"\fSyncContacts\x12\x1f.conduit.v1.SyncContactsRequest\x1a&.conduit.v1.PluginSyncContactsResponse\x12U\n" +
+	"\fSyncContacts\x12\x1f.conduit.v1.SyncContactsRequest\x1a&.conduit.v1.PluginSyncContactsResponse\x12Z\n" +
+	"\fGetGroupInfo\x12%.conduit.v1.PluginGetGroupInfoRequest\x1a#.conduit.v1.PluginGroupInfoResponse\x12U\n" +
 	"\fSendReaction\x12!.conduit.v1.PluginReactionRequest\x1a\".conduit.v1.PluginReactionResponse\x12I\n" +
 	"\bSendVote\x12\x1d.conduit.v1.PluginVoteRequest\x1a\x1e.conduit.v1.PluginVoteResponse\x12Z\n" +
 	"\vClickButton\x12$.conduit.v1.PluginClickButtonRequest\x1a%.conduit.v1.PluginClickButtonResponse\x12Z\n" +
@@ -8987,7 +9536,7 @@ func file_conduit_proto_rawDescGZIP() []byte {
 }
 
 var file_conduit_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_conduit_proto_msgTypes = make([]protoimpl.MessageInfo, 128)
+var file_conduit_proto_msgTypes = make([]protoimpl.MessageInfo, 134)
 var file_conduit_proto_goTypes = []any{
 	(CredentialFieldKind)(0),               // 0: conduit.v1.CredentialFieldKind
 	(LoginFlow)(0),                         // 1: conduit.v1.LoginFlow
@@ -9118,8 +9667,14 @@ var file_conduit_proto_goTypes = []any{
 	(*DownloadAttachmentResponse)(nil),     // 126: conduit.v1.DownloadAttachmentResponse
 	(*PluginDownloadMediaRequest)(nil),     // 127: conduit.v1.PluginDownloadMediaRequest
 	(*PluginDownloadMediaResponse)(nil),    // 128: conduit.v1.PluginDownloadMediaResponse
-	nil,                                    // 129: conduit.v1.GetStatusResponse.ChannelStatusesEntry
-	nil,                                    // 130: conduit.v1.ProviderCredentials.ValuesEntry
+	(*GroupParticipant)(nil),               // 129: conduit.v1.GroupParticipant
+	(*GetConversationDetailsRequest)(nil),  // 130: conduit.v1.GetConversationDetailsRequest
+	(*GetConversationDetailsResponse)(nil), // 131: conduit.v1.GetConversationDetailsResponse
+	(*PluginGroupParticipant)(nil),         // 132: conduit.v1.PluginGroupParticipant
+	(*PluginGetGroupInfoRequest)(nil),      // 133: conduit.v1.PluginGetGroupInfoRequest
+	(*PluginGroupInfoResponse)(nil),        // 134: conduit.v1.PluginGroupInfoResponse
+	nil,                                    // 135: conduit.v1.GetStatusResponse.ChannelStatusesEntry
+	nil,                                    // 136: conduit.v1.ProviderCredentials.ValuesEntry
 }
 var file_conduit_proto_depIdxs = []int32{
 	0,   // 0: conduit.v1.CredentialField.kind:type_name -> conduit.v1.CredentialFieldKind
@@ -9157,8 +9712,8 @@ var file_conduit_proto_depIdxs = []int32{
 	6,   // 32: conduit.v1.FindContactsByIdentityResponse.contacts:type_name -> conduit.v1.ProtoContact
 	48,  // 33: conduit.v1.PluginSyncContactsResponse.contacts:type_name -> conduit.v1.PluginContact
 	8,   // 34: conduit.v1.StartChatResponse.conversation:type_name -> conduit.v1.ProtoConversation
-	129, // 35: conduit.v1.GetStatusResponse.channel_statuses:type_name -> conduit.v1.GetStatusResponse.ChannelStatusesEntry
-	130, // 36: conduit.v1.ProviderCredentials.values:type_name -> conduit.v1.ProviderCredentials.ValuesEntry
+	135, // 35: conduit.v1.GetStatusResponse.channel_statuses:type_name -> conduit.v1.GetStatusResponse.ChannelStatusesEntry
+	136, // 36: conduit.v1.ProviderCredentials.values:type_name -> conduit.v1.ProviderCredentials.ValuesEntry
 	54,  // 37: conduit.v1.ConnectRequest.credentials:type_name -> conduit.v1.ProviderCredentials
 	18,  // 38: conduit.v1.OutgoingMessageRequest.attachments:type_name -> conduit.v1.OutgoingAttachment
 	9,   // 39: conduit.v1.PluginEvent.attachments:type_name -> conduit.v1.ProtoAttachment
@@ -9184,115 +9739,122 @@ var file_conduit_proto_depIdxs = []int32{
 	12,  // 59: conduit.v1.SendVoteResponse.poll:type_name -> conduit.v1.ProtoPoll
 	17,  // 60: conduit.v1.EditMessageResponse.message:type_name -> conduit.v1.ProtoMessage
 	9,   // 61: conduit.v1.DownloadAttachmentResponse.attachment:type_name -> conduit.v1.ProtoAttachment
-	19,  // 62: conduit.v1.ConduitService.SendMessage:input_type -> conduit.v1.SendMessageRequest
-	21,  // 63: conduit.v1.ConduitService.StreamEvents:input_type -> conduit.v1.StreamEventsRequest
-	28,  // 64: conduit.v1.ConduitService.ListConversations:input_type -> conduit.v1.ListConversationsRequest
-	30,  // 65: conduit.v1.ConduitService.GetMessages:input_type -> conduit.v1.GetMessagesRequest
-	32,  // 66: conduit.v1.ConduitService.GetPinnedMessages:input_type -> conduit.v1.GetPinnedMessagesRequest
-	34,  // 67: conduit.v1.ConduitService.SearchMessages:input_type -> conduit.v1.SearchMessagesRequest
-	36,  // 68: conduit.v1.ConduitService.ListContacts:input_type -> conduit.v1.ListContactsRequest
-	38,  // 69: conduit.v1.ConduitService.MergeContacts:input_type -> conduit.v1.MergeContactsRequest
-	40,  // 70: conduit.v1.ConduitService.SplitChannel:input_type -> conduit.v1.SplitChannelRequest
-	46,  // 71: conduit.v1.ConduitService.SyncContacts:input_type -> conduit.v1.SyncContactsRequest
-	50,  // 72: conduit.v1.ConduitService.StartChat:input_type -> conduit.v1.StartChatRequest
-	24,  // 73: conduit.v1.ConduitService.RenameContact:input_type -> conduit.v1.RenameContactRequest
-	42,  // 74: conduit.v1.ConduitService.SetContactIdentity:input_type -> conduit.v1.SetContactIdentityRequest
-	44,  // 75: conduit.v1.ConduitService.FindContactsByIdentity:input_type -> conduit.v1.FindContactsByIdentityRequest
-	66,  // 76: conduit.v1.ConduitService.ListAccounts:input_type -> conduit.v1.ListAccountsRequest
-	68,  // 77: conduit.v1.ConduitService.AddAccount:input_type -> conduit.v1.AddAccountRequest
-	70,  // 78: conduit.v1.ConduitService.RemoveAccount:input_type -> conduit.v1.RemoveAccountRequest
-	72,  // 79: conduit.v1.ConduitService.ConnectAccount:input_type -> conduit.v1.ConnectAccountRequest
-	74,  // 80: conduit.v1.ConduitService.DisconnectAccount:input_type -> conduit.v1.DisconnectAccountRequest
-	77,  // 81: conduit.v1.ConduitService.ListPlugins:input_type -> conduit.v1.ListPluginsRequest
-	79,  // 82: conduit.v1.ConduitService.InstallPlugin:input_type -> conduit.v1.InstallPluginRequest
-	81,  // 83: conduit.v1.ConduitService.TogglePlugin:input_type -> conduit.v1.TogglePluginRequest
-	83,  // 84: conduit.v1.ConduitService.UninstallPlugin:input_type -> conduit.v1.UninstallPluginRequest
-	85,  // 85: conduit.v1.ConduitService.UpdatePlugin:input_type -> conduit.v1.UpdatePluginRequest
-	88,  // 86: conduit.v1.ConduitService.CheckUpdates:input_type -> conduit.v1.CheckUpdatesRequest
-	90,  // 87: conduit.v1.ConduitService.MarkPluginsSeen:input_type -> conduit.v1.MarkPluginsSeenRequest
-	93,  // 88: conduit.v1.ConduitService.GetSettings:input_type -> conduit.v1.GetSettingsRequest
-	95,  // 89: conduit.v1.ConduitService.UpdateSettings:input_type -> conduit.v1.UpdateSettingsRequest
-	52,  // 90: conduit.v1.ConduitService.GetStatus:input_type -> conduit.v1.GetStatusRequest
-	97,  // 91: conduit.v1.ConduitService.SendReaction:input_type -> conduit.v1.SendReactionRequest
-	101, // 92: conduit.v1.ConduitService.SendVote:input_type -> conduit.v1.SendVoteRequest
-	105, // 93: conduit.v1.ConduitService.ClickButton:input_type -> conduit.v1.ClickButtonRequest
-	109, // 94: conduit.v1.ConduitService.EditMessage:input_type -> conduit.v1.EditMessageRequest
-	111, // 95: conduit.v1.ConduitService.DeleteMessage:input_type -> conduit.v1.DeleteMessageRequest
-	113, // 96: conduit.v1.ConduitService.PinMessage:input_type -> conduit.v1.PinMessageRequest
-	121, // 97: conduit.v1.ConduitService.MarkConversationRead:input_type -> conduit.v1.MarkConversationReadRequest
-	125, // 98: conduit.v1.ConduitService.DownloadAttachment:input_type -> conduit.v1.DownloadAttachmentRequest
-	55,  // 99: conduit.v1.PluginService.Connect:input_type -> conduit.v1.ConnectRequest
-	57,  // 100: conduit.v1.PluginService.Disconnect:input_type -> conduit.v1.DisconnectRequest
-	59,  // 101: conduit.v1.PluginService.SendOutgoingMessage:input_type -> conduit.v1.OutgoingMessageRequest
-	63,  // 102: conduit.v1.PluginService.StreamIncomingEvents:input_type -> conduit.v1.PluginStreamRequest
-	61,  // 103: conduit.v1.PluginService.SyncChatHistory:input_type -> conduit.v1.SyncChatHistoryRequest
-	46,  // 104: conduit.v1.PluginService.SyncContacts:input_type -> conduit.v1.SyncContactsRequest
-	99,  // 105: conduit.v1.PluginService.SendReaction:input_type -> conduit.v1.PluginReactionRequest
-	103, // 106: conduit.v1.PluginService.SendVote:input_type -> conduit.v1.PluginVoteRequest
-	107, // 107: conduit.v1.PluginService.ClickButton:input_type -> conduit.v1.PluginClickButtonRequest
-	115, // 108: conduit.v1.PluginService.EditMessage:input_type -> conduit.v1.PluginEditMessageRequest
-	117, // 109: conduit.v1.PluginService.DeleteMessage:input_type -> conduit.v1.PluginDeleteMessageRequest
-	119, // 110: conduit.v1.PluginService.PinMessage:input_type -> conduit.v1.PluginPinMessageRequest
-	123, // 111: conduit.v1.PluginService.MarkRead:input_type -> conduit.v1.PluginMarkReadRequest
-	127, // 112: conduit.v1.PluginService.DownloadMedia:input_type -> conduit.v1.PluginDownloadMediaRequest
-	3,   // 113: conduit.v1.PluginService.GetManifest:input_type -> conduit.v1.GetManifestRequest
-	20,  // 114: conduit.v1.ConduitService.SendMessage:output_type -> conduit.v1.SendMessageResponse
-	22,  // 115: conduit.v1.ConduitService.StreamEvents:output_type -> conduit.v1.EventEnvelope
-	29,  // 116: conduit.v1.ConduitService.ListConversations:output_type -> conduit.v1.ListConversationsResponse
-	31,  // 117: conduit.v1.ConduitService.GetMessages:output_type -> conduit.v1.GetMessagesResponse
-	33,  // 118: conduit.v1.ConduitService.GetPinnedMessages:output_type -> conduit.v1.GetPinnedMessagesResponse
-	35,  // 119: conduit.v1.ConduitService.SearchMessages:output_type -> conduit.v1.SearchMessagesResponse
-	37,  // 120: conduit.v1.ConduitService.ListContacts:output_type -> conduit.v1.ListContactsResponse
-	39,  // 121: conduit.v1.ConduitService.MergeContacts:output_type -> conduit.v1.MergeContactsResponse
-	41,  // 122: conduit.v1.ConduitService.SplitChannel:output_type -> conduit.v1.SplitChannelResponse
-	47,  // 123: conduit.v1.ConduitService.SyncContacts:output_type -> conduit.v1.SyncContactsResponse
-	51,  // 124: conduit.v1.ConduitService.StartChat:output_type -> conduit.v1.StartChatResponse
-	25,  // 125: conduit.v1.ConduitService.RenameContact:output_type -> conduit.v1.RenameContactResponse
-	43,  // 126: conduit.v1.ConduitService.SetContactIdentity:output_type -> conduit.v1.SetContactIdentityResponse
-	45,  // 127: conduit.v1.ConduitService.FindContactsByIdentity:output_type -> conduit.v1.FindContactsByIdentityResponse
-	67,  // 128: conduit.v1.ConduitService.ListAccounts:output_type -> conduit.v1.ListAccountsResponse
-	69,  // 129: conduit.v1.ConduitService.AddAccount:output_type -> conduit.v1.AddAccountResponse
-	71,  // 130: conduit.v1.ConduitService.RemoveAccount:output_type -> conduit.v1.RemoveAccountResponse
-	73,  // 131: conduit.v1.ConduitService.ConnectAccount:output_type -> conduit.v1.ConnectAccountResponse
-	75,  // 132: conduit.v1.ConduitService.DisconnectAccount:output_type -> conduit.v1.DisconnectAccountResponse
-	78,  // 133: conduit.v1.ConduitService.ListPlugins:output_type -> conduit.v1.ListPluginsResponse
-	80,  // 134: conduit.v1.ConduitService.InstallPlugin:output_type -> conduit.v1.InstallPluginResponse
-	82,  // 135: conduit.v1.ConduitService.TogglePlugin:output_type -> conduit.v1.TogglePluginResponse
-	84,  // 136: conduit.v1.ConduitService.UninstallPlugin:output_type -> conduit.v1.UninstallPluginResponse
-	87,  // 137: conduit.v1.ConduitService.UpdatePlugin:output_type -> conduit.v1.UpdatePluginResponse
-	89,  // 138: conduit.v1.ConduitService.CheckUpdates:output_type -> conduit.v1.CheckUpdatesResponse
-	91,  // 139: conduit.v1.ConduitService.MarkPluginsSeen:output_type -> conduit.v1.MarkPluginsSeenResponse
-	94,  // 140: conduit.v1.ConduitService.GetSettings:output_type -> conduit.v1.GetSettingsResponse
-	96,  // 141: conduit.v1.ConduitService.UpdateSettings:output_type -> conduit.v1.UpdateSettingsResponse
-	53,  // 142: conduit.v1.ConduitService.GetStatus:output_type -> conduit.v1.GetStatusResponse
-	98,  // 143: conduit.v1.ConduitService.SendReaction:output_type -> conduit.v1.SendReactionResponse
-	102, // 144: conduit.v1.ConduitService.SendVote:output_type -> conduit.v1.SendVoteResponse
-	106, // 145: conduit.v1.ConduitService.ClickButton:output_type -> conduit.v1.ClickButtonResponse
-	110, // 146: conduit.v1.ConduitService.EditMessage:output_type -> conduit.v1.EditMessageResponse
-	112, // 147: conduit.v1.ConduitService.DeleteMessage:output_type -> conduit.v1.DeleteMessageResponse
-	114, // 148: conduit.v1.ConduitService.PinMessage:output_type -> conduit.v1.PinMessageResponse
-	122, // 149: conduit.v1.ConduitService.MarkConversationRead:output_type -> conduit.v1.MarkConversationReadResponse
-	126, // 150: conduit.v1.ConduitService.DownloadAttachment:output_type -> conduit.v1.DownloadAttachmentResponse
-	56,  // 151: conduit.v1.PluginService.Connect:output_type -> conduit.v1.ConnectResponse
-	58,  // 152: conduit.v1.PluginService.Disconnect:output_type -> conduit.v1.DisconnectResponse
-	60,  // 153: conduit.v1.PluginService.SendOutgoingMessage:output_type -> conduit.v1.OutgoingMessageResponse
-	64,  // 154: conduit.v1.PluginService.StreamIncomingEvents:output_type -> conduit.v1.PluginEvent
-	62,  // 155: conduit.v1.PluginService.SyncChatHistory:output_type -> conduit.v1.SyncChatHistoryResponse
-	49,  // 156: conduit.v1.PluginService.SyncContacts:output_type -> conduit.v1.PluginSyncContactsResponse
-	100, // 157: conduit.v1.PluginService.SendReaction:output_type -> conduit.v1.PluginReactionResponse
-	104, // 158: conduit.v1.PluginService.SendVote:output_type -> conduit.v1.PluginVoteResponse
-	108, // 159: conduit.v1.PluginService.ClickButton:output_type -> conduit.v1.PluginClickButtonResponse
-	116, // 160: conduit.v1.PluginService.EditMessage:output_type -> conduit.v1.PluginEditMessageResponse
-	118, // 161: conduit.v1.PluginService.DeleteMessage:output_type -> conduit.v1.PluginDeleteMessageResponse
-	120, // 162: conduit.v1.PluginService.PinMessage:output_type -> conduit.v1.PluginPinMessageResponse
-	124, // 163: conduit.v1.PluginService.MarkRead:output_type -> conduit.v1.PluginMarkReadResponse
-	128, // 164: conduit.v1.PluginService.DownloadMedia:output_type -> conduit.v1.PluginDownloadMediaResponse
-	5,   // 165: conduit.v1.PluginService.GetManifest:output_type -> conduit.v1.PluginManifest
-	114, // [114:166] is the sub-list for method output_type
-	62,  // [62:114] is the sub-list for method input_type
-	62,  // [62:62] is the sub-list for extension type_name
-	62,  // [62:62] is the sub-list for extension extendee
-	0,   // [0:62] is the sub-list for field type_name
+	8,   // 62: conduit.v1.GetConversationDetailsResponse.conversation:type_name -> conduit.v1.ProtoConversation
+	129, // 63: conduit.v1.GetConversationDetailsResponse.participants:type_name -> conduit.v1.GroupParticipant
+	132, // 64: conduit.v1.PluginGroupInfoResponse.participants:type_name -> conduit.v1.PluginGroupParticipant
+	19,  // 65: conduit.v1.ConduitService.SendMessage:input_type -> conduit.v1.SendMessageRequest
+	21,  // 66: conduit.v1.ConduitService.StreamEvents:input_type -> conduit.v1.StreamEventsRequest
+	28,  // 67: conduit.v1.ConduitService.ListConversations:input_type -> conduit.v1.ListConversationsRequest
+	130, // 68: conduit.v1.ConduitService.GetConversationDetails:input_type -> conduit.v1.GetConversationDetailsRequest
+	30,  // 69: conduit.v1.ConduitService.GetMessages:input_type -> conduit.v1.GetMessagesRequest
+	32,  // 70: conduit.v1.ConduitService.GetPinnedMessages:input_type -> conduit.v1.GetPinnedMessagesRequest
+	34,  // 71: conduit.v1.ConduitService.SearchMessages:input_type -> conduit.v1.SearchMessagesRequest
+	36,  // 72: conduit.v1.ConduitService.ListContacts:input_type -> conduit.v1.ListContactsRequest
+	38,  // 73: conduit.v1.ConduitService.MergeContacts:input_type -> conduit.v1.MergeContactsRequest
+	40,  // 74: conduit.v1.ConduitService.SplitChannel:input_type -> conduit.v1.SplitChannelRequest
+	46,  // 75: conduit.v1.ConduitService.SyncContacts:input_type -> conduit.v1.SyncContactsRequest
+	50,  // 76: conduit.v1.ConduitService.StartChat:input_type -> conduit.v1.StartChatRequest
+	24,  // 77: conduit.v1.ConduitService.RenameContact:input_type -> conduit.v1.RenameContactRequest
+	42,  // 78: conduit.v1.ConduitService.SetContactIdentity:input_type -> conduit.v1.SetContactIdentityRequest
+	44,  // 79: conduit.v1.ConduitService.FindContactsByIdentity:input_type -> conduit.v1.FindContactsByIdentityRequest
+	66,  // 80: conduit.v1.ConduitService.ListAccounts:input_type -> conduit.v1.ListAccountsRequest
+	68,  // 81: conduit.v1.ConduitService.AddAccount:input_type -> conduit.v1.AddAccountRequest
+	70,  // 82: conduit.v1.ConduitService.RemoveAccount:input_type -> conduit.v1.RemoveAccountRequest
+	72,  // 83: conduit.v1.ConduitService.ConnectAccount:input_type -> conduit.v1.ConnectAccountRequest
+	74,  // 84: conduit.v1.ConduitService.DisconnectAccount:input_type -> conduit.v1.DisconnectAccountRequest
+	77,  // 85: conduit.v1.ConduitService.ListPlugins:input_type -> conduit.v1.ListPluginsRequest
+	79,  // 86: conduit.v1.ConduitService.InstallPlugin:input_type -> conduit.v1.InstallPluginRequest
+	81,  // 87: conduit.v1.ConduitService.TogglePlugin:input_type -> conduit.v1.TogglePluginRequest
+	83,  // 88: conduit.v1.ConduitService.UninstallPlugin:input_type -> conduit.v1.UninstallPluginRequest
+	85,  // 89: conduit.v1.ConduitService.UpdatePlugin:input_type -> conduit.v1.UpdatePluginRequest
+	88,  // 90: conduit.v1.ConduitService.CheckUpdates:input_type -> conduit.v1.CheckUpdatesRequest
+	90,  // 91: conduit.v1.ConduitService.MarkPluginsSeen:input_type -> conduit.v1.MarkPluginsSeenRequest
+	93,  // 92: conduit.v1.ConduitService.GetSettings:input_type -> conduit.v1.GetSettingsRequest
+	95,  // 93: conduit.v1.ConduitService.UpdateSettings:input_type -> conduit.v1.UpdateSettingsRequest
+	52,  // 94: conduit.v1.ConduitService.GetStatus:input_type -> conduit.v1.GetStatusRequest
+	97,  // 95: conduit.v1.ConduitService.SendReaction:input_type -> conduit.v1.SendReactionRequest
+	101, // 96: conduit.v1.ConduitService.SendVote:input_type -> conduit.v1.SendVoteRequest
+	105, // 97: conduit.v1.ConduitService.ClickButton:input_type -> conduit.v1.ClickButtonRequest
+	109, // 98: conduit.v1.ConduitService.EditMessage:input_type -> conduit.v1.EditMessageRequest
+	111, // 99: conduit.v1.ConduitService.DeleteMessage:input_type -> conduit.v1.DeleteMessageRequest
+	113, // 100: conduit.v1.ConduitService.PinMessage:input_type -> conduit.v1.PinMessageRequest
+	121, // 101: conduit.v1.ConduitService.MarkConversationRead:input_type -> conduit.v1.MarkConversationReadRequest
+	125, // 102: conduit.v1.ConduitService.DownloadAttachment:input_type -> conduit.v1.DownloadAttachmentRequest
+	55,  // 103: conduit.v1.PluginService.Connect:input_type -> conduit.v1.ConnectRequest
+	57,  // 104: conduit.v1.PluginService.Disconnect:input_type -> conduit.v1.DisconnectRequest
+	59,  // 105: conduit.v1.PluginService.SendOutgoingMessage:input_type -> conduit.v1.OutgoingMessageRequest
+	63,  // 106: conduit.v1.PluginService.StreamIncomingEvents:input_type -> conduit.v1.PluginStreamRequest
+	61,  // 107: conduit.v1.PluginService.SyncChatHistory:input_type -> conduit.v1.SyncChatHistoryRequest
+	46,  // 108: conduit.v1.PluginService.SyncContacts:input_type -> conduit.v1.SyncContactsRequest
+	133, // 109: conduit.v1.PluginService.GetGroupInfo:input_type -> conduit.v1.PluginGetGroupInfoRequest
+	99,  // 110: conduit.v1.PluginService.SendReaction:input_type -> conduit.v1.PluginReactionRequest
+	103, // 111: conduit.v1.PluginService.SendVote:input_type -> conduit.v1.PluginVoteRequest
+	107, // 112: conduit.v1.PluginService.ClickButton:input_type -> conduit.v1.PluginClickButtonRequest
+	115, // 113: conduit.v1.PluginService.EditMessage:input_type -> conduit.v1.PluginEditMessageRequest
+	117, // 114: conduit.v1.PluginService.DeleteMessage:input_type -> conduit.v1.PluginDeleteMessageRequest
+	119, // 115: conduit.v1.PluginService.PinMessage:input_type -> conduit.v1.PluginPinMessageRequest
+	123, // 116: conduit.v1.PluginService.MarkRead:input_type -> conduit.v1.PluginMarkReadRequest
+	127, // 117: conduit.v1.PluginService.DownloadMedia:input_type -> conduit.v1.PluginDownloadMediaRequest
+	3,   // 118: conduit.v1.PluginService.GetManifest:input_type -> conduit.v1.GetManifestRequest
+	20,  // 119: conduit.v1.ConduitService.SendMessage:output_type -> conduit.v1.SendMessageResponse
+	22,  // 120: conduit.v1.ConduitService.StreamEvents:output_type -> conduit.v1.EventEnvelope
+	29,  // 121: conduit.v1.ConduitService.ListConversations:output_type -> conduit.v1.ListConversationsResponse
+	131, // 122: conduit.v1.ConduitService.GetConversationDetails:output_type -> conduit.v1.GetConversationDetailsResponse
+	31,  // 123: conduit.v1.ConduitService.GetMessages:output_type -> conduit.v1.GetMessagesResponse
+	33,  // 124: conduit.v1.ConduitService.GetPinnedMessages:output_type -> conduit.v1.GetPinnedMessagesResponse
+	35,  // 125: conduit.v1.ConduitService.SearchMessages:output_type -> conduit.v1.SearchMessagesResponse
+	37,  // 126: conduit.v1.ConduitService.ListContacts:output_type -> conduit.v1.ListContactsResponse
+	39,  // 127: conduit.v1.ConduitService.MergeContacts:output_type -> conduit.v1.MergeContactsResponse
+	41,  // 128: conduit.v1.ConduitService.SplitChannel:output_type -> conduit.v1.SplitChannelResponse
+	47,  // 129: conduit.v1.ConduitService.SyncContacts:output_type -> conduit.v1.SyncContactsResponse
+	51,  // 130: conduit.v1.ConduitService.StartChat:output_type -> conduit.v1.StartChatResponse
+	25,  // 131: conduit.v1.ConduitService.RenameContact:output_type -> conduit.v1.RenameContactResponse
+	43,  // 132: conduit.v1.ConduitService.SetContactIdentity:output_type -> conduit.v1.SetContactIdentityResponse
+	45,  // 133: conduit.v1.ConduitService.FindContactsByIdentity:output_type -> conduit.v1.FindContactsByIdentityResponse
+	67,  // 134: conduit.v1.ConduitService.ListAccounts:output_type -> conduit.v1.ListAccountsResponse
+	69,  // 135: conduit.v1.ConduitService.AddAccount:output_type -> conduit.v1.AddAccountResponse
+	71,  // 136: conduit.v1.ConduitService.RemoveAccount:output_type -> conduit.v1.RemoveAccountResponse
+	73,  // 137: conduit.v1.ConduitService.ConnectAccount:output_type -> conduit.v1.ConnectAccountResponse
+	75,  // 138: conduit.v1.ConduitService.DisconnectAccount:output_type -> conduit.v1.DisconnectAccountResponse
+	78,  // 139: conduit.v1.ConduitService.ListPlugins:output_type -> conduit.v1.ListPluginsResponse
+	80,  // 140: conduit.v1.ConduitService.InstallPlugin:output_type -> conduit.v1.InstallPluginResponse
+	82,  // 141: conduit.v1.ConduitService.TogglePlugin:output_type -> conduit.v1.TogglePluginResponse
+	84,  // 142: conduit.v1.ConduitService.UninstallPlugin:output_type -> conduit.v1.UninstallPluginResponse
+	87,  // 143: conduit.v1.ConduitService.UpdatePlugin:output_type -> conduit.v1.UpdatePluginResponse
+	89,  // 144: conduit.v1.ConduitService.CheckUpdates:output_type -> conduit.v1.CheckUpdatesResponse
+	91,  // 145: conduit.v1.ConduitService.MarkPluginsSeen:output_type -> conduit.v1.MarkPluginsSeenResponse
+	94,  // 146: conduit.v1.ConduitService.GetSettings:output_type -> conduit.v1.GetSettingsResponse
+	96,  // 147: conduit.v1.ConduitService.UpdateSettings:output_type -> conduit.v1.UpdateSettingsResponse
+	53,  // 148: conduit.v1.ConduitService.GetStatus:output_type -> conduit.v1.GetStatusResponse
+	98,  // 149: conduit.v1.ConduitService.SendReaction:output_type -> conduit.v1.SendReactionResponse
+	102, // 150: conduit.v1.ConduitService.SendVote:output_type -> conduit.v1.SendVoteResponse
+	106, // 151: conduit.v1.ConduitService.ClickButton:output_type -> conduit.v1.ClickButtonResponse
+	110, // 152: conduit.v1.ConduitService.EditMessage:output_type -> conduit.v1.EditMessageResponse
+	112, // 153: conduit.v1.ConduitService.DeleteMessage:output_type -> conduit.v1.DeleteMessageResponse
+	114, // 154: conduit.v1.ConduitService.PinMessage:output_type -> conduit.v1.PinMessageResponse
+	122, // 155: conduit.v1.ConduitService.MarkConversationRead:output_type -> conduit.v1.MarkConversationReadResponse
+	126, // 156: conduit.v1.ConduitService.DownloadAttachment:output_type -> conduit.v1.DownloadAttachmentResponse
+	56,  // 157: conduit.v1.PluginService.Connect:output_type -> conduit.v1.ConnectResponse
+	58,  // 158: conduit.v1.PluginService.Disconnect:output_type -> conduit.v1.DisconnectResponse
+	60,  // 159: conduit.v1.PluginService.SendOutgoingMessage:output_type -> conduit.v1.OutgoingMessageResponse
+	64,  // 160: conduit.v1.PluginService.StreamIncomingEvents:output_type -> conduit.v1.PluginEvent
+	62,  // 161: conduit.v1.PluginService.SyncChatHistory:output_type -> conduit.v1.SyncChatHistoryResponse
+	49,  // 162: conduit.v1.PluginService.SyncContacts:output_type -> conduit.v1.PluginSyncContactsResponse
+	134, // 163: conduit.v1.PluginService.GetGroupInfo:output_type -> conduit.v1.PluginGroupInfoResponse
+	100, // 164: conduit.v1.PluginService.SendReaction:output_type -> conduit.v1.PluginReactionResponse
+	104, // 165: conduit.v1.PluginService.SendVote:output_type -> conduit.v1.PluginVoteResponse
+	108, // 166: conduit.v1.PluginService.ClickButton:output_type -> conduit.v1.PluginClickButtonResponse
+	116, // 167: conduit.v1.PluginService.EditMessage:output_type -> conduit.v1.PluginEditMessageResponse
+	118, // 168: conduit.v1.PluginService.DeleteMessage:output_type -> conduit.v1.PluginDeleteMessageResponse
+	120, // 169: conduit.v1.PluginService.PinMessage:output_type -> conduit.v1.PluginPinMessageResponse
+	124, // 170: conduit.v1.PluginService.MarkRead:output_type -> conduit.v1.PluginMarkReadResponse
+	128, // 171: conduit.v1.PluginService.DownloadMedia:output_type -> conduit.v1.PluginDownloadMediaResponse
+	5,   // 172: conduit.v1.PluginService.GetManifest:output_type -> conduit.v1.PluginManifest
+	119, // [119:173] is the sub-list for method output_type
+	65,  // [65:119] is the sub-list for method input_type
+	65,  // [65:65] is the sub-list for extension type_name
+	65,  // [65:65] is the sub-list for extension extendee
+	0,   // [0:65] is the sub-list for field type_name
 }
 
 func init() { file_conduit_proto_init() }
@@ -9316,7 +9878,7 @@ func file_conduit_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_conduit_proto_rawDesc), len(file_conduit_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   128,
+			NumMessages:   134,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

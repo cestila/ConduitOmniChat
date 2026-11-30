@@ -22,6 +22,7 @@ const (
 	ConduitService_SendMessage_FullMethodName            = "/conduit.v1.ConduitService/SendMessage"
 	ConduitService_StreamEvents_FullMethodName           = "/conduit.v1.ConduitService/StreamEvents"
 	ConduitService_ListConversations_FullMethodName      = "/conduit.v1.ConduitService/ListConversations"
+	ConduitService_GetConversationDetails_FullMethodName = "/conduit.v1.ConduitService/GetConversationDetails"
 	ConduitService_GetMessages_FullMethodName            = "/conduit.v1.ConduitService/GetMessages"
 	ConduitService_GetPinnedMessages_FullMethodName      = "/conduit.v1.ConduitService/GetPinnedMessages"
 	ConduitService_SearchMessages_FullMethodName         = "/conduit.v1.ConduitService/SearchMessages"
@@ -70,6 +71,10 @@ type ConduitServiceClient interface {
 	StreamEvents(ctx context.Context, in *StreamEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[EventEnvelope], error)
 	// Listar conversaciones y chats unificados
 	ListConversations(ctx context.Context, in *ListConversationsRequest, opts ...grpc.CallOption) (*ListConversationsResponse, error)
+	// Detalles de una conversación: metadatos locales del grupo y lista de
+	// participantes con su rol. Con refresh pide los datos frescos al proveedor
+	// antes de responder, y cae a los datos persistidos si ese refresco falla.
+	GetConversationDetails(ctx context.Context, in *GetConversationDetailsRequest, opts ...grpc.CallOption) (*GetConversationDetailsResponse, error)
 	// Obtener historial de mensajes de una conversación
 	GetMessages(ctx context.Context, in *GetMessagesRequest, opts ...grpc.CallOption) (*GetMessagesResponse, error)
 	// Obtener mensajes fijados de una conversación
@@ -162,6 +167,16 @@ func (c *conduitServiceClient) ListConversations(ctx context.Context, in *ListCo
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListConversationsResponse)
 	err := c.cc.Invoke(ctx, ConduitService_ListConversations_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) GetConversationDetails(ctx context.Context, in *GetConversationDetailsRequest, opts ...grpc.CallOption) (*GetConversationDetailsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetConversationDetailsResponse)
+	err := c.cc.Invoke(ctx, ConduitService_GetConversationDetails_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -520,6 +535,10 @@ type ConduitServiceServer interface {
 	StreamEvents(*StreamEventsRequest, grpc.ServerStreamingServer[EventEnvelope]) error
 	// Listar conversaciones y chats unificados
 	ListConversations(context.Context, *ListConversationsRequest) (*ListConversationsResponse, error)
+	// Detalles de una conversación: metadatos locales del grupo y lista de
+	// participantes con su rol. Con refresh pide los datos frescos al proveedor
+	// antes de responder, y cae a los datos persistidos si ese refresco falla.
+	GetConversationDetails(context.Context, *GetConversationDetailsRequest) (*GetConversationDetailsResponse, error)
 	// Obtener historial de mensajes de una conversación
 	GetMessages(context.Context, *GetMessagesRequest) (*GetMessagesResponse, error)
 	// Obtener mensajes fijados de una conversación
@@ -587,6 +606,9 @@ func (UnimplementedConduitServiceServer) StreamEvents(*StreamEventsRequest, grpc
 }
 func (UnimplementedConduitServiceServer) ListConversations(context.Context, *ListConversationsRequest) (*ListConversationsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListConversations not implemented")
+}
+func (UnimplementedConduitServiceServer) GetConversationDetails(context.Context, *GetConversationDetailsRequest) (*GetConversationDetailsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetConversationDetails not implemented")
 }
 func (UnimplementedConduitServiceServer) GetMessages(context.Context, *GetMessagesRequest) (*GetMessagesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetMessages not implemented")
@@ -754,6 +776,24 @@ func _ConduitService_ListConversations_Handler(srv interface{}, ctx context.Cont
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(ConduitServiceServer).ListConversations(ctx, req.(*ListConversationsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_GetConversationDetails_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetConversationDetailsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).GetConversationDetails(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_GetConversationDetails_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).GetConversationDetails(ctx, req.(*GetConversationDetailsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1386,6 +1426,10 @@ var ConduitService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _ConduitService_ListConversations_Handler,
 		},
 		{
+			MethodName: "GetConversationDetails",
+			Handler:    _ConduitService_GetConversationDetails_Handler,
+		},
+		{
 			MethodName: "GetMessages",
 			Handler:    _ConduitService_GetMessages_Handler,
 		},
@@ -1539,6 +1583,7 @@ const (
 	PluginService_StreamIncomingEvents_FullMethodName = "/conduit.v1.PluginService/StreamIncomingEvents"
 	PluginService_SyncChatHistory_FullMethodName      = "/conduit.v1.PluginService/SyncChatHistory"
 	PluginService_SyncContacts_FullMethodName         = "/conduit.v1.PluginService/SyncContacts"
+	PluginService_GetGroupInfo_FullMethodName         = "/conduit.v1.PluginService/GetGroupInfo"
 	PluginService_SendReaction_FullMethodName         = "/conduit.v1.PluginService/SendReaction"
 	PluginService_SendVote_FullMethodName             = "/conduit.v1.PluginService/SendVote"
 	PluginService_ClickButton_FullMethodName          = "/conduit.v1.PluginService/ClickButton"
@@ -1562,6 +1607,11 @@ type PluginServiceClient interface {
 	StreamIncomingEvents(ctx context.Context, in *PluginStreamRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[PluginEvent], error)
 	SyncChatHistory(ctx context.Context, in *SyncChatHistoryRequest, opts ...grpc.CallOption) (*SyncChatHistoryResponse, error)
 	SyncContacts(ctx context.Context, in *SyncContactsRequest, opts ...grpc.CallOption) (*PluginSyncContactsResponse, error)
+	// GetGroupInfo returns the provider-side snapshot of a group: title,
+	// description, avatar, member count, the caller's own role and the members
+	// with their roles. Plugins without the group_info capability may return
+	// Unimplemented; conduitd then serves its persisted snapshot.
+	GetGroupInfo(ctx context.Context, in *PluginGetGroupInfoRequest, opts ...grpc.CallOption) (*PluginGroupInfoResponse, error)
 	SendReaction(ctx context.Context, in *PluginReactionRequest, opts ...grpc.CallOption) (*PluginReactionResponse, error)
 	SendVote(ctx context.Context, in *PluginVoteRequest, opts ...grpc.CallOption) (*PluginVoteResponse, error)
 	ClickButton(ctx context.Context, in *PluginClickButtonRequest, opts ...grpc.CallOption) (*PluginClickButtonResponse, error)
@@ -1646,6 +1696,16 @@ func (c *pluginServiceClient) SyncContacts(ctx context.Context, in *SyncContacts
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(PluginSyncContactsResponse)
 	err := c.cc.Invoke(ctx, PluginService_SyncContacts_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginServiceClient) GetGroupInfo(ctx context.Context, in *PluginGetGroupInfoRequest, opts ...grpc.CallOption) (*PluginGroupInfoResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginGroupInfoResponse)
+	err := c.cc.Invoke(ctx, PluginService_GetGroupInfo_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1754,6 +1814,11 @@ type PluginServiceServer interface {
 	StreamIncomingEvents(*PluginStreamRequest, grpc.ServerStreamingServer[PluginEvent]) error
 	SyncChatHistory(context.Context, *SyncChatHistoryRequest) (*SyncChatHistoryResponse, error)
 	SyncContacts(context.Context, *SyncContactsRequest) (*PluginSyncContactsResponse, error)
+	// GetGroupInfo returns the provider-side snapshot of a group: title,
+	// description, avatar, member count, the caller's own role and the members
+	// with their roles. Plugins without the group_info capability may return
+	// Unimplemented; conduitd then serves its persisted snapshot.
+	GetGroupInfo(context.Context, *PluginGetGroupInfoRequest) (*PluginGroupInfoResponse, error)
 	SendReaction(context.Context, *PluginReactionRequest) (*PluginReactionResponse, error)
 	SendVote(context.Context, *PluginVoteRequest) (*PluginVoteResponse, error)
 	ClickButton(context.Context, *PluginClickButtonRequest) (*PluginClickButtonResponse, error)
@@ -1792,6 +1857,9 @@ func (UnimplementedPluginServiceServer) SyncChatHistory(context.Context, *SyncCh
 }
 func (UnimplementedPluginServiceServer) SyncContacts(context.Context, *SyncContactsRequest) (*PluginSyncContactsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SyncContacts not implemented")
+}
+func (UnimplementedPluginServiceServer) GetGroupInfo(context.Context, *PluginGetGroupInfoRequest) (*PluginGroupInfoResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetGroupInfo not implemented")
 }
 func (UnimplementedPluginServiceServer) SendReaction(context.Context, *PluginReactionRequest) (*PluginReactionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SendReaction not implemented")
@@ -1938,6 +2006,24 @@ func _PluginService_SyncContacts_Handler(srv interface{}, ctx context.Context, d
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(PluginServiceServer).SyncContacts(ctx, req.(*SyncContactsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PluginService_GetGroupInfo_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PluginGetGroupInfoRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).GetGroupInfo(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_GetGroupInfo_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).GetGroupInfo(ctx, req.(*PluginGetGroupInfoRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -2130,6 +2216,10 @@ var PluginService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SyncContacts",
 			Handler:    _PluginService_SyncContacts_Handler,
+		},
+		{
+			MethodName: "GetGroupInfo",
+			Handler:    _PluginService_GetGroupInfo_Handler,
 		},
 		{
 			MethodName: "SendReaction",

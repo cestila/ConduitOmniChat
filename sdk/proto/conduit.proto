@@ -15,6 +15,11 @@ service ConduitService {
   // Listar conversaciones y chats unificados
   rpc ListConversations(ListConversationsRequest) returns (ListConversationsResponse);
 
+  // Detalles de una conversación: metadatos locales del grupo y lista de
+  // participantes con su rol. Con refresh pide los datos frescos al proveedor
+  // antes de responder, y cae a los datos persistidos si ese refresco falla.
+  rpc GetConversationDetails(GetConversationDetailsRequest) returns (GetConversationDetailsResponse);
+
   // Obtener historial de mensajes de una conversación
   rpc GetMessages(GetMessagesRequest) returns (GetMessagesResponse);
 
@@ -88,6 +93,11 @@ service PluginService {
   rpc StreamIncomingEvents(PluginStreamRequest) returns (stream PluginEvent);
   rpc SyncChatHistory(SyncChatHistoryRequest) returns (SyncChatHistoryResponse);
   rpc SyncContacts(SyncContactsRequest) returns (PluginSyncContactsResponse);
+  // GetGroupInfo returns the provider-side snapshot of a group: title,
+  // description, avatar, member count, the caller's own role and the members
+  // with their roles. Plugins without the group_info capability may return
+  // Unimplemented; conduitd then serves its persisted snapshot.
+  rpc GetGroupInfo(PluginGetGroupInfoRequest) returns (PluginGroupInfoResponse);
   rpc SendReaction(PluginReactionRequest) returns (PluginReactionResponse);
   rpc SendVote(PluginVoteRequest) returns (PluginVoteResponse);
   rpc ClickButton(PluginClickButtonRequest) returns (PluginClickButtonResponse);
@@ -457,6 +467,7 @@ message PluginSyncContactsResponse {
   repeated PluginContact contacts = 1;
   string error = 2;
 }
+
 
 message StartChatRequest {
   string contact_id = 1;
@@ -957,4 +968,59 @@ message PluginDownloadMediaResponse {
   string local_path = 2;   // Ruta absoluta dentro del directorio de medios del plugin
   int64 file_size = 3;
   string error_message = 4;
+}
+
+// GroupParticipant is one member of a group conversation, as served to clients.
+message GroupParticipant {
+  string remote_id = 1;      // Id del usuario en el proveedor
+  string contact_id = 2;     // Contacto unificado vinculado, vacío si no se pudo resolver
+  string display_name = 3;
+  string phone = 4;
+  string avatar_url = 5;
+  string role = 6;           // "owner", "admin", "member" o "unknown"
+  bool is_self = 7;          // Es la cuenta propia que mira el panel
+  string provider = 8;
+  string account_id = 9;
+  string channel_id = 10;    // Canal 1:1 para iniciar chat, vacío si no se pudo resolver
+  string handle = 11;
+}
+
+message GetConversationDetailsRequest {
+  string conversation_id = 1;
+  bool refresh = 2;          // Pedir info fresca del grupo al proveedor antes de responder
+}
+
+message GetConversationDetailsResponse {
+  ProtoConversation conversation = 1;
+  repeated GroupParticipant participants = 2;
+  string description = 3;          // Descripción o tema del grupo
+  int32 member_count = 4;
+  string self_role = 5;            // Rol propio en el grupo: "owner", "admin", "member", "unknown"
+  bool group_info_available = 6;   // El plugin declara la capacidad group_info
+  string refresh_error = 7;        // No vacío cuando se pidió refresh y falló
+}
+
+// PluginGroupParticipant is one member of a group as the provider reports it.
+message PluginGroupParticipant {
+  string remote_id = 1;
+  string display_name = 2;
+  string phone = 3;
+  string avatar_url = 4;
+  string role = 5;      // "owner", "admin", "member" o "unknown"
+  bool is_self = 6;
+  string handle = 7;
+}
+
+message PluginGetGroupInfoRequest {
+  string account_id = 1;
+  string chat_id = 2;   // Id del grupo en el proveedor (conversations.server_id)
+}
+
+message PluginGroupInfoResponse {
+  string title = 1;
+  string description = 2;
+  string avatar_url = 3;
+  repeated PluginGroupParticipant participants = 4;
+  int32 member_count = 5;
+  string self_role = 6;
 }
