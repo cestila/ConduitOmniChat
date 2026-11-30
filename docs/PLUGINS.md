@@ -85,7 +85,9 @@ The plugin returns the provider-side snapshot of one group: `title`,
 (`owner`, `admin`, `member` or `unknown`) and the `participants` with their
 `remote_id`, `display_name`, `phone`, `handle`, `avatar_url`, `role` and
 `is_self`. Leave `phone` empty when the network does not expose it; the daemon
-links each participant to a unified contact when it can.
+links each participant to a unified contact when it can. Set `member_count` to
+the number of participants actually returned: a plugin that paginates should
+return every member it can report, because the panel counts that list.
 
 A plugin that does not declare `group_info` needs no change: `conduitd` serves
 its persisted member snapshot instead and the panel shows the member section as

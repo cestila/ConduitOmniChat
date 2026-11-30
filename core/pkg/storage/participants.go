@@ -21,14 +21,24 @@ END`
 // ReplaceParticipants guarda el snapshot completo de miembros de una conversación.
 // El borrado y la inserción comparten transacción: un refresco con la lista vacía
 // limpia la lista anterior en lugar de dejar miembros que ya no están.
+// Un proveedor que repite un miembro no invalida el snapshot: se conserva la primera
+// aparición, porque duplicar no aporta información y abortar dejaría el panel viejo
+// para siempre.
 func (d *DB) ReplaceParticipants(ctx context.Context, conversationID string, participants []domain.GroupParticipant) error {
 	if conversationID == "" {
 		return fmt.Errorf("ReplaceParticipants: conversation_id vacío")
 	}
+	seen := make(map[string]struct{}, len(participants))
+	deduped := make([]domain.GroupParticipant, 0, len(participants))
 	for i, p := range participants {
 		if strings.TrimSpace(p.RemoteID) == "" {
 			return fmt.Errorf("ReplaceParticipants: participante %d sin remote_id", i)
 		}
+		if _, exists := seen[p.RemoteID]; exists {
+			continue
+		}
+		seen[p.RemoteID] = struct{}{}
+		deduped = append(deduped, p)
 	}
 
 	tx, err := d.conn.BeginTx(ctx, nil)
@@ -52,7 +62,7 @@ func (d *DB) ReplaceParticipants(ctx context.Context, conversationID string, par
 	}
 	defer stmt.Close()
 
-	for _, p := range participants {
+	for _, p := range deduped {
 		role := p.Role
 		if role == "" {
 			role = domain.RoleUnknown
@@ -148,18 +158,34 @@ func (d *DB) DeleteParticipants(ctx context.Context, conversationID string) erro
 	return err
 }
 
-// MoveParticipants reasigna el snapshot de miembros de una conversación absorbida
-// a la conversación canónica, sin duplicar filas ya presentes en el destino.
+// MoveParticipants reasigna el snapshot de miembros de una conversación absorbida a la
+// conversación canónica. Los miembros que ya están en el destino se descartan antes del
+// UPDATE: sin ese paso el choque de PRIMARY KEY los dejaría apuntando a la conversación
+// que se borra, es decir huérfanos que nadie vuelve a limpiar.
 func (d *DB) MoveParticipants(ctx context.Context, fromConversationID, toConversationID string) error {
 	if fromConversationID == toConversationID {
 		return nil
 	}
-	_, err := d.conn.ExecContext(ctx, `
-		UPDATE OR IGNORE conversation_participants
-		SET conversation_id = ?
-		WHERE conversation_id = ?`, toConversationID, fromConversationID)
+	tx, err := d.conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	return d.DeleteParticipants(ctx, fromConversationID)
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM conversation_participants
+		WHERE conversation_id = ?
+		  AND remote_id IN (SELECT remote_id FROM conversation_participants WHERE conversation_id = ?)`,
+		fromConversationID, toConversationID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE conversation_participants SET conversation_id = ? WHERE conversation_id = ?`,
+		toConversationID, fromConversationID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM conversation_participants WHERE conversation_id = ?`, fromConversationID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

@@ -394,7 +394,12 @@ func rehomeGroupNamedForumConversationsTx(ctx context.Context, tx *sql.Tx, convP
 		q    string
 		args []any
 	}{
-		{`DELETE FROM conversation_participants WHERE conversation_id = ?`, []any{convID}},
+		// Los miembros viajan a General descartando los que ya están allí, para no dejar
+		// filas apuntando a la conversación que se borra.
+		{`DELETE FROM conversation_participants
+			WHERE conversation_id = ?
+			  AND remote_id IN (SELECT remote_id FROM conversation_participants WHERE conversation_id = ?)`, []any{convID, generalID}},
+		{`UPDATE conversation_participants SET conversation_id = ? WHERE conversation_id = ?`, []any{generalID, convID}},
 		{`DELETE FROM conversations WHERE id = ?`, []any{convID}},
 		{`DELETE FROM contact_channels WHERE provider = ? AND remote_id = ? AND coalesce(contact_id, '') = ''
 			AND NOT EXISTS (SELECT 1 FROM conversations WHERE active_channel_id = contact_channels.id)

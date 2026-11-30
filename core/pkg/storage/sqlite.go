@@ -452,7 +452,7 @@ func (d *DB) cleanupAndMergeWhatsAppLIDs() error {
 			// Eliminar el canal @lid redundante
 			_, _ = d.conn.Exec("DELETE FROM contact_channels WHERE id = ?", p.lidChannelID)
 			// Los miembros del grupo viajan con la conversación canónica
-			_, _ = d.conn.Exec("UPDATE OR IGNORE conversation_participants SET conversation_id = ? WHERE conversation_id = ?", targetContactID, p.lidContactID)
+			_ = d.MoveParticipants(context.Background(), p.lidContactID, targetContactID)
 			// Eliminar la conversación duplicada del contacto @lid
 			_, _ = d.conn.Exec("DELETE FROM conversations WHERE id = ?", p.lidContactID)
 			// Eliminar el contacto @lid redundante
@@ -956,7 +956,7 @@ func (d *DB) purgeTopicContacts() error {
 			}
 			if canonicalExists > 0 {
 				_, _ = d.conn.Exec(`UPDATE OR IGNORE messages SET conversation_id = ? WHERE conversation_id = ?`, canonicalID, cid)
-				_, _ = d.conn.Exec(`UPDATE OR IGNORE conversation_participants SET conversation_id = ? WHERE conversation_id = ?`, canonicalID, cid)
+				_ = d.MoveParticipants(context.Background(), cid, canonicalID)
 				_, _ = d.conn.Exec(`DELETE FROM conversations WHERE id = ?`, cid)
 			} else {
 				_, _ = d.conn.Exec(`
