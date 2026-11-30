@@ -111,7 +111,27 @@ func (d *DB) migrate() error {
 		parent_channel_id TEXT,
 		channel_type TEXT,
 		avatar_url TEXT,
-		position INTEGER DEFAULT 0
+		position INTEGER DEFAULT 0,
+		description TEXT NOT NULL DEFAULT ''
+	);
+
+	-- Snapshot de miembros de un grupo. Se reemplaza entero en cada refresco y no
+	-- depende de FK en cascada: SQLite no aplica foreign_keys en este proyecto.
+	CREATE TABLE IF NOT EXISTS conversation_participants (
+		conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+		remote_id TEXT NOT NULL,
+		contact_id TEXT NOT NULL DEFAULT '',
+		provider TEXT NOT NULL DEFAULT '',
+		account_id TEXT NOT NULL DEFAULT '',
+		channel_id TEXT NOT NULL DEFAULT '',
+		display_name TEXT NOT NULL DEFAULT '',
+		phone TEXT NOT NULL DEFAULT '',
+		handle TEXT NOT NULL DEFAULT '',
+		avatar_url TEXT NOT NULL DEFAULT '',
+		role TEXT NOT NULL DEFAULT 'unknown',
+		is_self INTEGER NOT NULL DEFAULT 0,
+		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		PRIMARY KEY (conversation_id, remote_id)
 	);
 
 	CREATE TABLE IF NOT EXISTS messages (
@@ -181,6 +201,8 @@ func (d *DB) migrate() error {
 	_, _ = d.conn.Exec("ALTER TABLE conversations ADD COLUMN channel_type TEXT;")
 	_, _ = d.conn.Exec("ALTER TABLE conversations ADD COLUMN avatar_url TEXT;")
 	_, _ = d.conn.Exec("ALTER TABLE conversations ADD COLUMN position INTEGER DEFAULT 0;")
+	_, _ = d.conn.Exec("ALTER TABLE conversations ADD COLUMN description TEXT NOT NULL DEFAULT '';")
+	_, _ = d.conn.Exec("CREATE INDEX IF NOT EXISTS idx_conversation_participants_contact ON conversation_participants(contact_id);")
 	_, _ = d.conn.Exec("ALTER TABLE contacts ADD COLUMN email TEXT;")
 	_, _ = d.conn.Exec("ALTER TABLE contacts ADD COLUMN phone TEXT;")
 	_, _ = d.conn.Exec("ALTER TABLE contacts ADD COLUMN name_locked INTEGER NOT NULL DEFAULT 0;")
@@ -429,6 +451,8 @@ func (d *DB) cleanupAndMergeWhatsAppLIDs() error {
 			_, _ = d.conn.Exec("UPDATE messages SET channel_id = ? WHERE channel_id = ?", targetChannelID, p.lidChannelID)
 			// Eliminar el canal @lid redundante
 			_, _ = d.conn.Exec("DELETE FROM contact_channels WHERE id = ?", p.lidChannelID)
+			// Los miembros del grupo viajan con la conversación canónica
+			_, _ = d.conn.Exec("UPDATE OR IGNORE conversation_participants SET conversation_id = ? WHERE conversation_id = ?", targetContactID, p.lidContactID)
 			// Eliminar la conversación duplicada del contacto @lid
 			_, _ = d.conn.Exec("DELETE FROM conversations WHERE id = ?", p.lidContactID)
 			// Eliminar el contacto @lid redundante
@@ -932,6 +956,7 @@ func (d *DB) purgeTopicContacts() error {
 			}
 			if canonicalExists > 0 {
 				_, _ = d.conn.Exec(`UPDATE OR IGNORE messages SET conversation_id = ? WHERE conversation_id = ?`, canonicalID, cid)
+				_, _ = d.conn.Exec(`UPDATE OR IGNORE conversation_participants SET conversation_id = ? WHERE conversation_id = ?`, canonicalID, cid)
 				_, _ = d.conn.Exec(`DELETE FROM conversations WHERE id = ?`, cid)
 			} else {
 				_, _ = d.conn.Exec(`

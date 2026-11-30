@@ -34,7 +34,7 @@ El contrato de plugin es genérico: el core y la GUI no tienen código por prove
 
 ## Tasks
 
-- [ ] **T1** (S2, S5) | Route: delegated | Protobuf contract: `PluginService.GetGroupInfo`, `ConduitService.GetConversationDetails`, `GroupParticipant`, capability key `group_info` | Commit: —
+- [x] **T1** (S2, S5) | Route: delegated → inline (writer gate refused: unit smaller than a writer start) | Protobuf contract: `PluginService.GetGroupInfo`, `ConduitService.GetConversationDetails`, `GroupParticipant`, capability key `group_info` | Commit: `8953001`
 - [ ] **T2** (S2) | Route: delegated | Storage: `conversation_participants` table + `conversations.description` migration + CRUD | Commit: —
 - [ ] **T3** (S1, S2, S4, S5) | Route: delegated | Core RPC + wiring: refresh via plugin, upsert participants, resolve participant→contact channels for start-chat | Commit: —
 - [ ] **T4** (S2, S5) | Route: delegated | WhatsApp plugin: `GetGroupInfo` (title, topic, participants + admin flags) + manifest capability | Commit: —
@@ -43,6 +43,8 @@ El contrato de plugin es genérico: el core y la GUI no tienen código por prove
 - [ ] **T7** (S1-S5) | Route: inline | Docs (`docs/PLUGINS.md`, README feature list, CHANGELOG), full test run, work-unit commits | Commit: —
 
 ## Log
+
+- **L5** — T1 cerrada en `8953001`. Nota de slice: el contador reporta 1.079 líneas porque `sdk/conduitv1/*.pb.go` es generado (772 líneas de diffs mecánicos de descriptores); el diff que un humano revisa es de ~137 líneas (`.proto`, `pluginsdk`, docs y test). Los mensajes nuevos se movieron al final del `.proto` para que la regeneración no reordene los índices internos de los mensajes existentes. Verificado: `make proto` exit 0, `cd sdk && go build ./... && go test ./...` OK, `cd core && go build ./...` OK.
 
 - **L1** — Pedido original del usuario: "quisiera que trabajemos en la informacion de los contactos en los chats, en los grupos y tambien en la lista de contactos, necesitamos que funcionen como en whatsapp web y telegram web, en los grupos con toda la informacion del grupo, mas si soy admin del grupo poder agregar contactos al grupo etc... un funcionanmiento completo de la informacion de contactos y grupos, tambien poder iniciar un chat desde la informacion todo como en whatsapp web y telegram web."
 - **L2** — Decisión de alcance (respuesta del usuario a la pregunta de corte): primera entrega de **solo lectura** — paneles de info de contacto y de grupo con miembros y roles, e iniciar chat desde la info; las acciones de admin (agregar/quitar/promover/salir) quedan para una segunda entrega. Registrado como S3.
