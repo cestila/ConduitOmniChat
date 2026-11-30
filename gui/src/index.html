@@ -626,7 +626,23 @@
           </div>
         </div>
       </section>
+      <!-- Panel lateral de información de contacto / grupo (drawer sobre el área de chat) -->
+      <div id="chat-info-drawer" class="chat-info-drawer hidden" role="dialog" aria-modal="true" aria-labelledby="chat-info-title" tabindex="-1">
+        <div id="chat-info-backdrop" class="chat-info-backdrop" aria-hidden="true"></div>
+        <aside class="chat-info-panel" aria-label="Detalles de la conversación">
+          <header class="chat-info-header">
+            <h3 id="chat-info-title" class="chat-info-title">Detalles</h3>
+            <button type="button" class="icon-btn" id="btn-chat-info-close" title="Cerrar detalles (Esc)">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </header>
+          <div id="chat-info-body" class="chat-info-body">
+            <!-- Renderizado dinámicamente -->
+          </div>
+        </aside>
+      </div>
     </main>
+
   <!-- Modal para Reenviar Mensaje -->
   <div id="forward-modal" class="modal-overlay hidden">
     <div class="forward-container">

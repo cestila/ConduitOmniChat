@@ -65,10 +65,12 @@ function makeEl(id) {
       const idx = listeners[evt].indexOf(cb);
       if (idx >= 0) listeners[evt].splice(idx, 1);
     },
-    click() {
-      if (typeof this.onclick === 'function') this.onclick({ stopPropagation() {}, preventDefault() {} });
+    // `extra` permite simular el target de un click delegado sin alterar el default histórico.
+    click(extra) {
+      const makeEvent = () => ({ stopPropagation() {}, preventDefault() {}, ...(extra || {}) });
+      if (typeof this.onclick === 'function') this.onclick(makeEvent());
       if (listeners['click']) {
-        listeners['click'].forEach(cb => cb({ stopPropagation() {}, preventDefault() {} }));
+        listeners['click'].forEach(cb => cb(makeEvent()));
       }
     },
     setAttribute(k, v) { this[k] = v; },
@@ -174,7 +176,7 @@ function createHarness(fixtures = {}) {
     pinnedMessages = {},
   } = fixtures;
 
-  const calls = { merge: [], identity: [], syncContacts: [], startChat: [], alerts: [], sendMessage: [], sendReaction: [], sendVote: [], clickButton: [], editMessage: [], deleteMessage: [], pinMessage: [], getPinnedMessages: [], installPlugin: [], uninstallPlugin: [], updatePlugin: [], togglePlugin: [], checkUpdates: [], markPluginsSeen: [], getAppInfo: [], checkAppUpdate: [], downloadAppUpdate: [], installAppUpdate: [], saveTemp: [], pickFiles: [], downloadAttachment: [], saveAttachmentAs: [], openExternal: [], openPath: [], fetchLinkPreview: [] };
+  const calls = { merge: [], identity: [], syncContacts: [], startChat: [], getConversationDetails: [], alerts: [], sendMessage: [], sendReaction: [], sendVote: [], clickButton: [], editMessage: [], deleteMessage: [], pinMessage: [], getPinnedMessages: [], installPlugin: [], uninstallPlugin: [], updatePlugin: [], togglePlugin: [], checkUpdates: [], markPluginsSeen: [], getAppInfo: [], checkAppUpdate: [], downloadAppUpdate: [], installAppUpdate: [], saveTemp: [], pickFiles: [], downloadAttachment: [], saveAttachmentAs: [], openExternal: [], openPath: [], fetchLinkPreview: [] };
   const appUpdateListeners = [];
 
   const registry = new Map();
@@ -289,6 +291,16 @@ function createHarness(fixtures = {}) {
       listAccounts: async () => accounts,
       listPlugins: async () => plugins,
       listContacts: async () => (typeof fixtures.listContacts === 'function' ? fixtures.listContacts() : contacts),
+      getConversationDetails: async (conversationId, refresh) => {
+        calls.getConversationDetails.push([conversationId, refresh]);
+        if (typeof fixtures.getConversationDetails === 'function') {
+          return fixtures.getConversationDetails(conversationId, refresh);
+        }
+        const map = fixtures.conversationDetails || {};
+        const result = map[conversationId];
+        if (result === 'reject') throw new Error('conduitd no responde');
+        return result || null;
+      },
       syncContacts: async (provider, accountId) => {
         calls.syncContacts.push([provider, accountId]);
         if (typeof fixtures.syncContacts === 'function') {
@@ -506,6 +518,9 @@ function createHarness(fixtures = {}) {
     'state', 'el',
     'openServer', 'closeServer', 'renderConversations',
     'renderContactsList', 'syncAllContacts', 'startChatWithChannel', 'loadContacts',
+    // Panel de información de contacto y grupo
+    'openActiveConversationInfo', 'openContactInfoPanel', 'openGroupInfoPanel',
+    'closeInfoPanel', 'startChatFromInfo', 'handleContactsListClick',
     'renderAccountsGrid', 'syncAccountCredentialFields', 'buildAccountCredentials', 'qrCopyFor',
     // Composer multimedios
     'handleSendMessage', 'addPendingAttachment', 'removePendingAttachment',

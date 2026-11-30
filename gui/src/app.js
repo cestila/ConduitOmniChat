@@ -18,6 +18,15 @@ const state = {
   activeReply: null, // Cita activa en el compositor { id, sender, body }
   activeEditMessage: null, // Edición activa en el compositor { id, body }
   forwardTargetMessage: null, // Mensaje seleccionado para reenvío
+  infoPanel: {
+    open: false,
+    kind: null, // 'contact' | 'group'
+    conversationId: null,
+    contactId: null,
+    loading: false,
+    trigger: null, // Elemento que abrió el panel, para devolverle el foco al cerrar
+    details: {} // convId -> última GetConversationDetails conocida (miembros persistidos)
+  },
   audioRecorder: {
     stream: null,
     mediaRecorder: null,
@@ -118,6 +127,14 @@ const el = {
   contactsSearchInput: document.getElementById('contacts-search-input'),
   btnSyncContacts: document.getElementById('btn-sync-contacts'),
   contactsSyncStatus: document.getElementById('contacts-sync-status'),
+
+  // Panel de información de contacto / grupo
+  btnChatInfo: document.getElementById('btn-chat-info'),
+  chatInfoDrawer: document.getElementById('chat-info-drawer'),
+  chatInfoBackdrop: document.getElementById('chat-info-backdrop'),
+  chatInfoTitle: document.getElementById('chat-info-title'),
+  chatInfoBody: document.getElementById('chat-info-body'),
+  btnChatInfoClose: document.getElementById('btn-chat-info-close'),
 
   // Alta de cuenta y credenciales por proveedor
   newAccountProvider: document.getElementById('new-account-provider'),
@@ -2772,6 +2789,11 @@ function renderContactsList(filterQuery) {
       <div class="contact-channels-chips">
         ${chipsHtml || '<span class="text-muted" style="font-size:12px;">Sin canales activos</span>'}
       </div>
+      <div class="contact-row-actions">
+        <button type="button" class="icon-btn contact-info-btn" data-contact-info="${escapeHTML(c.id)}" title="Ver información del contacto" aria-label="Ver información del contacto">
+          <i class="fa-solid fa-circle-info"></i>
+        </button>
+      </div>
     `;
     el.contactsList.appendChild(row);
   });
@@ -2830,6 +2852,258 @@ async function startChatWithChannel(contactId, channelId) {
   }
 }
 window.startChatWithChannel = startChatWithChannel;
+
+// ================= PANEL DE INFORMACIÓN DE CONTACTO / GRUPO =================
+// Drawer lateral con la identidad completa de un contacto o de un grupo. Cada cuenta
+// vinculada (y cada miembro del grupo) ofrece iniciar un chat 1:1 desde su canal.
+const INFO_ROLE_LABELS = { owner: 'Propietario', admin: 'Administrador', member: 'Miembro', unknown: 'Desconocido' };
+
+function infoRoleLabel(role) {
+  return INFO_ROLE_LABELS[String(role || '').toLowerCase()] || '';
+}
+
+// Sólo los roles de administración llevan badge; "member" se asume por defecto.
+function infoRoleBadgeHTML(role) {
+  const key = String(role || '').toLowerCase();
+  if (key !== 'owner' && key !== 'admin') return '';
+  return `<span class="role-badge role-badge-${escapeHTML(key)}">${escapeHTML(infoRoleLabel(key))}</span>`;
+}
+
+function findConversationById(conversationId) {
+  return (state.conversations || []).find(c => c.id === conversationId) || null;
+}
+
+function setInfoPanelVisibility(open) {
+  state.infoPanel.open = Boolean(open);
+  if (el.chatInfoDrawer) el.chatInfoDrawer.classList.toggle('hidden', !open);
+}
+
+// Abre el drawer y mueve el foco dentro del panel (accesible por teclado).
+function openInfoPanel(options) {
+  const opts = options || {};
+  state.infoPanel.kind = opts.kind || null;
+  state.infoPanel.conversationId = opts.conversationId || null;
+  state.infoPanel.contactId = opts.contactId || null;
+  state.infoPanel.trigger = opts.trigger || null;
+  setInfoPanelVisibility(true);
+  if (el.chatInfoDrawer && typeof el.chatInfoDrawer.focus === 'function') {
+    el.chatInfoDrawer.focus();
+  }
+}
+
+// Cierra el drawer y devuelve el foco al control que lo abrió.
+function closeInfoPanel() {
+  const trigger = state.infoPanel.trigger;
+  state.infoPanel.loading = false;
+  state.infoPanel.trigger = null;
+  setInfoPanelVisibility(false);
+  if (trigger && typeof trigger.focus === 'function') trigger.focus();
+}
+
+function renderContactInfoPanel(contact) {
+  if (!el.chatInfoBody) return;
+  const channels = Array.isArray(contact.channels) ? contact.channels : [];
+  const displayName = contact.display_name || contact.phone || 'Contacto';
+
+  const metaParts = [];
+  if (contact.phone) metaParts.push(`<span class="info-contact-meta"><i class="fa-solid fa-phone"></i> ${escapeHTML(contact.phone)}</span>`);
+  if (contact.email) metaParts.push(`<span class="info-contact-meta"><i class="fa-solid fa-envelope"></i> ${escapeHTML(contact.email)}</span>`);
+
+  const channelsHtml = channels.length > 0
+    ? channels.map(ch => {
+      const chInfo = providerInfoForChannel(ch);
+      const accountLabel = resolveChannelAccountLabel(ch, channels);
+      const remote = ch.handle || ch.remote_id || ch.id || '';
+      const preferred = ch.is_preferred === true;
+      const secondary = [remote, accountLabel].filter(Boolean).map(v => escapeHTML(v)).join(' · ');
+      const preferredBadge = preferred ? '<span class="info-preferred-badge">Preferido</span>' : '';
+      const startAction = ch.id
+        ? `<button type="button" class="btn-card btn-secondary info-start-chat-btn" onclick="startChatFromInfo('${escapeHTML(contact.id)}', '${escapeHTML(ch.id)}')" title="Iniciar chat desde ${escapeHTML(chInfo.name)}"><i class="fa-solid fa-comment-dots"></i> Iniciar chat</button>`
+        : `<button type="button" class="btn-card btn-secondary info-start-chat-btn" disabled title="Esta cuenta no tiene un canal para iniciar el chat"><i class="fa-solid fa-comment-dots"></i> Iniciar chat</button>
+           <span class="info-start-chat-reason">Esta cuenta no tiene un canal para iniciar el chat</span>`;
+      return `
+        <div class="info-channel${preferred ? ' info-channel-preferred' : ''}" data-channel-id="${escapeHTML(ch.id || '')}">
+          <div class="info-channel-main">
+            <i class="${chInfo.icon} info-channel-icon"></i>
+            <div class="info-channel-text">
+              <span class="info-channel-name">${escapeHTML(chInfo.name)} ${preferredBadge}</span>
+              ${secondary ? `<span class="info-channel-meta">${secondary}</span>` : ''}
+            </div>
+          </div>
+          ${startAction}
+        </div>`;
+    }).join('')
+    : '<p class="info-empty">Este contacto todavía no tiene cuentas vinculadas.</p>';
+
+  el.chatInfoBody.innerHTML = `
+    <div class="info-hero">
+      <div class="conv-avatar info-avatar">${getAvatarHTML(contact.avatar_url, displayName)}</div>
+      <div class="info-hero-text">
+        <h4 class="info-name">${escapeHTML(displayName)}</h4>
+        ${metaParts.length > 0 ? `<div class="info-contact-meta-list">${metaParts.join('')}</div>` : ''}
+      </div>
+    </div>
+    <div class="info-section">
+      <h5 class="info-section-title">Cuentas vinculadas</h5>
+      <div class="info-channels">${channelsHtml}</div>
+    </div>
+  `;
+}
+
+function renderGroupMemberRow(participant) {
+  const p = participant || {};
+  const name = p.display_name || p.phone || p.remote_id || 'Miembro';
+  const secondaryParts = [];
+  if (p.phone && p.phone !== name) secondaryParts.push(p.phone);
+  if (p.handle && p.handle !== name && secondaryParts.indexOf(p.handle) < 0) secondaryParts.push(p.handle);
+  const secondary = secondaryParts.map(v => escapeHTML(v)).join(' · ');
+  const selfMarker = p.is_self ? ' <span class="info-self-marker">Vos</span>' : '';
+  const roleBadge = infoRoleBadgeHTML(p.role);
+  // Sin contacto o sin canal resuelto no se puede iniciar el chat: se explica el motivo.
+  const canStartChat = Boolean(p.contact_id && p.channel_id);
+  const startAction = canStartChat
+    ? `<button type="button" class="icon-btn info-start-chat" title="Iniciar chat con ${escapeHTML(name)}" onclick="startChatFromInfo('${escapeHTML(p.contact_id)}', '${escapeHTML(p.channel_id)}')"><i class="fa-solid fa-comment-dots"></i></button>`
+    : `<button type="button" class="icon-btn info-start-chat" disabled title="Este miembro todavía no está en tus contactos"><i class="fa-solid fa-comment-dots"></i></button>
+       <span class="info-start-chat-reason">No está en tus contactos</span>`;
+  return `
+    <li class="info-member${p.is_self ? ' info-member-self' : ''}" data-participant-remote-id="${escapeHTML(p.remote_id || '')}">
+      <div class="conv-avatar info-member-avatar">${getAvatarHTML(p.avatar_url, name)}</div>
+      <div class="info-member-text">
+        <span class="info-member-name">${escapeHTML(name)}${selfMarker}</span>
+        ${secondary ? `<span class="info-member-meta">${secondary}</span>` : ''}
+      </div>
+      ${roleBadge}
+      ${startAction}
+    </li>`;
+}
+
+function renderGroupInfoPanel(conv, details) {
+  if (!el.chatInfoBody) return;
+  const info = details || {};
+  const conversationMeta = info.conversation || {};
+  const title = conversationMeta.title || (conv && conv.title) || 'Grupo';
+  const avatarUrl = conversationMeta.avatar_url || (conv && conv.avatar_url) || '';
+  const description = info.description || conversationMeta.description || '';
+  const participants = Array.isArray(info.participants) ? info.participants : [];
+  const memberCount = Number(info.member_count) > 0 ? Number(info.member_count) : participants.length;
+  const selfRole = info.self_role || '';
+  const refreshError = info.refresh_error || '';
+  const infoAvailable = info.group_info_available !== false;
+
+  const notices = [];
+  if (state.infoPanel.loading) {
+    notices.push('<p class="info-notice info-notice-busy"><i class="fa-solid fa-spinner fa-spin"></i> Actualizando miembros desde el proveedor...</p>');
+  }
+  if (refreshError) {
+    notices.push(`<p class="info-notice info-notice-warning"><i class="fa-solid fa-triangle-exclamation"></i> ${escapeHTML(refreshError)}</p>`);
+  }
+  if (details && !infoAvailable) {
+    notices.push('<p class="info-notice info-notice-warning"><i class="fa-solid fa-circle-exclamation"></i> Esta cuenta no puede informar los miembros del grupo.</p>');
+  }
+
+  let membersHtml;
+  if (participants.length > 0) {
+    membersHtml = `<ul class="info-members">${participants.map(renderGroupMemberRow).join('')}</ul>`;
+  } else if (state.infoPanel.loading) {
+    membersHtml = '<p class="info-empty">Cargando miembros...</p>';
+  } else if (!infoAvailable) {
+    membersHtml = '<p class="info-empty">Esta cuenta no puede informar los miembros del grupo.</p>';
+  } else {
+    membersHtml = '<p class="info-empty">El grupo todavía no reportó sus miembros.</p>';
+  }
+
+  const roleLabel = selfRole ? (infoRoleLabel(selfRole) || selfRole) : '';
+  el.chatInfoBody.innerHTML = `
+    <div class="info-hero">
+      <div class="conv-avatar info-avatar">${getAvatarHTML(avatarUrl, title, '👥')}</div>
+      <div class="info-hero-text">
+        <h4 class="info-name">${escapeHTML(title)}</h4>
+        <span class="info-meta">${memberCount} ${memberCount === 1 ? 'miembro' : 'miembros'}</span>
+        ${roleLabel ? `<span class="info-self-role">Tu rol: ${escapeHTML(roleLabel)}</span>` : ''}
+      </div>
+    </div>
+    ${description ? `<p class="info-description">${escapeHTML(description)}</p>` : ''}
+    ${notices.join('')}
+    <div class="info-section">
+      <h5 class="info-section-title">Miembros</h5>
+      ${membersHtml}
+    </div>
+  `;
+}
+
+function openContactInfoPanel(contactId, trigger) {
+  const contact = (state.contacts || []).find(c => c.id === contactId) || null;
+  openInfoPanel({ kind: 'contact', contactId, trigger });
+  if (el.chatInfoTitle) el.chatInfoTitle.textContent = 'Información del contacto';
+  if (contact) {
+    renderContactInfoPanel(contact);
+  } else if (el.chatInfoBody) {
+    el.chatInfoBody.innerHTML = '<p class="info-empty">No hay información guardada de este contacto.</p>';
+  }
+}
+
+async function openGroupInfoPanel(conversationId, trigger) {
+  const conv = findConversationById(conversationId);
+  if (!conv) return;
+  openInfoPanel({ kind: 'group', conversationId, trigger });
+  if (el.chatInfoTitle) el.chatInfoTitle.textContent = 'Información del grupo';
+  // Se muestran los miembros persistidos mientras se refresca contra el proveedor.
+  state.infoPanel.loading = true;
+  renderGroupInfoPanel(conv, state.infoPanel.details[conversationId] || null);
+
+  let details = null;
+  let transportError = '';
+  try {
+    details = await window.conduitAPI.getConversationDetails(conversationId, true);
+  } catch (err) {
+    transportError = `No se pudo actualizar la información del grupo: ${(err && err.message) || 'error desconocido'}`;
+  }
+  if (!state.infoPanel.open || state.infoPanel.conversationId !== conversationId) return;
+  state.infoPanel.loading = false;
+  if (details) state.infoPanel.details[conversationId] = details;
+  const cached = details || state.infoPanel.details[conversationId] || null;
+  if (transportError) {
+    renderGroupInfoPanel(conv, cached ? { ...cached, refresh_error: transportError } : { refresh_error: transportError });
+    return;
+  }
+  renderGroupInfoPanel(conv, details || cached);
+}
+
+// Abre el panel que corresponde a la conversación activa (grupo o contacto 1:1).
+function openActiveConversationInfo(trigger) {
+  const conv = findConversationById(state.activeConversationId);
+  if (!conv) return;
+  if (conv.is_group) {
+    openGroupInfoPanel(conv.id, trigger);
+    return;
+  }
+  const contact = (state.contacts || []).find(c => c.id === conv.contact_id || c.id === conv.id);
+  openContactInfoPanel(contact ? contact.id : (conv.contact_id || conv.id), trigger);
+}
+
+// Delegated click for the info affordance of a contact row (the row itself keeps its behavior).
+function handleContactsListClick(event) {
+  const target = event && event.target;
+  const btn = target && typeof target.closest === 'function' ? target.closest('.contact-info-btn') : null;
+  if (!btn) return;
+  if (typeof event.stopPropagation === 'function') event.stopPropagation();
+  const contactId = (btn.dataset && btn.dataset.contactInfo) || '';
+  if (!contactId) return;
+  openContactInfoPanel(contactId, btn);
+}
+
+// Acción de "Iniciar chat" desde el panel: nunca se intenta con ids vacíos.
+function startChatFromInfo(contactId, channelId) {
+  if (!contactId || !channelId) return;
+  closeInfoPanel();
+  startChatWithChannel(contactId, channelId);
+}
+
+window.openActiveConversationInfo = openActiveConversationInfo;
+window.openContactInfoPanel = openContactInfoPanel;
+window.openGroupInfoPanel = openGroupInfoPanel;
+window.closeInfoPanel = closeInfoPanel;
+window.startChatFromInfo = startChatFromInfo;
 
 // Cargar Plugins
 async function loadPlugins() {
@@ -4462,6 +4736,10 @@ function setupEmojiPicker() {
 
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (state.infoPanel.open) {
+        closeInfoPanel();
+        return;
+      }
       if (state.audioRecorder && state.audioRecorder.isRecording) {
         cancelVoiceRecording();
       }
@@ -4505,6 +4783,20 @@ function setupEventListeners() {
 
   setupComposerMediaListeners();
   setupEmojiPicker();
+
+  // Panel de información de contacto / grupo
+  if (el.btnChatInfo) {
+    el.btnChatInfo.addEventListener('click', () => openActiveConversationInfo(el.btnChatInfo));
+  }
+  if (el.btnChatInfoClose) {
+    el.btnChatInfoClose.addEventListener('click', closeInfoPanel);
+  }
+  if (el.chatInfoBackdrop) {
+    el.chatInfoBackdrop.addEventListener('click', closeInfoPanel);
+  }
+  if (el.contactsList) {
+    el.contactsList.addEventListener('click', handleContactsListClick);
+  }
 
   // Listeners para el modal de reenvío
   if (el.forwardBtnClose) {
@@ -5870,6 +6162,10 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       if (el.forwardModal && !el.forwardModal.classList.contains('hidden')) {
         closeForwardModal();
+        return;
+      }
+      if (state.infoPanel.open) {
+        closeInfoPanel();
         return;
       }
       if (state.activeServerId) {

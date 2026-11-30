@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('conduitAPI', {
   markPluginsSeen: (pluginIds) => ipcRenderer.invoke('conduit:markPluginsSeen', pluginIds),
   togglePlugin: (pluginId, enabled) => ipcRenderer.invoke('conduit:togglePlugin', pluginId, enabled),
   listContacts: () => ipcRenderer.invoke('conduit:listContacts'),
+  getConversationDetails: (conversationId, refresh) => ipcRenderer.invoke('conduit:getConversationDetails', conversationId, refresh),
   syncContacts: (provider, accountId) => ipcRenderer.invoke('conduit:syncContacts', provider, accountId),
   startChat: (contactId, channelId) => ipcRenderer.invoke('conduit:startChat', contactId, channelId),
   renameContact: (contactId, displayName) => ipcRenderer.invoke('conduit:renameContact', contactId, displayName),
