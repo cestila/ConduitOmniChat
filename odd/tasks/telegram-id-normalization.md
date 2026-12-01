@@ -1,0 +1,34 @@
+# OmniChat — Normalización de ids de Telegram en el core
+
+Branch: `feat/telegram-id-normalization`, apilada sobre `feat/group-admin-actions` (PR #25).
+
+## Specs
+
+**S1 — Un id de Telegram no se guarda como teléfono**
+> "ok normalicemos los ids de telegram"
+
+Cuando el canal de una conversación es de Telegram, el core guarda el identificador tal como lo emite el proveedor (`u<id>` para una persona, `g<id>` para un chat básico, `c<id>` para un canal/supergrupo, y `<padre>_topic_<n>` para un tema). No se le aplica `identity.NormalizeIdentifier`, que convierte cualquier cadena con dígitos en `"+"+dígitos`. El prefijo lo aporta el plugin y perderlo rompe la resolución.
+
+**S2 — La búsqueda por identidad escrita sigue igual**
+Cuando el usuario escribe un teléfono o un email para buscar o vincular un contacto, se sigue normalizando como hasta ahora: esa cadena es una identidad declarada por la persona, no un id de proveedor. Normalizar ahí es correcto y no cambia.
+
+**S3 — Reparación de lo ya guardado**
+Las filas de `contact_channels` de Telegram cuyo `remote_id` quedó en la forma `+<dígitos>` por el bug se reparan una sola vez a `u<dígitos>`, que es de donde vinieron: el ingest 1:1 es el único camino que aplicaba la normalización. La reparación es idempotente y no toca:
+- filas que ya están en la forma canónica;
+- otros proveedores;
+- una fila `+<dígitos>` cuando ya existe la fila canónica equivalente (colisión de la única `(provider, account_id, remote_id)`): se deja como está y se registra una línea, porque elegir cuál borrar es una decisión de datos que no corresponde tomar sola.
+
+**S4 — Sin cambios de comportamiento visibles más allá del id**
+Las conversaciones, los mensajes y los contadores no se tocan: sólo cambia el `remote_id` del canal. Marcar leído, enviar e iniciar chat desde la información dejan de depender del índice por dígitos del plugin de Telegram.
+
+## Tasks
+
+- [ ] **T1** (S1, S2) | Route: worker | `identity`/ingest: dejar de normalizar el id de canal de Telegram, con test que falla con el comportamiento anterior y prueba de que el 1:1 de WhatsApp sigue normalizando | Commit: —
+- [ ] **T2** (S3, S4) | Route: worker | Migración idempotente `+<dígitos>` → `u<dígitos>` para `provider='telegram'`, contando y salteando colisiones, con tests sobre base legacy | Commit: —
+- [ ] **T3** (S1-S4) | Route: inline | Docs/CHANGELOG, suite completa de los cinco módulos, review nativo | Commit: —
+
+## Log
+
+- **L1** — Pedido del usuario: "ok normalicemos los ids de telegram". Viene del diagnóstico de read-sync: el core guardaba `+1825028508` donde el plugin emite `u1825028508`, y la lectura sólo funcionaba por el índice por dígitos del plugin.
+- **L2** — Evidencia del ingest: los mensajes 1:1 pasan por `graph.ResolveOrLinkChannel` (`core/cmd/conduitd/main.go:483`), que aplica `NormalizeIdentifier` (`core/pkg/identity/graph.go:42`, `normalizer.go:28-31`); los mensajes de grupo/canal usan el `chatTarget` crudo, y por eso los supergrupos conservan `c<id>`. La asimetría explica que sólo los 1:1 quedaran en formato teléfono.
+- **L3** — Alcance elegido: arreglar el ingest y reparar los datos existentes, sin tocar la búsqueda por identidad escrita (S2), que sí debe normalizar.
