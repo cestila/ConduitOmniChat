@@ -7,6 +7,10 @@ const vm = require('vm');
 
 const APP_JS = path.join(__dirname, '..', 'src', 'app.js');
 
+// El stub no implementa un DOM real: guardamos el elemento enfocado para que el código
+// que restaura el foco tras re-renderizar (buscador de agregar miembro) sea verificable.
+let activeElementStub = null;
+
 function makeEl(id) {
   const classes = new Set();
   const listeners = {};
@@ -27,6 +31,8 @@ function makeEl(id) {
     dataset: {},
     value: '',
     textContent: '',
+    blur() { if (activeElementStub === this) activeElementStub = null; },
+    setSelectionRange() {},
     scrollTop: 0,
     scrollHeight: 0,
     clientHeight: 0,
@@ -75,7 +81,7 @@ function makeEl(id) {
     },
     setAttribute(k, v) { this[k] = v; },
     getAttribute(k) { return this[k]; },
-    focus() {},
+    focus() { activeElementStub = this; },
     scrollTo() {},
     querySelector(sel) {
       if (sel && sel.includes('[data-msg-id="')) {
@@ -199,6 +205,8 @@ function createHarness(fixtures = {}) {
       if (evt === 'DOMContentLoaded') documentStub._ready.push(cb);
       (docListeners[evt] = docListeners[evt] || []).push(cb);
     },
+    get activeElement() { return activeElementStub; },
+    set activeElement(el) { activeElementStub = el; },
     body: makeEl('body'),
     documentElement: makeEl('html'),
   };

@@ -402,6 +402,13 @@ async function run() {
   app.setAddMemberQuery('diego');
   await wait(300);
   const searchedHtml = body.innerHTML;
+
+  // Regresión: el panel se re-renderiza entero al escribir, así que el buscador tiene que
+  // recuperar el foco; si no, se pierde una letra por tecla.
+  const searchField = app.documentStub.getElementById('info-add-member-query');
+  searchField.focus();
+  app.setAddMemberQuery('dieg');
+  check('el buscador conserva el foco al escribir', app.documentStub.activeElement === searchField);
   check('la búsqueda del directorio se debounce y viaja con la consulta',
     app.calls.searchDirectory[app.calls.searchDirectory.length - 1][1] === 'diego',
     JSON.stringify(app.calls.searchDirectory.slice(-2)));
