@@ -753,6 +753,7 @@ type ProtoConversation struct {
 	Position           int32                  `protobuf:"varint,14,opt,name=position,proto3" json:"position,omitempty"`                                       // Orden en que el servidor publica el canal (0 = desconocido)
 	Provider           string                 `protobuf:"bytes,15,opt,name=provider,proto3" json:"provider,omitempty"`                                        // Proveedor del canal activo: 'whatsapp', 'telegram', 'discord'
 	ContactPhone       string                 `protobuf:"bytes,16,opt,name=contact_phone,json=contactPhone,proto3" json:"contact_phone,omitempty"`            // Teléfono/identificador legible de respaldo cuando el título no es legible
+	LeftAtUnix         int64                  `protobuf:"varint,17,opt,name=left_at_unix,json=leftAtUnix,proto3" json:"left_at_unix,omitempty"`               // Cuándo salió el usuario del grupo (0 = sigue siendo miembro); el historial queda legible y el envío bloqueado
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -897,6 +898,13 @@ func (x *ProtoConversation) GetContactPhone() string {
 		return x.ContactPhone
 	}
 	return ""
+}
+
+func (x *ProtoConversation) GetLeftAtUnix() int64 {
+	if x != nil {
+		return x.LeftAtUnix
+	}
+	return 0
 }
 
 type ProtoAttachment struct {
@@ -9652,7 +9660,7 @@ const file_conduit_proto_rawDesc = "" +
 	"\fchannel_type\x18\t \x01(\tR\vchannelType\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\n" +
-	" \x01(\tR\taccountId\"\xae\x04\n" +
+	" \x01(\tR\taccountId\"\xd0\x04\n" +
 	"\x11ProtoConversation\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -9673,7 +9681,9 @@ const file_conduit_proto_rawDesc = "" +
 	"avatar_url\x18\r \x01(\tR\tavatarUrl\x12\x1a\n" +
 	"\bposition\x18\x0e \x01(\x05R\bposition\x12\x1a\n" +
 	"\bprovider\x18\x0f \x01(\tR\bprovider\x12#\n" +
-	"\rcontact_phone\x18\x10 \x01(\tR\fcontactPhone\"\xac\x02\n" +
+	"\rcontact_phone\x18\x10 \x01(\tR\fcontactPhone\x12 \n" +
+	"\fleft_at_unix\x18\x11 \x01(\x03R\n" +
+	"leftAtUnix\"\xac\x02\n" +
 	"\x0fProtoAttachment\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +

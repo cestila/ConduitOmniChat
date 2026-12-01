@@ -228,6 +228,7 @@ message ProtoConversation {
   int32 position = 14;              // Orden en que el servidor publica el canal (0 = desconocido)
   string provider = 15;             // Proveedor del canal activo: 'whatsapp', 'telegram', 'discord'
   string contact_phone = 16;        // Teléfono/identificador legible de respaldo cuando el título no es legible
+  int64 left_at_unix = 17;          // Cuándo salió el usuario del grupo (0 = sigue siendo miembro); el historial queda legible y el envío bloqueado
 }
 
 message ProtoAttachment {
