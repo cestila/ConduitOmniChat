@@ -24,12 +24,27 @@ listed under an **SDK** heading inside each version.
 - Group member snapshots are stored locally, so the panel still lists members
   offline and after a failed provider refresh, explaining the failure instead
   of showing an empty list.
+- Group administration from the panel, when the plugin supports it and you are
+  an owner or admin: add a member from your saved contacts or the provider's own
+  directory, remove a member, promote or demote an admin, and leave the group.
+  Removing a member and leaving ask for confirmation first; a group you left
+  stays in the list with its history readable and refuses to send.
+- A provider refusal never changes what the panel shows: member lists and the
+  left marker are only replaced after the provider confirms the change.
 
 ### SDK
 
 - `ConduitService.GetConversationDetails` and `PluginService.GetGroupInfo`
   contracts, with `GroupParticipant` / `PluginGroupParticipant` messages and
   the `group_info` plugin capability (`pluginsdk.CapabilityGroupInfo`).
+- `ConduitService.AddGroupMember`, `RemoveGroupMember`, `SetGroupMemberRole`,
+  `LeaveGroup` and `SearchDirectory`, plus `PluginService.GroupAdmin` and
+  `PluginService.SearchDirectory`, with the `group_admin`
+  (`pluginsdk.CapabilityGroupAdmin`) and `contact_directory`
+  (`pluginsdk.CapabilityContactDirectory`) plugin capabilities. Additive only:
+  `pluginsdk.ProtocolVersion` stays at 1.
+- `ProtoConversation.left_at_unix` reports when the user left a group (`0`
+  means still a member), so clients can show the state without another call.
 
 ## [0.3.0] - 2026-11-27
 

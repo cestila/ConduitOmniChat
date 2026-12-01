@@ -24,6 +24,11 @@ installed on demand from GitHub Releases.
   from the chat header or a contact row to see a contact's linked accounts, or a
   group's description, member count, members and their roles, and start a chat
   from it. Group members stay available offline from the local snapshot.
+- Group administration from that panel when the network's plugin supports it and
+  you are an owner or admin: add a member from your saved contacts or the
+  provider's directory, remove one, promote or demote an admin, and leave the
+  group. Removing a member and leaving ask for confirmation; a group you left
+  keeps its history in the list and refuses to send.
 - Plugins describe their own UI as data (credential forms, QR instructions,
   colors, icons): the desktop app has no per-network code.
 - Plugins are separate executables installed from GitHub Releases with
