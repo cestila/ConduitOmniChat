@@ -55,7 +55,11 @@ func (s *Server) GetConversationDetails(ctx context.Context, req *conduitv1.GetC
 		} else {
 			resp.SelfRole = selfRole
 		}
-		// El refresco pudo traer título y descripción nuevos.
+		// El refresco pudo traer título, avatar y descripción nuevos: la respuesta
+		// se rearma con lo que quedó persistido para que el panel no muestre datos viejos.
+		if refreshed, err := s.db.GetConversationByID(ctx, conversationID); err == nil {
+			resp.Conversation = refreshed
+		}
 		if meta, err := s.db.GetGroupMeta(ctx, conversationID); err == nil {
 			resp.Description = meta.Description
 		}

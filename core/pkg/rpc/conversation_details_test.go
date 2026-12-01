@@ -237,6 +237,35 @@ func TestGetConversationDetailsRefreshReplacesSnapshot(t *testing.T) {
 	}
 }
 
+// El panel se arma con la conversación de la respuesta: si el refresco trajo título o
+// avatar nuevos, la respuesta también los trae y no solo la base.
+func TestGetConversationDetailsRefreshReturnsUpdatedConversation(t *testing.T) {
+	srv, db, mgr := newGroupInfoTestServer(t)
+	ctx := context.Background()
+	seedGroupConversation(t, db, "whatsapp_group_6", "Nombre viejo")
+
+	client := &mockGroupInfoClient{resp: &conduitv1.PluginGroupInfoResponse{
+		Title:     "Nombre nuevo",
+		AvatarUrl: "https://cdn/nuevo.png",
+		SelfRole:  "admin",
+		Participants: []*conduitv1.PluginGroupParticipant{
+			{RemoteId: "u1", DisplayName: "Ana", Role: "admin"},
+		},
+	}}
+	registerGroupPlugin(t, mgr, "whatsapp", client, pluginsdk.CapabilityGroupInfo)
+
+	resp, err := srv.GetConversationDetails(ctx, &conduitv1.GetConversationDetailsRequest{ConversationId: "whatsapp_group_6", Refresh: true})
+	if err != nil {
+		t.Fatalf("GetConversationDetails: %v", err)
+	}
+	if got := resp.GetConversation().GetTitle(); got != "Nombre nuevo" {
+		t.Fatalf("el título de la respuesta quedó viejo: %q", got)
+	}
+	if got := resp.GetConversation().GetAvatarUrl(); got != "https://cdn/nuevo.png" {
+		t.Fatalf("el avatar de la respuesta quedó viejo: %q", got)
+	}
+}
+
 // Si el proveedor falla, el panel sigue mostrando el snapshot con el motivo del fallo.
 func TestGetConversationDetailsRefreshFailureServesPersistedData(t *testing.T) {
 	srv, db, mgr := newGroupInfoTestServer(t)
