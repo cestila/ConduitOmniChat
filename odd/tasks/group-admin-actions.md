@@ -33,13 +33,13 @@ Cuando el proveedor rechaza una acción (no soy admin, usuario bloqueado, límit
 
 ## Tasks
 
-- [ ] **T1** (S6) | Route: delegado (worker) | Contrato protobuf + `pluginsdk`: `GroupAdmin`, `SearchDirectory`, capabilities `group_admin`/`contact_directory`, RPCs de `ConduitService`, `make proto`, tests del SDK | Commit: —
-- [ ] **T2** (S4) | Route: inline | Storage: columna `conversations.left_at` + migración, `MarkConversationLeft`, `ClearParticipants`, tests sobre esquema legacy | Commit: —
-- [ ] **T3** (S1, S5, S6) | Route: delegado (worker) | Core RPC: gate por rol propio + capability, llamada al plugin, refresco del snapshot, bloqueo de envío en grupo abandonado, tests | Commit: —
-- [ ] **T4** (S1, S2) | Route: delegado (worker) | Plugin WhatsApp: `GroupAdmin` (add/remove/promote/demote/leave) y `SearchDirectory` sobre el store local de whatsmeow | Commit: —
-- [ ] **T5** (S1, S2) | Route: delegado (worker) | Plugin Telegram: `GroupAdmin` (`inviteToChannel`/`kick`/`editAdmin`/`leaveChannel`) y `SearchDirectory` (`contacts.search`) | Commit: —
-- [ ] **T6** (S1-S4) | Route: delegado (worker) | GUI: acciones en el panel de grupo gateadas por rol y capability, selector de agregar miembro con las dos fuentes, confirmaciones destructivas, marca de salida en la lista y bloqueo de envío | Commit: —
-- [ ] **T7** (S1-S6) | Route: inline | Docs (`docs/PLUGINS.md`, `README.md`), CHANGELOG, suite completa, slices de commit | Commit: —
+- [x] **T1** (S6) | Route: delegado (worker) | Contrato protobuf + `pluginsdk`: `GroupAdmin`, `SearchDirectory`, capabilities `group_admin`/`contact_directory`, RPCs de `ConduitService`, `make proto`, tests del SDK | Commit: `ffbfaac`
+- [x] **T2** (S4) | Route: inline delegado (worker) | Storage: columna `conversations.left_at` + migración, `MarkConversationLeft`, `ClearParticipants`, tests sobre esquema legacy | Commit: `606dcc0`
+- [x] **T3** (S1, S5, S6) | Route: delegado (worker) | Core RPC: gate por rol propio + capability, llamada al plugin, refresco del snapshot, bloqueo de envío en grupo abandonado, tests | Commit: `d502f22`
+- [x] **T4** (S1, S2) | Route: delegado (worker) | Plugin WhatsApp: `GroupAdmin` (add/remove/promote/demote/leave) y `SearchDirectory` sobre el store local de whatsmeow | Commit: `6d45896` (repo plugin) + `2b531e6` (CHANGELOG)
+- [x] **T5** (S1, S2) | Route: delegado (worker) | Plugin Telegram: `GroupAdmin` (`inviteToChannel`/`kick`/`editAdmin`/`leaveChannel`, `messages.deleteChatUser` en grupos básicos) y `SearchDirectory` (`contacts.search`) | Commit: `ee63a56` (repo plugin) + `48d57ec` (CHANGELOG)
+- [x] **T6** (S1-S4) | Route: delegado (worker) | GUI: acciones en el panel de grupo gateadas por rol y capability, selector de agregar miembro con las dos fuentes, confirmaciones destructivas, marca de salida en la lista y bloqueo de envío | Commit: `3d9db67`
+- [x] **T7** (S1-S6) | Route: inline | Docs (`docs/PLUGINS.md`, `README.md`), CHANGELOG, suite completa, slices de commit | Commit: `1aee6b0`
 
 ## Log
 
@@ -49,3 +49,7 @@ Cuando el proveedor rechaza una acción (no soy admin, usuario bloqueado, límit
 - **L4** — Decisión de confirmaciones: "Confirmar sólo lo destructivo" — quitar miembro y salir del grupo confirman; agregar, promover y degradar no.
 - **L5** — Decisión sobre salir del grupo: "Queda la conversación, marcada como salida" — historial conservado, envío bloqueado, snapshot de participantes vacío.
 - **L6** — Estado de partida verificado en el contrato: `PluginService` no tiene mutaciones de grupo (sólo `GetGroupInfo`) y el único camino de contactos del proveedor es `SyncContacts` masivo (`sdk/proto/conduit.proto:95`), así que el directorio necesita un RPC propio con consulta y límite en lugar de reusar el sync completo.
+- **L7** — Ejecución por slices de ~2000 líneas, cada una un commit revisable: `ffbfaac` proto, `606dcc0` storage, `ac5415f` `left_at_unix` en el payload de conversación, `d502f22` core RPC, `6d45896`+`2b531e6` WhatsApp, `ee63a56`+`48d57ec` Telegram, `3d9db67` GUI, `1aee6b0` docs. Los tres repos viejos más el nuevo suman ~8.6k líneas contra `origin/main`, así que para publicar conviene una cadena de PRs por capa (proto/storage/rpc, GUI, cada plugin), no un PR único.
+- **L8** — `left_at` se guarda como INTEGER de segundos unix, distinto de las columnas DATETIME del resto de `conversations`. La migración usa el mismo mecanismo idempotente que `description`. Si se prefiere DATETIME, es un único lugar a cambiar.
+- **L9** — Dos superficies hubo que ampliar a mitad de camino, ambas por brecha del plan y no por criterio: `manifest.go` en cada plugin es la fuente autoritativa de la lista de capabilities (no `plugin.go`, como decía el brief de T4/T5), y `gui/main.js` es donde viven los `ipcMain.handle` sin los cuales la API nueva del preload rechaza en runtime. Las dos ampliaciones se autorizaron sobre la marcha.
+- **L10** — Verificación final: `sdk` y `core` verdes, `gui` 33/33 suites (`npm test`, 89 checks en el archivo de info de contacto/grupo), plugins WhatsApp y Telegram verdes cada uno. Diferencial contra el base para los comandos que comparten el código tocado (render/send de la GUI): mismo conjunto de suites en verde, sólo difieren los checks nuevos. La GUI no tiene test automatizado del wiring de IPC: `main.js` es sólo Electron y el harness de jsdom sustituye `conduitAPI`; queda cubierto por inspección contra los handlers vecinos.
