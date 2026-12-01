@@ -71,9 +71,11 @@ func (s *Server) GetConversationDetails(ctx context.Context, req *conduitv1.GetC
 	}
 
 	participants := make([]*conduitv1.GroupParticipant, 0, len(stored))
-	for _, p := range stored {
-		// Un contacto creado después del refresco (o un canal nuevo) se resuelve al leer,
-		// así el snapshot viejo no deja el botón de iniciar chat apagado para siempre.
+	// El nombre que el usuario ya lleva en su lista de contactos manda sobre el que
+	// reporta el proveedor: sin esto, un miembro guardado como "Ana" aparece con el
+	// número de teléfono porque el proveedor no expone un nombre para él.
+	for i := range stored {
+		p := &stored[i]
 		if p.ContactID == "" || p.ChannelID == "" {
 			contactID, channelID := s.resolveParticipantChannel(ctx, p.Provider, p.AccountID, p.RemoteID)
 			if p.ContactID == "" {
@@ -83,13 +85,30 @@ func (s *Server) GetConversationDetails(ctx context.Context, req *conduitv1.GetC
 				p.ChannelID = channelID
 			}
 		}
+	}
+	contactIDs := make([]string, 0, len(stored))
+	for _, p := range stored {
+		if p.ContactID != "" {
+			contactIDs = append(contactIDs, p.ContactID)
+		}
+	}
+	contactNames, err := s.db.ContactNamesByIDs(ctx, contactIDs)
+	if err != nil {
+		// El panel sigue siendo útil sin los nombres guardados: no se rompe por esto.
+		contactNames = nil
+	}
+	for _, p := range stored {
 		if resp.SelfRole == "" && p.IsSelf {
 			resp.SelfRole = p.Role
+		}
+		displayName := p.DisplayName
+		if name := strings.TrimSpace(contactNames[p.ContactID]); name != "" {
+			displayName = name
 		}
 		participants = append(participants, &conduitv1.GroupParticipant{
 			RemoteId:    p.RemoteID,
 			ContactId:   p.ContactID,
-			DisplayName: p.DisplayName,
+			DisplayName: displayName,
 			Phone:       p.Phone,
 			AvatarUrl:   p.AvatarURL,
 			Role:        p.Role,
