@@ -57,6 +57,11 @@ const (
 	ConduitService_PinMessage_FullMethodName             = "/conduit.v1.ConduitService/PinMessage"
 	ConduitService_MarkConversationRead_FullMethodName   = "/conduit.v1.ConduitService/MarkConversationRead"
 	ConduitService_DownloadAttachment_FullMethodName     = "/conduit.v1.ConduitService/DownloadAttachment"
+	ConduitService_AddGroupMember_FullMethodName         = "/conduit.v1.ConduitService/AddGroupMember"
+	ConduitService_RemoveGroupMember_FullMethodName      = "/conduit.v1.ConduitService/RemoveGroupMember"
+	ConduitService_SetGroupMemberRole_FullMethodName     = "/conduit.v1.ConduitService/SetGroupMemberRole"
+	ConduitService_LeaveGroup_FullMethodName             = "/conduit.v1.ConduitService/LeaveGroup"
+	ConduitService_SearchDirectory_FullMethodName        = "/conduit.v1.ConduitService/SearchDirectory"
 )
 
 // ConduitServiceClient is the client API for ConduitService service.
@@ -124,6 +129,14 @@ type ConduitServiceClient interface {
 	MarkConversationRead(ctx context.Context, in *MarkConversationReadRequest, opts ...grpc.CallOption) (*MarkConversationReadResponse, error)
 	// Descarga a demanda de un adjunto (tocar para descargar / guardar como)
 	DownloadAttachment(ctx context.Context, in *DownloadAttachmentRequest, opts ...grpc.CallOption) (*DownloadAttachmentResponse, error)
+	// Acciones de administración de grupos. Cada mutación responde con el mismo
+	// payload refrescado de GetConversationDetails, de modo que el panel de grupo
+	// se actualiza en un solo viaje. La GUI nunca habla con el plugin.
+	AddGroupMember(ctx context.Context, in *AddGroupMemberRequest, opts ...grpc.CallOption) (*GetConversationDetailsResponse, error)
+	RemoveGroupMember(ctx context.Context, in *RemoveGroupMemberRequest, opts ...grpc.CallOption) (*GetConversationDetailsResponse, error)
+	SetGroupMemberRole(ctx context.Context, in *SetGroupMemberRoleRequest, opts ...grpc.CallOption) (*GetConversationDetailsResponse, error)
+	LeaveGroup(ctx context.Context, in *LeaveGroupRequest, opts ...grpc.CallOption) (*GetConversationDetailsResponse, error)
+	SearchDirectory(ctx context.Context, in *SearchDirectoryRequest, opts ...grpc.CallOption) (*SearchDirectoryResponse, error)
 }
 
 type conduitServiceClient struct {
@@ -523,6 +536,56 @@ func (c *conduitServiceClient) DownloadAttachment(ctx context.Context, in *Downl
 	return out, nil
 }
 
+func (c *conduitServiceClient) AddGroupMember(ctx context.Context, in *AddGroupMemberRequest, opts ...grpc.CallOption) (*GetConversationDetailsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetConversationDetailsResponse)
+	err := c.cc.Invoke(ctx, ConduitService_AddGroupMember_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) RemoveGroupMember(ctx context.Context, in *RemoveGroupMemberRequest, opts ...grpc.CallOption) (*GetConversationDetailsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetConversationDetailsResponse)
+	err := c.cc.Invoke(ctx, ConduitService_RemoveGroupMember_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) SetGroupMemberRole(ctx context.Context, in *SetGroupMemberRoleRequest, opts ...grpc.CallOption) (*GetConversationDetailsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetConversationDetailsResponse)
+	err := c.cc.Invoke(ctx, ConduitService_SetGroupMemberRole_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) LeaveGroup(ctx context.Context, in *LeaveGroupRequest, opts ...grpc.CallOption) (*GetConversationDetailsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetConversationDetailsResponse)
+	err := c.cc.Invoke(ctx, ConduitService_LeaveGroup_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) SearchDirectory(ctx context.Context, in *SearchDirectoryRequest, opts ...grpc.CallOption) (*SearchDirectoryResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SearchDirectoryResponse)
+	err := c.cc.Invoke(ctx, ConduitService_SearchDirectory_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ConduitServiceServer is the server API for ConduitService service.
 // All implementations must embed UnimplementedConduitServiceServer
 // for forward compatibility.
@@ -588,6 +651,14 @@ type ConduitServiceServer interface {
 	MarkConversationRead(context.Context, *MarkConversationReadRequest) (*MarkConversationReadResponse, error)
 	// Descarga a demanda de un adjunto (tocar para descargar / guardar como)
 	DownloadAttachment(context.Context, *DownloadAttachmentRequest) (*DownloadAttachmentResponse, error)
+	// Acciones de administración de grupos. Cada mutación responde con el mismo
+	// payload refrescado de GetConversationDetails, de modo que el panel de grupo
+	// se actualiza en un solo viaje. La GUI nunca habla con el plugin.
+	AddGroupMember(context.Context, *AddGroupMemberRequest) (*GetConversationDetailsResponse, error)
+	RemoveGroupMember(context.Context, *RemoveGroupMemberRequest) (*GetConversationDetailsResponse, error)
+	SetGroupMemberRole(context.Context, *SetGroupMemberRoleRequest) (*GetConversationDetailsResponse, error)
+	LeaveGroup(context.Context, *LeaveGroupRequest) (*GetConversationDetailsResponse, error)
+	SearchDirectory(context.Context, *SearchDirectoryRequest) (*SearchDirectoryResponse, error)
 	mustEmbedUnimplementedConduitServiceServer()
 }
 
@@ -711,6 +782,21 @@ func (UnimplementedConduitServiceServer) MarkConversationRead(context.Context, *
 }
 func (UnimplementedConduitServiceServer) DownloadAttachment(context.Context, *DownloadAttachmentRequest) (*DownloadAttachmentResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DownloadAttachment not implemented")
+}
+func (UnimplementedConduitServiceServer) AddGroupMember(context.Context, *AddGroupMemberRequest) (*GetConversationDetailsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method AddGroupMember not implemented")
+}
+func (UnimplementedConduitServiceServer) RemoveGroupMember(context.Context, *RemoveGroupMemberRequest) (*GetConversationDetailsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RemoveGroupMember not implemented")
+}
+func (UnimplementedConduitServiceServer) SetGroupMemberRole(context.Context, *SetGroupMemberRoleRequest) (*GetConversationDetailsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetGroupMemberRole not implemented")
+}
+func (UnimplementedConduitServiceServer) LeaveGroup(context.Context, *LeaveGroupRequest) (*GetConversationDetailsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method LeaveGroup not implemented")
+}
+func (UnimplementedConduitServiceServer) SearchDirectory(context.Context, *SearchDirectoryRequest) (*SearchDirectoryResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SearchDirectory not implemented")
 }
 func (UnimplementedConduitServiceServer) mustEmbedUnimplementedConduitServiceServer() {}
 func (UnimplementedConduitServiceServer) testEmbeddedByValue()                        {}
@@ -1410,6 +1496,96 @@ func _ConduitService_DownloadAttachment_Handler(srv interface{}, ctx context.Con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ConduitService_AddGroupMember_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AddGroupMemberRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).AddGroupMember(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_AddGroupMember_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).AddGroupMember(ctx, req.(*AddGroupMemberRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_RemoveGroupMember_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RemoveGroupMemberRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).RemoveGroupMember(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_RemoveGroupMember_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).RemoveGroupMember(ctx, req.(*RemoveGroupMemberRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_SetGroupMemberRole_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetGroupMemberRoleRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).SetGroupMemberRole(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_SetGroupMemberRole_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).SetGroupMemberRole(ctx, req.(*SetGroupMemberRoleRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_LeaveGroup_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(LeaveGroupRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).LeaveGroup(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_LeaveGroup_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).LeaveGroup(ctx, req.(*LeaveGroupRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_SearchDirectory_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SearchDirectoryRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).SearchDirectory(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_SearchDirectory_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).SearchDirectory(ctx, req.(*SearchDirectoryRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ConduitService_ServiceDesc is the grpc.ServiceDesc for ConduitService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1565,6 +1741,26 @@ var ConduitService_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "DownloadAttachment",
 			Handler:    _ConduitService_DownloadAttachment_Handler,
 		},
+		{
+			MethodName: "AddGroupMember",
+			Handler:    _ConduitService_AddGroupMember_Handler,
+		},
+		{
+			MethodName: "RemoveGroupMember",
+			Handler:    _ConduitService_RemoveGroupMember_Handler,
+		},
+		{
+			MethodName: "SetGroupMemberRole",
+			Handler:    _ConduitService_SetGroupMemberRole_Handler,
+		},
+		{
+			MethodName: "LeaveGroup",
+			Handler:    _ConduitService_LeaveGroup_Handler,
+		},
+		{
+			MethodName: "SearchDirectory",
+			Handler:    _ConduitService_SearchDirectory_Handler,
+		},
 	},
 	Streams: []grpc.StreamDesc{
 		{
@@ -1593,6 +1789,8 @@ const (
 	PluginService_MarkRead_FullMethodName             = "/conduit.v1.PluginService/MarkRead"
 	PluginService_DownloadMedia_FullMethodName        = "/conduit.v1.PluginService/DownloadMedia"
 	PluginService_GetManifest_FullMethodName          = "/conduit.v1.PluginService/GetManifest"
+	PluginService_GroupAdmin_FullMethodName           = "/conduit.v1.PluginService/GroupAdmin"
+	PluginService_SearchDirectory_FullMethodName      = "/conduit.v1.PluginService/SearchDirectory"
 )
 
 // PluginServiceClient is the client API for PluginService service.
@@ -1623,6 +1821,15 @@ type PluginServiceClient interface {
 	// GetManifest describes the plugin: identity, credential form, login flows and
 	// UI hints. conduitd calls it right after launch to register the plugin.
 	GetManifest(ctx context.Context, in *GetManifestRequest, opts ...grpc.CallOption) (*PluginManifest, error)
+	// GroupAdmin performs one group membership mutation (add, remove, promote,
+	// demote, leave) on the provider and returns the refreshed group snapshot in
+	// the same round trip. Plugins without the group_admin capability may return
+	// Unimplemented.
+	GroupAdmin(ctx context.Context, in *PluginGroupAdminRequest, opts ...grpc.CallOption) (*PluginGroupAdminResponse, error)
+	// SearchDirectory queries the provider-side contact directory with a bounded
+	// limit. Plugins without the contact_directory capability may return
+	// Unimplemented.
+	SearchDirectory(ctx context.Context, in *PluginSearchDirectoryRequest, opts ...grpc.CallOption) (*PluginSearchDirectoryResponse, error)
 }
 
 type pluginServiceClient struct {
@@ -1802,6 +2009,26 @@ func (c *pluginServiceClient) GetManifest(ctx context.Context, in *GetManifestRe
 	return out, nil
 }
 
+func (c *pluginServiceClient) GroupAdmin(ctx context.Context, in *PluginGroupAdminRequest, opts ...grpc.CallOption) (*PluginGroupAdminResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginGroupAdminResponse)
+	err := c.cc.Invoke(ctx, PluginService_GroupAdmin_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginServiceClient) SearchDirectory(ctx context.Context, in *PluginSearchDirectoryRequest, opts ...grpc.CallOption) (*PluginSearchDirectoryResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginSearchDirectoryResponse)
+	err := c.cc.Invoke(ctx, PluginService_SearchDirectory_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PluginServiceServer is the server API for PluginService service.
 // All implementations must embed UnimplementedPluginServiceServer
 // for forward compatibility.
@@ -1830,6 +2057,15 @@ type PluginServiceServer interface {
 	// GetManifest describes the plugin: identity, credential form, login flows and
 	// UI hints. conduitd calls it right after launch to register the plugin.
 	GetManifest(context.Context, *GetManifestRequest) (*PluginManifest, error)
+	// GroupAdmin performs one group membership mutation (add, remove, promote,
+	// demote, leave) on the provider and returns the refreshed group snapshot in
+	// the same round trip. Plugins without the group_admin capability may return
+	// Unimplemented.
+	GroupAdmin(context.Context, *PluginGroupAdminRequest) (*PluginGroupAdminResponse, error)
+	// SearchDirectory queries the provider-side contact directory with a bounded
+	// limit. Plugins without the contact_directory capability may return
+	// Unimplemented.
+	SearchDirectory(context.Context, *PluginSearchDirectoryRequest) (*PluginSearchDirectoryResponse, error)
 	mustEmbedUnimplementedPluginServiceServer()
 }
 
@@ -1887,6 +2123,12 @@ func (UnimplementedPluginServiceServer) DownloadMedia(context.Context, *PluginDo
 }
 func (UnimplementedPluginServiceServer) GetManifest(context.Context, *GetManifestRequest) (*PluginManifest, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetManifest not implemented")
+}
+func (UnimplementedPluginServiceServer) GroupAdmin(context.Context, *PluginGroupAdminRequest) (*PluginGroupAdminResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GroupAdmin not implemented")
+}
+func (UnimplementedPluginServiceServer) SearchDirectory(context.Context, *PluginSearchDirectoryRequest) (*PluginSearchDirectoryResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SearchDirectory not implemented")
 }
 func (UnimplementedPluginServiceServer) mustEmbedUnimplementedPluginServiceServer() {}
 func (UnimplementedPluginServiceServer) testEmbeddedByValue()                       {}
@@ -2190,6 +2432,42 @@ func _PluginService_GetManifest_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PluginService_GroupAdmin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PluginGroupAdminRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).GroupAdmin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_GroupAdmin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).GroupAdmin(ctx, req.(*PluginGroupAdminRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PluginService_SearchDirectory_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PluginSearchDirectoryRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).SearchDirectory(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_SearchDirectory_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).SearchDirectory(ctx, req.(*PluginSearchDirectoryRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // PluginService_ServiceDesc is the grpc.ServiceDesc for PluginService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -2256,6 +2534,14 @@ var PluginService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetManifest",
 			Handler:    _PluginService_GetManifest_Handler,
+		},
+		{
+			MethodName: "GroupAdmin",
+			Handler:    _PluginService_GroupAdmin_Handler,
+		},
+		{
+			MethodName: "SearchDirectory",
+			Handler:    _PluginService_SearchDirectory_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{
