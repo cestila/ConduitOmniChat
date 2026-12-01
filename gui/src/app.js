@@ -3405,11 +3405,11 @@ async function searchGroupDirectory(query) {
     picker.directory = [];
     picker.directoryError = '';
     picker.directoryLoading = false;
-    renderCurrentInfoPanel();
+    renderInfoPanelKeepingSearchFocus();
     return [];
   }
   picker.directoryLoading = true;
-  renderCurrentInfoPanel();
+  renderInfoPanelKeepingSearchFocus();
   try {
     const response = await window.conduitAPI.searchDirectory(accountId, String(query || ''), INFO_DIRECTORY_LIMIT);
     picker.directory = Array.isArray(response && response.entries) ? response.entries : [];
@@ -3419,16 +3419,31 @@ async function searchGroupDirectory(query) {
     picker.directoryError = `El directorio del proveedor no está disponible: ${(err && err.message) || 'error desconocido'}`;
   } finally {
     picker.directoryLoading = false;
-    renderCurrentInfoPanel();
+    renderInfoPanelKeepingSearchFocus();
   }
   return picker.directory;
+}
+
+// El panel de información se re-renderiza entero, buscador incluido. Si el foco estaba
+// en el buscador de agregar miembro lo devolvemos con el cursor al final: sin esto se
+// pierde una letra por tecla y hay que volver a hacer clic para seguir escribiendo.
+function renderInfoPanelKeepingSearchFocus() {
+  const active = document.activeElement;
+  const searching = Boolean(active && active.id === 'info-add-member-query');
+  renderCurrentInfoPanel();
+  if (!searching) return;
+  const input = document.getElementById('info-add-member-query');
+  if (!input) return;
+  input.focus();
+  const caret = input.value.length;
+  if (typeof input.setSelectionRange === 'function') input.setSelectionRange(caret, caret);
 }
 
 function setAddMemberQuery(value) {
   const picker = state.infoPanel.addMember;
   if (!picker.open) return;
   picker.query = String(value || '');
-  renderCurrentInfoPanel();
+  renderInfoPanelKeepingSearchFocus();
   if (picker.directoryTimer) clearTimeout(picker.directoryTimer);
   picker.directoryTimer = setTimeout(() => {
     picker.directoryTimer = null;
