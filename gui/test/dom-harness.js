@@ -565,6 +565,7 @@ function createHarness(fixtures = {}) {
     'renderContactsList', 'syncAllContacts', 'startChatWithChannel', 'loadContacts',
     // Panel de información de contacto y grupo
     'openActiveConversationInfo', 'openContactInfoPanel', 'openGroupInfoPanel',
+    'openMessageSenderInfo', 'senderLabelHTML',
     'closeInfoPanel', 'startChatFromInfo', 'handleContactsListClick',
     // Acciones de admin de grupo
     'renderGroupInfoPanel', 'renderCurrentInfoPanel', 'groupAdminGate', 'isConversationLeft',

@@ -141,6 +141,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function run() {
   console.log('--- TEST CONTACT & GROUP INFO PANEL ---');
+
   const { check, finish } = createChecker();
 
   const detailsByConversation = {
@@ -556,6 +557,26 @@ async function run() {
     /data-group-left-notice/.test(abandonedHtml) && /Saliste de este grupo/i.test(abandonedHtml), abandonedHtml.slice(0, 600));
   check('el drawer de un grupo abandonado no lista participantes ni ofrece acciones',
     abandonedHtml.includes('data-group-left-members') && !abandonedHtml.includes('data-participant-remote-id=') && !abandonedHtml.includes('data-admin-action='));
+
+  // --- El nombre de quien escribe en un grupo abre SU información, no la del grupo ---
+  // Las secciones anteriores mutan los detalles del grupo: se parte de la fixture base.
+  detailsByConversation['conv-group'] = groupDetails();
+  delete app.state.infoPanel.details['conv-group'];
+  app.closeInfoPanel();
+  const groupMsg = { id: 'm-1', conversation_id: 'conv-group', sender_name: 'Carla Gómez', sender_remote_id: 'r-admin', sender_type: 'Carla Gómez' };
+  const groupConv = app.state.conversations.find(c => c.id === 'conv-group');
+  const groupLabel = app.senderLabelHTML(groupMsg, groupConv, 'Carla Gómez');
+  check('en un grupo el nombre del remitente es un botón', groupLabel.includes('msg-sender-link') && groupLabel.includes("openMessageSenderInfo('conv-group', 'r-admin')"), groupLabel);
+  const dmLabel = app.senderLabelHTML(groupMsg, { id: 'conv-dm', title: 'Juan' }, 'Juan Pérez');
+  check('en un 1 a 1 el nombre queda como texto', !dmLabel.includes('msg-sender-link'), dmLabel);
+
+  await app.openMessageSenderInfo('conv-group', 'r-admin');
+  check('tocar el remitente abre el panel de ese contacto', isOpen() && panelKind() === 'contact');
+  check('el panel es el del contacto, no el del grupo', body.innerHTML.includes('Carla Gómez') && !body.innerHTML.includes('Miembros del grupo'), body.innerHTML.slice(0, 200));
+
+  app.closeInfoPanel();
+  await app.openMessageSenderInfo('conv-group', 'no-existe');
+  check('un remitente sin contacto avisa que no está agendado', isOpen() && body.innerHTML.includes('data-sender-not-contact'), body.innerHTML.slice(0, 200));
 
   finish();
 }
