@@ -176,7 +176,7 @@ function createHarness(fixtures = {}) {
     pinnedMessages = {},
   } = fixtures;
 
-  const calls = { merge: [], identity: [], syncContacts: [], startChat: [], getConversationDetails: [], alerts: [], sendMessage: [], sendReaction: [], sendVote: [], clickButton: [], editMessage: [], deleteMessage: [], pinMessage: [], getPinnedMessages: [], installPlugin: [], uninstallPlugin: [], updatePlugin: [], togglePlugin: [], checkUpdates: [], markPluginsSeen: [], getAppInfo: [], checkAppUpdate: [], downloadAppUpdate: [], installAppUpdate: [], saveTemp: [], pickFiles: [], downloadAttachment: [], saveAttachmentAs: [], openExternal: [], openPath: [], fetchLinkPreview: [] };
+  const calls = { merge: [], identity: [], syncContacts: [], startChat: [], getConversationDetails: [], alerts: [], sendMessage: [], sendReaction: [], sendVote: [], clickButton: [], editMessage: [], deleteMessage: [], pinMessage: [], getPinnedMessages: [], installPlugin: [], uninstallPlugin: [], updatePlugin: [], togglePlugin: [], checkUpdates: [], markPluginsSeen: [], getAppInfo: [], checkAppUpdate: [], downloadAppUpdate: [], installAppUpdate: [], saveTemp: [], pickFiles: [], downloadAttachment: [], saveAttachmentAs: [], openExternal: [], openPath: [], fetchLinkPreview: [], addGroupMember: [], removeGroupMember: [], setGroupMemberRole: [], leaveGroup: [], searchDirectory: [] };
   const appUpdateListeners = [];
 
   const registry = new Map();
@@ -307,6 +307,43 @@ function createHarness(fixtures = {}) {
           return fixtures.syncContacts(provider, accountId);
         }
         return fixtures.syncResult || { synced_count: contacts.length, unified_count: 1 };
+      },
+      // Acciones de admin de grupo: cada fixture puede devolver el payload de detalles
+      // que confirmaría el proveedor o lanzar el rechazo que se quiera simular.
+      addGroupMember: async (conversationId, contactId, remoteId, displayName) => {
+        calls.addGroupMember.push([conversationId, contactId, remoteId, displayName]);
+        if (typeof fixtures.addGroupMember === 'function') {
+          return fixtures.addGroupMember(conversationId, contactId, remoteId, displayName);
+        }
+        return fixtures.groupAdminResult || null;
+      },
+      removeGroupMember: async (conversationId, remoteId) => {
+        calls.removeGroupMember.push([conversationId, remoteId]);
+        if (typeof fixtures.removeGroupMember === 'function') {
+          return fixtures.removeGroupMember(conversationId, remoteId);
+        }
+        return fixtures.groupAdminResult || null;
+      },
+      setGroupMemberRole: async (conversationId, remoteId, role) => {
+        calls.setGroupMemberRole.push([conversationId, remoteId, role]);
+        if (typeof fixtures.setGroupMemberRole === 'function') {
+          return fixtures.setGroupMemberRole(conversationId, remoteId, role);
+        }
+        return fixtures.groupAdminResult || null;
+      },
+      leaveGroup: async (conversationId) => {
+        calls.leaveGroup.push(conversationId);
+        if (typeof fixtures.leaveGroup === 'function') {
+          return fixtures.leaveGroup(conversationId);
+        }
+        return fixtures.groupAdminResult || null;
+      },
+      searchDirectory: async (accountId, query, limit) => {
+        calls.searchDirectory.push([accountId, query, limit]);
+        if (typeof fixtures.searchDirectory === 'function') {
+          return fixtures.searchDirectory(accountId, query, limit);
+        }
+        return fixtures.directoryResult || { entries: [], error: '' };
       },
       startChat: async (contactId, channelId) => {
         calls.startChat.push([contactId, channelId]);
@@ -521,6 +558,11 @@ function createHarness(fixtures = {}) {
     // Panel de información de contacto y grupo
     'openActiveConversationInfo', 'openContactInfoPanel', 'openGroupInfoPanel',
     'closeInfoPanel', 'startChatFromInfo', 'handleContactsListClick',
+    // Acciones de admin de grupo
+    'renderGroupInfoPanel', 'renderCurrentInfoPanel', 'groupAdminGate', 'isConversationLeft',
+    'updateComposerLeftState', 'toggleAddMemberPicker', 'setAddMemberQuery', 'addMemberCandidates',
+    'searchGroupDirectory', 'addGroupMemberCandidate', 'promoteGroupMember', 'demoteGroupMember',
+    'requestRemoveGroupMember', 'requestLeaveGroup', 'confirmInfoAction', 'cancelInfoConfirm',
     'renderAccountsGrid', 'syncAccountCredentialFields', 'buildAccountCredentials', 'qrCopyFor',
     // Composer multimedios
     'handleSendMessage', 'addPendingAttachment', 'removePendingAttachment',

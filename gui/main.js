@@ -530,6 +530,28 @@ function setupIpcHandlers() {
     return await rpcClient.getConversationDetails(conversationId || '', refresh === true);
   });
 
+  // Acciones de admin de grupo: las mutaciones responden con el mismo payload de
+  // GetConversationDetails, así el panel se rearma con lo que confirmó el proveedor.
+  ipcMain.handle('conduit:addGroupMember', async (_e, conversationId, contactId, remoteId, displayName) => {
+    return await rpcClient.addGroupMember(conversationId || '', contactId || '', remoteId || '', displayName || '');
+  });
+
+  ipcMain.handle('conduit:removeGroupMember', async (_e, conversationId, remoteId) => {
+    return await rpcClient.removeGroupMember(conversationId || '', remoteId || '');
+  });
+
+  ipcMain.handle('conduit:setGroupMemberRole', async (_e, conversationId, remoteId, role) => {
+    return await rpcClient.setGroupMemberRole(conversationId || '', remoteId || '', role || '');
+  });
+
+  ipcMain.handle('conduit:leaveGroup', async (_e, conversationId) => {
+    return await rpcClient.leaveGroup(conversationId || '');
+  });
+
+  ipcMain.handle('conduit:searchDirectory', async (_e, accountId, query, limit) => {
+    return await rpcClient.searchDirectory(accountId || '', query || '', limit || 0);
+  });
+
   ipcMain.handle('conduit:syncContacts', async (_e, provider, accountId) => {
     return await rpcClient.syncContacts(provider || '', accountId || '');
   });
