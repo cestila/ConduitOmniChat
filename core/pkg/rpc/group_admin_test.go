@@ -655,3 +655,52 @@ func TestAddGroupMemberUsesRequestDisplayNameWhenProviderOmitsIt(t *testing.T) {
 		t.Fatalf("el nombre pedido no se persistió, obtenido %q", storedName)
 	}
 }
+
+// El nombre guardado en la lista de contactos manda sobre el del proveedor: un miembro
+// que el usuario ya tiene agendado no debe aparecer con su número de teléfono.
+func TestConversationDetailsPrefersSavedContactName(t *testing.T) {
+	srv, db, mgr := newGroupInfoTestServer(t)
+	ctx := context.Background()
+	seedGroupConversation(t, db, "whatsapp_group_names", "Familia")
+
+	if err := db.EnsureConversation(ctx, &domain.Conversation{ID: "wa_dm_names", Title: "Ana"}); err != nil {
+		t.Fatalf("creando chat 1:1: %v", err)
+	}
+	contact := &domain.Contact{ID: "contact-ana", DisplayName: "Ana Pérez"}
+	if err := db.SaveContact(ctx, contact); err != nil {
+		t.Fatalf("creando contacto: %v", err)
+	}
+	channelID := "channel-ana"
+	if err := db.SaveChannel(ctx, &domain.ContactChannel{
+		ID:        channelID,
+		ContactID: contact.ID,
+		Provider:  domain.ProviderWhatsApp,
+		AccountID: "acc1",
+		RemoteID:  "5491100000001",
+	}); err != nil {
+		t.Fatalf("guardando canal: %v", err)
+	}
+
+	if err := db.ReplaceParticipants(ctx, "whatsapp_group_names", []domain.GroupParticipant{
+		{ConversationID: "whatsapp_group_names", RemoteID: "5491100000001", DisplayName: "", Phone: "5491100000001", Role: domain.RoleMember, Provider: "whatsapp", AccountID: "acc1"},
+		{ConversationID: "whatsapp_group_names", RemoteID: "5491100000002", DisplayName: "", Phone: "5491100000002", Role: domain.RoleMember, Provider: "whatsapp", AccountID: "acc1"},
+	}); err != nil {
+		t.Fatalf("sembrando participantes: %v", err)
+	}
+	registerGroupPlugin(t, mgr, "whatsapp", &mockGroupInfoClient{}, pluginsdk.CapabilityGroupInfo)
+
+	resp, err := srv.GetConversationDetails(ctx, &conduitv1.GetConversationDetailsRequest{ConversationId: "whatsapp_group_names"})
+	if err != nil {
+		t.Fatalf("GetConversationDetails: %v", err)
+	}
+	names := map[string]string{}
+	for _, p := range resp.GetParticipants() {
+		names[p.GetRemoteId()] = p.GetDisplayName()
+	}
+	if names["5491100000001"] != "Ana Pérez" {
+		t.Fatalf("el miembro agendado debía mostrarse con el nombre del contacto, obtenido %q", names["5491100000001"])
+	}
+	if names["5491100000002"] != "" {
+		t.Fatalf("un miembro sin contacto no debe inventar nombre, obtenido %q", names["5491100000002"])
+	}
+}
