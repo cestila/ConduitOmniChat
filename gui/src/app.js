@@ -25,7 +25,18 @@ const state = {
     contactId: null,
     loading: false,
     trigger: null, // Elemento que abrió el panel, para devolverle el foco al cerrar
-    details: {} // convId -> última GetConversationDetails conocida (miembros persistidos)
+    details: {}, // convId -> última GetConversationDetails conocida (miembros persistidos)
+    actionBusy: false, // Mutación de admin de grupo en curso
+    actionError: '', // Motivo visible cuando el proveedor rechaza una acción
+    confirm: null, // Confirmación pendiente: { action: 'remove' | 'leave', remoteId, name }
+    addMember: {
+      open: false,
+      query: '',
+      directory: [], // Candidatos del directorio del proveedor (SearchDirectory)
+      directoryError: '', // Aviso cuando el directorio no está disponible
+      directoryLoading: false,
+      directoryTimer: null
+    }
   },
   audioRecorder: {
     stream: null,
@@ -62,6 +73,7 @@ const el = {
   btnSend: document.getElementById('btn-send-message'),
   composer: document.getElementById('chat-composer'),
   composerAttachments: document.getElementById('composer-attachments'),
+  composerLeftNotice: document.getElementById('composer-left-notice'),
   composerReplyPreview: document.getElementById('composer-reply-preview'),
   replyPreviewSender: document.getElementById('reply-preview-sender'),
   replyPreviewText: document.getElementById('reply-preview-text'),
@@ -253,7 +265,7 @@ function renderConversations() {
   }
 
   // Comprobar si hubo cambios reales en orden, previews, títulos o unread_counts antes de tocar el DOM
-  const currentHash = list.map(c => `${c.id}:${c.title}:${c.contact_phone || ''}:${c.last_message_at_unix}:${c.unread_count}:${c.last_message_preview}`).join('|') + `|filter:${state.activeFilter}|srv:${state.activeServerId}|active:${state.activeConversationId}`;
+  const currentHash = list.map(c => `${c.id}:${c.title}:${c.contact_phone || ''}:${c.last_message_at_unix}:${c.unread_count}:${c.last_message_preview}:${c.left_at_unix || 0}`).join('|') + `|filter:${state.activeFilter}|srv:${state.activeServerId}|active:${state.activeConversationId}`;
   if (currentHash === state.lastConversationsHash) {
     return; // Nada ha cambiado, evitamos reescribir el DOM para que no haya micro-congelamientos
   }
@@ -751,7 +763,9 @@ function updateMessageBubbleStatus(msgId, newStatus, errorMsg) {
 
 function renderChannelItem(conv, isSubchannel) {
   const item = document.createElement('div');
-  item.className = `conversation-item ${isSubchannel ? 'is-subchannel' : ''} ${conv.id === state.activeConversationId ? 'active' : ''}`;
+  // S4: un grupo abandonado sigue en la lista, marcado como salido y con su historial.
+  const left = isConversationLeft(conv);
+  item.className = `conversation-item ${isSubchannel ? 'is-subchannel' : ''} ${left ? 'conversation-left' : ''} ${conv.id === state.activeConversationId ? 'active' : ''}`;
   item.dataset.convId = conv.id;
   item.onclick = () => selectConversation(conv.id);
 
@@ -782,6 +796,7 @@ function renderChannelItem(conv, isSubchannel) {
       </div>
       <div class="conv-preview-row">
         <div class="conv-snippet">${escapeHTML(conv.last_message_preview || 'Sin mensajes aún')}</div>
+        ${left ? '<span class="conv-left-badge" title="Saliste de este grupo">Salido</span>' : ''}
         ${conv.unread_count > 0 ? `<div class="unread-pill">${conv.unread_count}</div>` : ''}
       </div>
     </div>
@@ -986,6 +1001,8 @@ async function selectConversation(convId) {
     }
   }
   updateChannelSelector(conv);
+  // S4: un grupo abandonado deja el composer bloqueado con motivo visible.
+  updateComposerLeftState();
 
   if (window.conduitAPI && typeof window.conduitAPI.getPinnedMessages === 'function') {
     try {
@@ -2233,6 +2250,12 @@ async function pickAttachmentsWithDialog() {
 
 // Enviar Mensaje
 async function handleSendMessage() {
+  // S4: el historial queda legible pero un grupo abandonado no acepta mensajes nuevos.
+  const activeConv = findConversationById(state.activeConversationId);
+  if (isConversationLeft(activeConv)) {
+    updateComposerLeftState();
+    return;
+  }
   const body = el.messageInput.value.trim();
 
   // Si hay una edición activa, despachar edición en lugar de nuevo envío
@@ -2950,8 +2973,9 @@ function renderContactInfoPanel(contact) {
   `;
 }
 
-function renderGroupMemberRow(participant) {
+function renderGroupMemberRow(participant, adminActions) {
   const p = participant || {};
+  const actions = adminActions || { allowed: false };
   const name = p.display_name || p.phone || p.remote_id || 'Miembro';
   const secondaryParts = [];
   if (p.phone && p.phone !== name) secondaryParts.push(p.phone);
@@ -2965,8 +2989,9 @@ function renderGroupMemberRow(participant) {
     ? `<button type="button" class="icon-btn info-start-chat" title="Iniciar chat con ${escapeHTML(name)}" onclick="startChatFromInfo('${escapeHTML(p.contact_id)}', '${escapeHTML(p.channel_id)}')"><i class="fa-solid fa-comment-dots"></i></button>`
     : `<button type="button" class="icon-btn info-start-chat" disabled title="Este miembro todavía no está en tus contactos"><i class="fa-solid fa-comment-dots"></i></button>
        <span class="info-start-chat-reason">No está en tus contactos</span>`;
+  const remoteId = String(p.remote_id || '');
   return `
-    <li class="info-member${p.is_self ? ' info-member-self' : ''}" data-participant-remote-id="${escapeHTML(p.remote_id || '')}">
+    <li class="info-member${p.is_self ? ' info-member-self' : ''}" data-participant-remote-id="${escapeHTML(remoteId)}">
       <div class="conv-avatar info-member-avatar">${getAvatarHTML(p.avatar_url, name)}</div>
       <div class="info-member-text">
         <span class="info-member-name">${escapeHTML(name)}${selfMarker}</span>
@@ -2974,7 +2999,267 @@ function renderGroupMemberRow(participant) {
       </div>
       ${roleBadge}
       ${startAction}
+      ${renderGroupMemberActions(p, remoteId, actions)}
     </li>`;
+}
+
+// Acciones por miembro: quitar y promover/degradar. Nunca sobre uno mismo ni sobre el
+// propietario del grupo; sólo existen cuando el gate de admin ya habilitó el panel.
+function renderGroupMemberActions(participant, remoteId, adminActions) {
+  if (!adminActions || !adminActions.allowed || !remoteId) return '';
+  if (participant && participant.is_self) return '';
+  const role = String((participant && participant.role) || '').toLowerCase();
+  if (role === 'owner') return '';
+  const escapedRemote = escapeHTML(remoteId);
+  const buttons = [];
+  if (role === 'admin') {
+    buttons.push(`<button type="button" class="icon-btn info-member-action" data-member-action="demote" data-remote-id="${escapedRemote}" title="Degradar a miembro" onclick="demoteGroupMember('${escapedRemote}')"><i class="fa-solid fa-user-minus"></i></button>`);
+  } else {
+    buttons.push(`<button type="button" class="icon-btn info-member-action" data-member-action="promote" data-remote-id="${escapedRemote}" title="Promover a administrador" onclick="promoteGroupMember('${escapedRemote}')"><i class="fa-solid fa-user-shield"></i></button>`);
+  }
+  buttons.push(`<button type="button" class="icon-btn info-member-action info-member-remove" data-member-action="remove" data-remote-id="${escapedRemote}" title="Quitar del grupo" onclick="requestRemoveGroupMember('${escapedRemote}')"><i class="fa-solid fa-user-xmark"></i></button>`);
+  return `<span class="info-member-actions">${buttons.join('')}</span>`;
+}
+
+// ------------------- Acciones de admin de grupo (S1-S4) -------------------
+const GROUP_ADMIN_CAPABILITY = 'group_admin';
+const CONTACT_DIRECTORY_CAPABILITY = 'contact_directory';
+const INFO_DIRECTORY_DEBOUNCE_MS = 200;
+const INFO_DIRECTORY_LIMIT = 20;
+
+// S4: una conversación con left_at_unix distinto de 0 ya fue abandonada.
+function isConversationLeft(conv) {
+  return Number(conv && conv.left_at_unix) > 0;
+}
+
+// La marca de salida puede llegar en la conversación o en el payload de detalles.
+function conversationLeftState(conv, details) {
+  const meta = (details && details.conversation) || null;
+  if (meta && Number(meta.left_at_unix) > 0) return true;
+  return isConversationLeft(conv);
+}
+
+function normalizeCapabilities(plugin) {
+  const caps = plugin && plugin.manifest && Array.isArray(plugin.manifest.capabilities)
+    ? plugin.manifest.capabilities
+    : [];
+  return caps.map(c => String(c || '').trim().toLowerCase()).filter(Boolean);
+}
+
+// Capacidades declaradas por el plugin que atiende al proveedor de la conversación.
+function providerCapabilities(providerId) {
+  const key = safeProviderId(providerId);
+  if (!key) return [];
+  const plugin = (state.plugins || []).find(p => p && p.manifest && safeProviderId(p.manifest.id) === key);
+  return normalizeCapabilities(plugin);
+}
+
+function groupProviderId(conv, details) {
+  const meta = (details && details.conversation) || {};
+  if (meta.provider) return getProviderByEnum(meta.provider).id;
+  return providerKindOf(conv || {});
+}
+
+// Cuenta del grupo: la del miembro propio según el snapshot, con el canal activo como respaldo.
+function groupAccountId(conv, details) {
+  const participants = (details && details.participants) || [];
+  const self = participants.find(p => p && p.is_self && p.account_id);
+  if (self) return self.account_id;
+  const anyParticipant = participants.find(p => p && p.account_id);
+  if (anyParticipant) return anyParticipant.account_id;
+  const channelId = (conv && conv.active_channel_id) || '';
+  if (channelId) {
+    for (const contact of state.contacts || []) {
+      const channel = (contact.channels || []).find(ch => ch && ch.id === channelId);
+      if (channel && channel.account_id) return channel.account_id;
+    }
+  }
+  return '';
+}
+
+// S1: las acciones sólo se ofrecen con rol propio owner/admin y la capability group_admin.
+function groupAdminGate(conv, details) {
+  const info = details || {};
+  const provider = groupProviderId(conv, info);
+  const capabilities = providerCapabilities(provider);
+  const selfRole = String(info.self_role || '').toLowerCase();
+  const directory = capabilities.indexOf(CONTACT_DIRECTORY_CAPABILITY) >= 0;
+
+  if (conversationLeftState(conv, info)) {
+    return { allowed: false, provider, directory, selfRole, reason: 'Ya no sos miembro de este grupo: no podés administrar sus miembros.' };
+  }
+  if (selfRole !== 'owner' && selfRole !== 'admin') {
+    return { allowed: false, provider, directory, selfRole, reason: 'Sólo el propietario o un administrador del grupo puede administrar sus miembros.' };
+  }
+  if (capabilities.indexOf(GROUP_ADMIN_CAPABILITY) < 0) {
+    return { allowed: false, provider, directory, selfRole, reason: `El plugin "${provider}" no admite administrar los miembros del grupo.` };
+  }
+  return { allowed: true, provider, directory, selfRole, reason: '' };
+}
+
+// Candidatos desde los contactos guardados con canal del mismo proveedor y cuenta.
+function savedGroupCandidates(conv, details) {
+  const provider = safeProviderId(groupProviderId(conv, details));
+  const accountId = String(groupAccountId(conv, details) || '');
+  const out = [];
+  (state.contacts || []).forEach(contact => {
+    const channels = Array.isArray(contact.channels) ? contact.channels : [];
+    const channel = channels.find(ch => {
+      if (!ch) return false;
+      if (safeProviderId(getProviderByEnum(ch.provider).id) !== provider) return false;
+      if (accountId && String(ch.account_id || '') !== accountId) return false;
+      return String(ch.remote_id || '').trim() !== '';
+    });
+    if (!channel) return;
+    out.push({
+      remote_id: String(channel.remote_id || '').trim(),
+      contact_id: String(contact.id || ''),
+      display_name: contact.display_name || channel.handle || channel.remote_id || '',
+      phone: contact.phone || '',
+      handle: channel.handle || '',
+      avatar_url: contact.avatar_url || '',
+      is_known_contact: true,
+      source: 'contact'
+    });
+  });
+  return out;
+}
+
+function candidateMatchesQuery(candidate, query) {
+  const needle = String(query || '').trim().toLowerCase();
+  if (!needle) return true;
+  return ['display_name', 'phone', 'remote_id', 'handle'].some(field => String(candidate[field] || '').toLowerCase().includes(needle));
+}
+
+// Mezcla contactos guardados y directorio, descarta a los miembros del grupo y deduplica.
+function addMemberCandidates(conv, details) {
+  const picker = state.infoPanel.addMember;
+  const participants = (details && details.participants) || [];
+  const memberRemoteIds = new Set(participants.map(p => String((p && p.remote_id) || '').trim()).filter(Boolean));
+  const seenRemoteIds = new Set();
+  const seenContactIds = new Set();
+  const out = [];
+  const push = (raw) => {
+    const remoteId = String((raw && raw.remote_id) || '').trim();
+    if (!remoteId || memberRemoteIds.has(remoteId) || seenRemoteIds.has(remoteId)) return;
+    const contactId = String((raw && raw.contact_id) || '').trim();
+    if (contactId && seenContactIds.has(contactId)) return;
+    seenRemoteIds.add(remoteId);
+    if (contactId) seenContactIds.add(contactId);
+    out.push({
+      remote_id: remoteId,
+      contact_id: contactId,
+      display_name: raw.display_name || '',
+      phone: raw.phone || '',
+      handle: raw.handle || '',
+      avatar_url: raw.avatar_url || '',
+      is_known_contact: raw.is_known_contact === true,
+      source: raw.source === 'contact' ? 'contact' : 'directory'
+    });
+  };
+  savedGroupCandidates(conv, details).filter(c => candidateMatchesQuery(c, picker.query)).forEach(push);
+  (picker.directory || []).forEach(entry => push(entry));
+  return out;
+}
+
+function renderAddMemberCandidateRow(candidate) {
+  const c = candidate || {};
+  const name = c.display_name || c.phone || c.remote_id || 'Candidato';
+  const metaParts = [];
+  if (c.phone && c.phone !== name) metaParts.push(c.phone);
+  if (c.handle && c.handle !== name) metaParts.push(c.handle);
+  if (c.source === 'directory') metaParts.push('directorio');
+  const meta = metaParts.map(v => escapeHTML(v)).join(' · ');
+  const remoteId = String(c.remote_id || '');
+  return `
+    <li class="info-directory-candidate" data-candidate-remote-id="${escapeHTML(remoteId)}" data-candidate-contact-id="${escapeHTML(String(c.contact_id || ''))}">
+      <div class="conv-avatar info-member-avatar">${getAvatarHTML(c.avatar_url, name)}</div>
+      <div class="info-member-text">
+        <span class="info-member-name">${escapeHTML(name)}</span>
+        ${meta ? `<span class="info-member-meta">${meta}</span>` : ''}
+      </div>
+      <button type="button" class="btn-card btn-secondary info-add-candidate" data-candidate-add="${escapeHTML(remoteId)}" title="Agregar ${escapeHTML(name)} al grupo" onclick="addGroupMemberCandidate('${escapeHTML(remoteId)}')"><i class="fa-solid fa-plus"></i> Agregar</button>
+    </li>`;
+}
+
+function renderAddMemberPicker(conv, details, gate) {
+  const picker = state.infoPanel.addMember;
+  const candidates = addMemberCandidates(conv, details);
+  const notices = [];
+  if (picker.directoryLoading) {
+    notices.push('<p class="info-notice info-notice-busy"><i class="fa-solid fa-spinner fa-spin"></i> Buscando en el directorio del proveedor...</p>');
+  }
+  if (!gate.directory) {
+    notices.push('<p class="info-notice info-notice-warning" data-directory-unavailable><i class="fa-solid fa-triangle-exclamation"></i> El directorio del proveedor no está disponible; se muestran sólo tus contactos guardados.</p>');
+  } else if (picker.directoryError) {
+    notices.push(`<p class="info-notice info-notice-warning" data-directory-unavailable><i class="fa-solid fa-triangle-exclamation"></i> ${escapeHTML(picker.directoryError)}</p>`);
+  }
+
+  const candidatesHtml = candidates.length > 0
+    ? `<ul class="info-directory-list">${candidates.map(renderAddMemberCandidateRow).join('')}</ul>`
+    : '<p class="info-empty" data-add-member-empty>Todavía no hay candidatos para agregar.</p>';
+
+  return `
+    <div class="info-add-member" id="info-add-member-picker">
+      <div class="info-add-member-search">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input type="search" id="info-add-member-query" value="${escapeHTML(picker.query)}" placeholder="Buscar contacto o directorio..." autocomplete="off" oninput="setAddMemberQuery(this.value)" />
+      </div>
+      ${notices.join('')}
+      ${candidatesHtml}
+    </div>`;
+}
+
+function renderInfoConfirm(conv, details) {
+  const confirm = state.infoPanel.confirm;
+  if (!confirm) return '';
+  const meta = (details && details.conversation) || {};
+  const title = meta.title || (conv && conv.title) || 'el grupo';
+  const isRemove = confirm.action === 'remove';
+  const question = isRemove
+    ? `¿Quitar a ${confirm.name || confirm.remoteId} de "${title}"?`
+    : `¿Salir del grupo "${title}"?`;
+  const detail = isRemove
+    ? 'La persona deja de recibir los mensajes del grupo.'
+    : 'Vas a dejar de recibir mensajes nuevos. El historial queda en tu lista, marcado como salido.';
+  return `
+    <div class="info-confirm" role="alertdialog" aria-label="${escapeHTML(question)}" data-info-confirm="${escapeHTML(confirm.action)}">
+      <p class="info-confirm-question"><i class="fa-solid fa-triangle-exclamation"></i> ${escapeHTML(question)}</p>
+      <p class="info-confirm-detail">${escapeHTML(detail)}</p>
+      <div class="info-confirm-actions">
+        <button type="button" class="btn-card btn-secondary" onclick="cancelInfoConfirm()">Cancelar</button>
+        <button type="button" class="btn-card btn-danger" data-info-confirm-accept onclick="confirmInfoAction()"><i class="fa-solid fa-check"></i> Confirmar</button>
+      </div>
+    </div>`;
+}
+
+function renderGroupAdminSection(conv, details, gate) {
+  const picker = state.infoPanel.addMember;
+  if (!gate.allowed) {
+    return `
+      <div class="info-section info-admin-section">
+        <h5 class="info-section-title">Administración</h5>
+        <p class="info-notice info-notice-warning" data-admin-gate-reason><i class="fa-solid fa-lock"></i> ${escapeHTML(gate.reason)}</p>
+      </div>`;
+  }
+  const notices = [];
+  if (state.infoPanel.actionError) {
+    notices.push(`<p class="info-notice info-notice-error" data-admin-action-error><i class="fa-solid fa-circle-exclamation"></i> ${escapeHTML(state.infoPanel.actionError)}</p>`);
+  }
+  if (state.infoPanel.actionBusy) {
+    notices.push('<p class="info-notice info-notice-busy"><i class="fa-solid fa-spinner fa-spin"></i> Aplicando el cambio en el proveedor...</p>');
+  }
+  return `
+    <div class="info-section info-admin-section">
+      <h5 class="info-section-title">Administración</h5>
+      ${notices.join('')}
+      ${renderInfoConfirm(conv, details)}
+      <div class="info-admin-actions">
+        <button type="button" class="btn-card btn-secondary info-admin-action" id="btn-add-group-member" data-admin-action="add" onclick="toggleAddMemberPicker()"><i class="fa-solid fa-user-plus"></i> Agregar miembro</button>
+        <button type="button" class="btn-card btn-danger info-admin-action" id="btn-leave-group" data-admin-action="leave" onclick="requestLeaveGroup()"><i class="fa-solid fa-right-from-bracket"></i> Salir del grupo</button>
+      </div>
+      ${picker.open ? renderAddMemberPicker(conv, details, gate) : ''}
+    </div>`;
 }
 
 function renderGroupInfoPanel(conv, details) {
@@ -2989,10 +3274,15 @@ function renderGroupInfoPanel(conv, details) {
   const selfRole = info.self_role || '';
   const refreshError = info.refresh_error || '';
   const infoAvailable = info.group_info_available !== false;
+  const left = conversationLeftState(conv, info);
+  const gate = groupAdminGate(conv, info);
 
   const notices = [];
   if (state.infoPanel.loading) {
     notices.push('<p class="info-notice info-notice-busy"><i class="fa-solid fa-spinner fa-spin"></i> Actualizando miembros desde el proveedor...</p>');
+  }
+  if (left) {
+    notices.push('<p class="info-notice info-notice-warning" data-group-left-notice><i class="fa-solid fa-right-from-bracket"></i> Saliste de este grupo: el historial queda disponible, pero no podés enviar mensajes.</p>');
   }
   if (refreshError) {
     notices.push(`<p class="info-notice info-notice-warning"><i class="fa-solid fa-triangle-exclamation"></i> ${escapeHTML(refreshError)}</p>`);
@@ -3002,8 +3292,12 @@ function renderGroupInfoPanel(conv, details) {
   }
 
   let membersHtml;
-  if (participants.length > 0) {
-    membersHtml = `<ul class="info-members">${participants.map(renderGroupMemberRow).join('')}</ul>`;
+  if (left) {
+    // S4: el snapshot de participantes se vació porque ya no pertenecemos al grupo.
+    membersHtml = '<p class="info-empty" data-group-left-members>Ya no sos miembro de este grupo.</p>';
+  } else if (participants.length > 0) {
+    const adminActions = { allowed: gate.allowed, conversationId: state.infoPanel.conversationId };
+    membersHtml = `<ul class="info-members">${participants.map(p => renderGroupMemberRow(p, adminActions)).join('')}</ul>`;
   } else if (state.infoPanel.loading) {
     membersHtml = '<p class="info-empty">Cargando miembros...</p>';
   } else if (!infoAvailable) {
@@ -3018,7 +3312,7 @@ function renderGroupInfoPanel(conv, details) {
       <div class="conv-avatar info-avatar">${getAvatarHTML(avatarUrl, title, '👥')}</div>
       <div class="info-hero-text">
         <h4 class="info-name">${escapeHTML(title)}</h4>
-        <span class="info-meta">${memberCount} ${memberCount === 1 ? 'miembro' : 'miembros'}</span>
+        <span class="info-meta">${left ? 'Saliste del grupo' : `${memberCount} ${memberCount === 1 ? 'miembro' : 'miembros'}`}</span>
         ${roleLabel ? `<span class="info-self-role">Tu rol: ${escapeHTML(roleLabel)}</span>` : ''}
       </div>
     </div>
@@ -3028,7 +3322,236 @@ function renderGroupInfoPanel(conv, details) {
       <h5 class="info-section-title">Miembros</h5>
       ${membersHtml}
     </div>
+    ${renderGroupAdminSection(conv, details, gate)}
   `;
+}
+
+// Re-render del drawer de grupo con los últimos detalles conocidos.
+function renderCurrentInfoPanel() {
+  if (!state.infoPanel.open || state.infoPanel.kind !== 'group') return;
+  const conversationId = state.infoPanel.conversationId;
+  const conv = findConversationById(conversationId);
+  if (!conv) return;
+  renderGroupInfoPanel(conv, state.infoPanel.details[conversationId] || null);
+}
+
+// Refleja en la lista y en el composer la conversación que devolvió una mutación.
+function applyConversationDetailsToState(conversationId, details) {
+  const meta = (details && details.conversation) || null;
+  if (!meta) return;
+  const conv = findConversationById(conversationId);
+  if (!conv) return;
+  if (meta.title) conv.title = meta.title;
+  if (meta.avatar_url) conv.avatar_url = meta.avatar_url;
+  if (meta.provider) conv.provider = meta.provider;
+  if (typeof meta.left_at_unix !== 'undefined' && meta.left_at_unix !== null) {
+    conv.left_at_unix = Number(meta.left_at_unix) || 0;
+  }
+  state.lastConversationsHash = '';
+  renderConversations();
+  if (state.activeConversationId === conversationId) {
+    el.activeChatTitle.textContent = formatConversationTitle(conv);
+    updateComposerLeftState();
+  }
+}
+
+// S4: composer bloqueado con motivo visible para un grupo abandonado.
+function updateComposerLeftState() {
+  const conv = findConversationById(state.activeConversationId);
+  const left = isConversationLeft(conv);
+  if (el.composerLeftNotice) el.composerLeftNotice.classList.toggle('hidden', !left);
+  if (el.messageInput) {
+    el.messageInput.disabled = left;
+    el.messageInput.placeholder = left ? 'Saliste de este grupo: no podés enviar mensajes' : 'Escribe un mensaje hacia conduitd...';
+  }
+  if (el.btnSend) {
+    el.btnSend.disabled = left;
+    el.btnSend.classList.toggle('disabled', left);
+    el.btnSend.title = left ? 'Saliste de este grupo: no podés enviar mensajes' : 'Enviar Mensaje';
+  }
+  if (el.composer) el.composer.classList.toggle('composer-left', left);
+  return left;
+}
+
+function resetGroupAdminUiState() {
+  state.infoPanel.actionBusy = false;
+  state.infoPanel.actionError = '';
+  state.infoPanel.confirm = null;
+  const picker = state.infoPanel.addMember;
+  if (picker.directoryTimer) clearTimeout(picker.directoryTimer);
+  picker.open = false;
+  picker.query = '';
+  picker.directory = [];
+  picker.directoryError = '';
+  picker.directoryLoading = false;
+  picker.directoryTimer = null;
+}
+
+function groupPanelContext() {
+  const conversationId = state.infoPanel.conversationId;
+  const conv = findConversationById(conversationId);
+  const details = state.infoPanel.details[conversationId] || null;
+  return { conversationId, conv, details, gate: groupAdminGate(conv, details) };
+}
+
+// S2: el directorio es opcional; su ausencia o fallo nunca rompe el selector.
+async function searchGroupDirectory(query) {
+  const picker = state.infoPanel.addMember;
+  if (!picker.open) return [];
+  const ctx = groupPanelContext();
+  if (!ctx.conv || !ctx.gate.allowed) return [];
+  const accountId = groupAccountId(ctx.conv, ctx.details);
+  if (!ctx.gate.directory || !accountId) {
+    picker.directory = [];
+    picker.directoryError = '';
+    picker.directoryLoading = false;
+    renderCurrentInfoPanel();
+    return [];
+  }
+  picker.directoryLoading = true;
+  renderCurrentInfoPanel();
+  try {
+    const response = await window.conduitAPI.searchDirectory(accountId, String(query || ''), INFO_DIRECTORY_LIMIT);
+    picker.directory = Array.isArray(response && response.entries) ? response.entries : [];
+    picker.directoryError = String((response && response.error) || '');
+  } catch (err) {
+    picker.directory = [];
+    picker.directoryError = `El directorio del proveedor no está disponible: ${(err && err.message) || 'error desconocido'}`;
+  } finally {
+    picker.directoryLoading = false;
+    renderCurrentInfoPanel();
+  }
+  return picker.directory;
+}
+
+function setAddMemberQuery(value) {
+  const picker = state.infoPanel.addMember;
+  if (!picker.open) return;
+  picker.query = String(value || '');
+  renderCurrentInfoPanel();
+  if (picker.directoryTimer) clearTimeout(picker.directoryTimer);
+  picker.directoryTimer = setTimeout(() => {
+    picker.directoryTimer = null;
+    searchGroupDirectory(picker.query);
+  }, INFO_DIRECTORY_DEBOUNCE_MS);
+}
+
+function toggleAddMemberPicker() {
+  const picker = state.infoPanel.addMember;
+  const ctx = groupPanelContext();
+  if (!ctx.gate.allowed) return;
+  const opening = !picker.open;
+  picker.open = opening;
+  picker.query = '';
+  picker.directory = [];
+  picker.directoryError = '';
+  state.infoPanel.actionError = '';
+  renderCurrentInfoPanel();
+  if (opening) searchGroupDirectory('');
+}
+
+// Ejecuta una mutación y re-renderiza el panel con el payload que confirma el proveedor.
+async function runGroupAdminMutation(conversationId, request) {
+  if (state.infoPanel.actionBusy) return null;
+  state.infoPanel.actionBusy = true;
+  state.infoPanel.actionError = '';
+  renderCurrentInfoPanel();
+  try {
+    const details = await request();
+    if (details) state.infoPanel.details[conversationId] = details;
+    state.infoPanel.actionBusy = false;
+    state.infoPanel.confirm = null;
+    const picker = state.infoPanel.addMember;
+    picker.open = false;
+    picker.directory = [];
+    picker.directoryError = '';
+    state.infoPanel.loading = false;
+    if (details) applyConversationDetailsToState(conversationId, details);
+    renderCurrentInfoPanel();
+    return details;
+  } catch (err) {
+    // S5: un rechazo del proveedor deja el snapshot y la marca de salida sin tocar.
+    state.infoPanel.actionBusy = false;
+    state.infoPanel.actionError = `El proveedor rechazó la acción: ${(err && err.message) || 'error desconocido'}`;
+    renderCurrentInfoPanel();
+    return null;
+  }
+}
+
+async function addGroupMemberCandidate(remoteId) {
+  const ctx = groupPanelContext();
+  if (!ctx.conv || !ctx.gate.allowed || !remoteId) return null;
+  const candidate = addMemberCandidates(ctx.conv, ctx.details).find(c => c.remote_id === String(remoteId));
+  if (!candidate) return null;
+  return runGroupAdminMutation(ctx.conversationId, () => window.conduitAPI.addGroupMember(
+    ctx.conversationId,
+    candidate.contact_id || '',
+    candidate.remote_id,
+    candidate.display_name || ''
+  ));
+}
+
+async function removeGroupMember(remoteId) {
+  const ctx = groupPanelContext();
+  if (!ctx.conv || !ctx.gate.allowed || !remoteId) return null;
+  return runGroupAdminMutation(ctx.conversationId, () => window.conduitAPI.removeGroupMember(ctx.conversationId, String(remoteId)));
+}
+
+async function setGroupMemberRole(remoteId, role) {
+  const ctx = groupPanelContext();
+  if (!ctx.conv || !ctx.gate.allowed || !remoteId) return null;
+  const normalized = String(role || '').toLowerCase() === 'admin' ? 'admin' : 'member';
+  return runGroupAdminMutation(ctx.conversationId, () => window.conduitAPI.setGroupMemberRole(ctx.conversationId, String(remoteId), normalized));
+}
+
+function promoteGroupMember(remoteId) {
+  return setGroupMemberRole(remoteId, 'admin');
+}
+
+function demoteGroupMember(remoteId) {
+  return setGroupMemberRole(remoteId, 'member');
+}
+
+// S3: quitar a alguien pide confirmación explícita con el grupo y la persona.
+function requestRemoveGroupMember(remoteId) {
+  const ctx = groupPanelContext();
+  if (!ctx.conv || !ctx.gate.allowed || !remoteId) return;
+  const participants = (ctx.details && ctx.details.participants) || [];
+  const member = participants.find(p => String((p && p.remote_id) || '') === String(remoteId)) || {};
+  state.infoPanel.actionError = '';
+  state.infoPanel.addMember.open = false;
+  state.infoPanel.confirm = {
+    action: 'remove',
+    remoteId: String(remoteId),
+    name: member.display_name || member.phone || String(remoteId)
+  };
+  renderCurrentInfoPanel();
+}
+
+// S3: salir del grupo también pide confirmación y nombra el grupo.
+function requestLeaveGroup() {
+  const ctx = groupPanelContext();
+  if (!ctx.conv || !ctx.gate.allowed) return;
+  state.infoPanel.actionError = '';
+  state.infoPanel.addMember.open = false;
+  state.infoPanel.confirm = { action: 'leave', remoteId: '', name: '' };
+  renderCurrentInfoPanel();
+}
+
+function cancelInfoConfirm() {
+  if (!state.infoPanel.confirm) return;
+  state.infoPanel.confirm = null;
+  renderCurrentInfoPanel();
+}
+
+async function confirmInfoAction() {
+  const confirm = state.infoPanel.confirm;
+  if (!confirm) return null;
+  if (confirm.action === 'remove') return removeGroupMember(confirm.remoteId);
+  if (confirm.action !== 'leave') return null;
+  const ctx = groupPanelContext();
+  if (!ctx.conv || !ctx.gate.allowed) return null;
+  return runGroupAdminMutation(ctx.conversationId, () => window.conduitAPI.leaveGroup(ctx.conversationId));
 }
 
 function openContactInfoPanel(contactId, trigger) {
@@ -3047,6 +3570,8 @@ async function openGroupInfoPanel(conversationId, trigger) {
   if (!conv) return;
   openInfoPanel({ kind: 'group', conversationId, trigger });
   if (el.chatInfoTitle) el.chatInfoTitle.textContent = 'Información del grupo';
+  // Cada apertura arranca sin picker ni confirmaciones de la vez anterior.
+  resetGroupAdminUiState();
   // Se muestran los miembros persistidos mientras se refresca contra el proveedor.
   state.infoPanel.loading = true;
   renderGroupInfoPanel(conv, state.infoPanel.details[conversationId] || null);
@@ -3104,6 +3629,16 @@ window.openContactInfoPanel = openContactInfoPanel;
 window.openGroupInfoPanel = openGroupInfoPanel;
 window.closeInfoPanel = closeInfoPanel;
 window.startChatFromInfo = startChatFromInfo;
+// Acciones de admin de grupo expuestas a los handlers inline del drawer.
+window.toggleAddMemberPicker = toggleAddMemberPicker;
+window.setAddMemberQuery = setAddMemberQuery;
+window.addGroupMemberCandidate = addGroupMemberCandidate;
+window.promoteGroupMember = promoteGroupMember;
+window.demoteGroupMember = demoteGroupMember;
+window.requestRemoveGroupMember = requestRemoveGroupMember;
+window.requestLeaveGroup = requestLeaveGroup;
+window.confirmInfoAction = confirmInfoAction;
+window.cancelInfoConfirm = cancelInfoConfirm;
 
 // Cargar Plugins
 async function loadPlugins() {

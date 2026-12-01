@@ -364,6 +364,69 @@ class ConduitRpcClient {
     });
   }
 
+  // Las mutaciones de grupo responden con el mismo payload de GetConversationDetails,
+  // así el panel se rearma con el snapshot que confirmó el proveedor.
+  addGroupMember(conversationId, contactId = '', remoteId = '', displayName = '') {
+    return new Promise((resolve, reject) => {
+      this.client.AddGroupMember({
+        conversation_id: conversationId || '',
+        contact_id: contactId || '',
+        remote_id: remoteId || '',
+        display_name: displayName || ''
+      }, (err, response) => {
+        if (err) return reject(err);
+        resolve(response || null);
+      });
+    });
+  }
+
+  removeGroupMember(conversationId, remoteId) {
+    return new Promise((resolve, reject) => {
+      this.client.RemoveGroupMember({
+        conversation_id: conversationId || '',
+        remote_id: remoteId || ''
+      }, (err, response) => {
+        if (err) return reject(err);
+        resolve(response || null);
+      });
+    });
+  }
+
+  setGroupMemberRole(conversationId, remoteId, role) {
+    return new Promise((resolve, reject) => {
+      this.client.SetGroupMemberRole({
+        conversation_id: conversationId || '',
+        remote_id: remoteId || '',
+        role: role || ''
+      }, (err, response) => {
+        if (err) return reject(err);
+        resolve(response || null);
+      });
+    });
+  }
+
+  leaveGroup(conversationId) {
+    return new Promise((resolve, reject) => {
+      this.client.LeaveGroup({ conversation_id: conversationId || '' }, (err, response) => {
+        if (err) return reject(err);
+        resolve(response || null);
+      });
+    });
+  }
+
+  searchDirectory(accountId = '', query = '', limit = 0) {
+    return new Promise((resolve, reject) => {
+      this.client.SearchDirectory({
+        account_id: accountId || '',
+        query: query || '',
+        limit: Number(limit) || 0
+      }, (err, response) => {
+        if (err) return reject(err);
+        resolve(response || { entries: [], error: '' });
+      });
+    });
+  }
+
   startChat(contactId, channelId = '') {
     return new Promise((resolve, reject) => {
       this.client.StartChat({
