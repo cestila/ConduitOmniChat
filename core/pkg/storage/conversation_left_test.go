@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cestila/ConduitOmniChat/core/pkg/domain"
+	conduitv1 "github.com/cestila/ConduitOmniChat/sdk/conduitv1"
 )
 
 // seedGroupWithMessage crea un grupo con un canal y un mensaje entrante, para poder
@@ -305,5 +306,46 @@ func TestRemoveParticipantRemovesExactlyOneRow(t *testing.T) {
 	}
 	if got := countRows(t, db, `SELECT COUNT(*) FROM conversation_participants WHERE conversation_id = ?`, "wa_group_remove_1"); got != 2 {
 		t.Fatalf("la segunda expulsión cambió el snapshot: quedan %d", got)
+	}
+}
+
+// La marca de salida se expone en las dos lecturas que arman ProtoConversation, para
+// que la lista de conversaciones y el detalle del grupo la muestren sin otra consulta.
+func TestConversationReadPathsExposeLeftAt(t *testing.T) {
+	db, err := NewDB(filepath.Join(t.TempDir(), "left_read.db"))
+	if err != nil {
+		t.Fatalf("abriendo base: %v", err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	seedGroupWithMessage(t, db, "wa_group_left_read_1")
+	seedGroupConversation(t, db, "wa_group_left_read_2")
+
+	at := time.Unix(1700000300, 0)
+	if err := db.MarkConversationLeft(ctx, "wa_group_left_read_1", at); err != nil {
+		t.Fatalf("marcando salida: %v", err)
+	}
+
+	conv, err := db.GetConversationByID(ctx, "wa_group_left_read_1")
+	if err != nil {
+		t.Fatalf("leyendo conversación: %v", err)
+	}
+	if conv.GetLeftAtUnix() != at.Unix() {
+		t.Fatalf("left_at_unix esperado %d, obtenido %d", at.Unix(), conv.GetLeftAtUnix())
+	}
+
+	list, err := db.ListConversations(ctx, 50, 0)
+	if err != nil {
+		t.Fatalf("listando conversaciones: %v", err)
+	}
+	byID := make(map[string]*conduitv1.ProtoConversation, len(list))
+	for _, c := range list {
+		byID[c.GetId()] = c
+	}
+	if got := byID["wa_group_left_read_1"]; got == nil || got.GetLeftAtUnix() != at.Unix() {
+		t.Fatalf("la lista debía exponer la marca de salida: %+v", got)
+	}
+	if got := byID["wa_group_left_read_2"]; got == nil || got.GetLeftAtUnix() != 0 {
+		t.Fatalf("un grupo activo no debía llevar marca de salida: %+v", got)
 	}
 }
