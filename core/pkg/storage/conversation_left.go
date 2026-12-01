@@ -3,7 +3,9 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -41,6 +43,35 @@ func (d *DB) ConversationLeftAt(ctx context.Context, conversationID string) (tim
 		return time.Time{}, false, nil
 	}
 	return time.Unix(leftAt.Int64, 0).UTC(), true, nil
+}
+
+// LeaveConversation marca la salida y vacía el snapshot de miembros en una sola
+// transacción: si el borrado falla, la conversación no puede quedar marcada como salida
+// con participantes adentro, que es un estado que ningún camino vuelve a reparar.
+func (d *DB) LeaveConversation(ctx context.Context, conversationID string, at time.Time) error {
+	conversationID = strings.TrimSpace(conversationID)
+	if conversationID == "" {
+		return errors.New("conversation id es obligatorio")
+	}
+	if at.IsZero() {
+		at = time.Now()
+	}
+	tx, err := d.conn.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE conversations
+		SET left_at = coalesce(left_at, ?)
+		WHERE id = ?`, at.Unix(), conversationID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM conversation_participants WHERE conversation_id = ?`, conversationID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // ClearParticipants vacía el snapshot de miembros de la conversación. Es la única

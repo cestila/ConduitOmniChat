@@ -127,10 +127,7 @@ func (s *Server) applyGroupAdmin(ctx context.Context, conversationID string, op 
 // applyGroupLeave marca la salida y vacía el snapshot en ese orden, en un solo paso
 // lógico: el usuario ya no pertenece al grupo, pero el hilo y sus mensajes no se tocan.
 func (s *Server) applyGroupLeave(ctx context.Context, target *groupAdminTarget, resp *conduitv1.PluginGroupAdminResponse) error {
-	if err := s.db.MarkConversationLeft(ctx, target.conversation.GetId(), time.Now()); err != nil {
-		return err
-	}
-	if err := s.db.ClearParticipants(ctx, target.conversation.GetId()); err != nil {
+	if err := s.db.LeaveConversation(ctx, target.conversation.GetId(), time.Now()); err != nil {
 		return err
 	}
 	// El proveedor puede devolver título y avatar del grupo abandonado: se completan

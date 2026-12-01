@@ -349,3 +349,54 @@ func TestConversationReadPathsExposeLeftAt(t *testing.T) {
 		t.Fatalf("un grupo activo no debía llevar marca de salida: %+v", got)
 	}
 }
+
+// Salir de un grupo toca la marca y el snapshot en una sola transacción: no existe un
+// estado intermedio con la conversación marcada como salida y participantes adentro.
+func TestLeaveConversationMarksAndClearsInOneStep(t *testing.T) {
+	db, err := NewDB(filepath.Join(t.TempDir(), "left_atomic.db"))
+	if err != nil {
+		t.Fatalf("abriendo base: %v", err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	conversationID := "wa_group_left_atomic"
+	seedGroupWithMessage(t, db, conversationID)
+
+	if err := db.ReplaceParticipants(ctx, conversationID, []domain.GroupParticipant{
+		participant("u1", "Ana", domain.RoleAdmin),
+	}); err != nil {
+		t.Fatalf("sembrando participantes: %v", err)
+	}
+
+	first := time.Unix(1700000500, 0).UTC()
+	if err := db.LeaveConversation(ctx, conversationID, first); err != nil {
+		t.Fatalf("LeaveConversation: %v", err)
+	}
+
+	leftAt, left, err := db.ConversationLeftAt(ctx, conversationID)
+	if err != nil {
+		t.Fatalf("ConversationLeftAt: %v", err)
+	}
+	if !left || !leftAt.Equal(first) {
+		t.Fatalf("la marca de salida quedó mal: left=%v leftAt=%v", left, leftAt)
+	}
+	participants, err := db.ListParticipants(ctx, conversationID)
+	if err != nil {
+		t.Fatalf("ListParticipants: %v", err)
+	}
+	if len(participants) != 0 {
+		t.Fatalf("el snapshot debía quedar vacío: %+v", participants)
+	}
+
+	// Idempotente: la segunda llamada conserva la primera marca.
+	if err := db.LeaveConversation(ctx, conversationID, time.Unix(1700009999, 0).UTC()); err != nil {
+		t.Fatalf("segunda salida: %v", err)
+	}
+	again, _, err := db.ConversationLeftAt(ctx, conversationID)
+	if err != nil {
+		t.Fatalf("ConversationLeftAt tras repetir: %v", err)
+	}
+	if !again.Equal(first) {
+		t.Fatalf("la marca original debía conservarse, obtenido %v", again)
+	}
+}
