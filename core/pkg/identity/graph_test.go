@@ -691,3 +691,55 @@ func TestHintsCarryPhoneAndEmailForTelegramChannels(t *testing.T) {
 		t.Fatalf("el teléfono de Hints debía normalizarse, obtuvo vacío para %q", hints.Phone)
 	}
 }
+
+// Una fila vieja guardada como "+<dígitos>" no puede quedar huérfana: cuando el canal
+// canónico no existe pero sí la fila legacy, se reusa y se repara en el momento, en lugar
+// de crear un canal y un contacto duplicados.
+func TestResolveOrLinkChannelRepairsLegacyTelegramRowOnTouch(t *testing.T) {
+	db, err := storage.NewDB(filepath.Join(t.TempDir(), "tg_legacy_touch.db"))
+	if err != nil {
+		t.Fatalf("abriendo base: %v", err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	graph := NewGraph(db)
+
+	contact := &domain.Contact{ID: "contact-old", DisplayName: "Persona vieja"}
+	if err := db.SaveContact(ctx, contact); err != nil {
+		t.Fatalf("contacto: %v", err)
+	}
+	if err := db.SaveChannel(ctx, &domain.ContactChannel{
+		ID:        "channel-old",
+		ContactID: contact.ID,
+		Provider:  domain.ProviderTelegram,
+		AccountID: "tg-1",
+		RemoteID:  "+1825028508",
+	}); err != nil {
+		t.Fatalf("canal legacy: %v", err)
+	}
+
+	found, channel, err := graph.ResolveOrLinkChannel(ctx, domain.ProviderTelegram, "tg-1", "u1825028508", "", "Persona", "", Hints{})
+	if err != nil {
+		t.Fatalf("ResolveOrLinkChannel: %v", err)
+	}
+	if found == nil || found.ID != contact.ID {
+		t.Fatalf("debía resolver al contacto existente, obtuvo %+v", found)
+	}
+	if channel == nil || channel.ID != "channel-old" {
+		t.Fatalf("debía reusar la fila existente, obtuvo %+v", channel)
+	}
+	repaired, err := db.GetChannelByID(ctx, "channel-old")
+	if err != nil {
+		t.Fatalf("releyendo canal: %v", err)
+	}
+	if repaired.RemoteID != "u1825028508" {
+		t.Fatalf("la fila debía quedar con el id canónico, obtuvo %q", repaired.RemoteID)
+	}
+	all, err := db.GetChannelsByContactID(ctx, contact.ID)
+	if err != nil {
+		t.Fatalf("canales del contacto: %v", err)
+	}
+	if len(all) != 1 {
+		t.Fatalf("no debía crearse un canal nuevo, canales=%d", len(all))
+	}
+}
