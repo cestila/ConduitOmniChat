@@ -7,6 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/cestila/ConduitOmniChat/core/pkg/domain"
 )
 
 // seedContact inserta un contacto mínimo para poder colgar canales de él.
@@ -40,6 +43,29 @@ func remoteIDOf(t *testing.T, db *DB, channelID string) string {
 
 // S3: una base escrita por el ingest 1:1 (que guardaba el id de Telegram como
 // teléfono) se repara al arrancar, y sólo cambia el remote_id del canal.
+// seedOneToOneOwner le da a un canal el hilo 1:1 que la migración necesita como
+// evidencia: una conversación sin prefijo de peer de Telegram con un mensaje de ese canal.
+func seedOneToOneOwner(t *testing.T, db *DB, channelID string) {
+	t.Helper()
+	ctx := context.Background()
+	convID := "conv-" + channelID
+	if err := db.EnsureConversation(ctx, &domain.Conversation{ID: convID}); err != nil {
+		t.Fatalf("creando conversación %s: %v", convID, err)
+	}
+	if err := db.SaveMessage(ctx, &domain.Message{
+		ID:              convID + "-msg",
+		ConversationID:  convID,
+		ChannelID:       channelID,
+		RemoteMessageID: "r1",
+		SenderType:      domain.SenderContact,
+		ContentType:     domain.ContentTypeText,
+		Status:          domain.StatusDelivered,
+		SentAt:          time.Unix(1700000000, 0),
+	}); err != nil {
+		t.Fatalf("guardando mensaje de %s: %v", channelID, err)
+	}
+}
+
 func TestTelegramPhoneLikeRemoteIDIsRepairedOnStartup(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "legacy_telegram.db")
 
@@ -50,7 +76,8 @@ func TestTelegramPhoneLikeRemoteIDIsRepairedOnStartup(t *testing.T) {
 
 	seedContact(t, db, "c-tg", "Persona TG")
 	seedContact(t, db, "c-wa", "Persona WA")
-	// Fila escrita por el bug: el id canónico u<id> quedó como +<dígitos>.
+	// Fila escrita por el bug: el id canónico u<id> quedó como +<dígitos>. El hilo 1:1
+	// que la migración usa como evidencia lo crea este mismo test más abajo.
 	seedChannel(t, db, "ch-legacy", "c-tg", "telegram", "tg-1", "+1825028508")
 	// Fila de Telegram ya canónica: no se toca.
 	seedChannel(t, db, "ch-canonical", "c-tg", "telegram", "tg-1", "u1825028509")
@@ -120,6 +147,7 @@ func TestTelegramPhoneLikeRemoteIDRepairIsIdempotent(t *testing.T) {
 	}
 	seedContact(t, db, "c-tg", "Persona TG")
 	seedChannel(t, db, "ch-legacy", "c-tg", "telegram", "tg-1", "+1825028508")
+	seedOneToOneOwner(t, db, "ch-legacy")
 	if err := db.Close(); err != nil {
 		t.Fatalf("cerrando la base legacy: %v", err)
 	}
@@ -189,9 +217,11 @@ func TestTelegramPhoneLikeRemoteIDCollisionIsSkipped(t *testing.T) {
 	seedContact(t, db, "c-other-account", "Contacto otra cuenta")
 	// Misma cuenta: ya existe la forma canónica.
 	seedChannel(t, db, "ch-legacy", "c-legacy", "telegram", "tg-1", "+1825028508")
+	seedOneToOneOwner(t, db, "ch-legacy")
 	seedChannel(t, db, "ch-canonical", "c-canonical", "telegram", "tg-1", "u1825028508")
 	// Otra cuenta del mismo proveedor: no es colisión, se repara.
 	seedChannel(t, db, "ch-other-account", "c-other-account", "telegram", "tg-2", "+1825028508")
+	seedOneToOneOwner(t, db, "ch-other-account")
 
 	var repaired, skipped int
 	out := captureStdout(t, func() {
@@ -283,6 +313,7 @@ func TestContactChannelAccountIDIsNotNull(t *testing.T) {
 	// Y con una cuenta real, la colisión se detecta igual (caso normal del esquema).
 	seedContact(t, db, "c1", "Persona")
 	seedChannel(t, db, "ch-legacy", "c1", "telegram", "", "+444")
+	seedOneToOneOwner(t, db, "ch-legacy")
 	seedChannel(t, db, "ch-canonical", "c1", "telegram", "", "u444")
 	repaired, skipped, err := db.migrateTelegramPhoneLikeRemoteIDs()
 	if err != nil {
@@ -290,5 +321,36 @@ func TestContactChannelAccountIDIsNotNull(t *testing.T) {
 	}
 	if repaired != 0 || skipped != 1 {
 		t.Fatalf("se esperaba repaired=0 skipped=1, obtuvo repaired=%d skipped=%d", repaired, skipped)
+	}
+}
+
+// El caso mayoritario de la base real: filas de Telegram con id tipo teléfono y sin
+// mensajes. No se pueden atribuir a una persona, un chat básico ni un supergrupo, así que
+// se informan y se dejan intactas en lugar de renombrarlas a "u<dígitos>".
+func TestTelegramPhoneLikeRemoteIDWithoutChannelHistoryIsNotRepaired(t *testing.T) {
+	db, err := NewDB(filepath.Join(t.TempDir(), "legacy_telegram_orphans.db"))
+	if err != nil {
+		t.Fatalf("NewDB: %v", err)
+	}
+	defer db.Close()
+
+	seedContact(t, db, "c1", "Persona")
+	seedChannel(t, db, "ch-orphan", "c1", "telegram", "tg-1", "+1000259466")
+	// Sin mensajes: no hay forma de probar que era 1:1, así que no se toca.
+	seedChannel(t, db, "ch-repairable", "c1", "telegram", "tg-1", "+1825028508")
+	seedOneToOneOwner(t, db, "ch-repairable")
+
+	repaired, skipped, err := db.migrateTelegramPhoneLikeRemoteIDs()
+	if err != nil {
+		t.Fatalf("migración: %v", err)
+	}
+	if repaired != 1 || skipped != 0 {
+		t.Fatalf("se esperaba repaired=1 skipped=0, obtuvo repaired=%d skipped=%d", repaired, skipped)
+	}
+	if got := remoteIDOf(t, db, "ch-orphan"); got != "+1000259466" {
+		t.Fatalf("una fila sin historial no debía renombrarse, obtuvo %q", got)
+	}
+	if got := remoteIDOf(t, db, "ch-repairable"); got != "u1825028508" {
+		t.Fatalf("la fila con hilo 1:1 debía repararse, obtuvo %q", got)
 	}
 }

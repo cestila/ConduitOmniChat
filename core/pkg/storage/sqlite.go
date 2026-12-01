@@ -394,24 +394,35 @@ func (d *DB) backfillContactChannelsAccountID() error {
 // cuál borrar es una decisión de datos que no corresponde tomar a la migración.
 func (d *DB) migrateTelegramPhoneLikeRemoteIDs() (repaired, skipped int, err error) {
 	rows, err := d.conn.Query(`
-		SELECT id, coalesce(account_id, ''), remote_id
-		FROM contact_channels
-		WHERE LOWER(provider) = 'telegram'
-		  AND remote_id GLOB '+[0-9]*';
+		SELECT ch.id, coalesce(ch.account_id, ''), ch.remote_id,
+		       EXISTS (
+				SELECT 1
+				FROM messages m
+				JOIN conversations cv ON cv.id = m.conversation_id
+				WHERE m.channel_id = ch.id AND cv.id NOT LIKE 'telegram:%'
+		       ) AS one_to_one_owner
+		FROM contact_channels ch
+		WHERE LOWER(ch.provider) = 'telegram'
+		  AND ch.remote_id GLOB '+[0-9]*';
 	`)
 	if err != nil {
 		return 0, 0, err
 	}
 
+	// Sólo se repara lo que se puede probar 1:1: la fila tiene mensajes y su conversación
+	// no lleva prefijo de peer de Telegram (u/g/c). Un id "+<dígitos>" pelado no dice por
+	// sí solo si era una persona, un chat básico o un supergrupo, y en la base real hay
+	// cientos de filas sin mensajes: renombrarlas a "u<dígitos>" inventaría un dato.
 	type legacyTelegramChannel struct {
 		id        string
 		accountID string
 		remoteID  string
+		oneToOne  bool
 	}
 	var legacy []legacyTelegramChannel
 	for rows.Next() {
 		var ch legacyTelegramChannel
-		if scanErr := rows.Scan(&ch.id, &ch.accountID, &ch.remoteID); scanErr != nil {
+		if scanErr := rows.Scan(&ch.id, &ch.accountID, &ch.remoteID, &ch.oneToOne); scanErr != nil {
 			rows.Close()
 			return 0, 0, scanErr
 		}
@@ -423,10 +434,16 @@ func (d *DB) migrateTelegramPhoneLikeRemoteIDs() (repaired, skipped int, err err
 	}
 	rows.Close()
 
+	ambiguous := 0
 	for _, ch := range legacy {
 		// Sólo la forma exacta "+<dígitos>": descarta ids de tema y cualquier otra forma.
 		digits := strings.TrimPrefix(ch.remoteID, "+")
 		if strings.Contains(ch.remoteID, "_topic_") || !isAllDigits(digits) {
+			continue
+		}
+		// Sin hilo 1:1 comprobable no se puede saber qué prefijo le corresponde.
+		if !ch.oneToOne {
+			ambiguous++
 			continue
 		}
 
@@ -450,6 +467,9 @@ func (d *DB) migrateTelegramPhoneLikeRemoteIDs() (repaired, skipped int, err err
 			return repaired, skipped, err
 		}
 		repaired++
+	}
+	if ambiguous > 0 {
+		fmt.Printf("[storage] canales de Telegram con id tipo teléfono sin hilo 1:1 comprobable: %d (sin tocar)\n", ambiguous)
 	}
 
 	if repaired > 0 || skipped > 0 {
