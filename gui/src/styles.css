@@ -3875,3 +3875,20 @@ body.compact-mode .msg-avatar {
     max-width: 100%;
   }
 }
+
+/* El nombre de quien escribe en un grupo abre su información: se ve como texto, pero
+   se comporta como un enlace. */
+.msg-sender-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.msg-sender-link:hover,
+.msg-sender-link:focus-visible {
+  text-decoration: underline;
+}

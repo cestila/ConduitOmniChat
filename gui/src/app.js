@@ -1437,7 +1437,7 @@ function appendMessageBubble(msg) {
     <div class="message-bubble ${isOutgoing ? 'outgoing' : 'incoming'}">
       ${actionsHTML}
       ${msg.is_pinned ? `<div class="msg-pinned-indicator"><i class="fa-solid fa-thumbtack"></i> Fijado</div>` : ''}
-      ${!isOutgoing ? `<div class="msg-sender">${escapeHTML(senderName)}</div>` : ''}
+      ${!isOutgoing ? senderLabelHTML(msg, currentConv, senderName) : ''}
       ${quoteHTML}
       ${attachmentsHTML}
       ${locationHTML}
@@ -3569,6 +3569,54 @@ async function confirmInfoAction() {
   return runGroupAdminMutation(ctx.conversationId, () => window.conduitAPI.leaveGroup(ctx.conversationId));
 }
 
+// En un grupo el nombre de quien escribió es un botón: abre la información de ese
+// contacto (sus cuentas, iniciar un 1:1), no la del grupo. En un 1:1 el nombre ya es el
+// del contacto y el panel se abre desde el header, así que queda como texto.
+function senderLabelHTML(msg, conv, senderName) {
+  const label = escapeHTML(senderName);
+  const remoteId = String((msg && msg.sender_remote_id) || '').trim();
+  const clickable = Boolean(conv && conv.is_group && remoteId);
+  if (!clickable) {
+    return `<div class="msg-sender">${label}</div>`;
+  }
+  return `<button type="button" class="msg-sender msg-sender-link" data-sender-remote-id="${escapeHTML(remoteId)}" title="Ver la información de ${label}" onclick="openMessageSenderInfo('${escapeHTML(conv.id)}', '${escapeHTML(remoteId)}')">${label}</button>`;
+}
+
+// Resuelve el contacto detrás de un miembro del grupo y abre SU panel. Sin contacto
+// guardado no hay información que mostrar: se dice explícitamente en lugar de abrir el
+// panel del grupo.
+async function openMessageSenderInfo(conversationId, remoteId) {
+  const conv = findConversationById(conversationId);
+  const cleanRemote = String(remoteId || '').trim();
+  if (!conv || !conv.is_group || !cleanRemote) return;
+
+  let details = state.infoPanel.details[conversationId] || null;
+  if (!details) {
+    try {
+      details = await window.conduitAPI.getConversationDetails(conversationId, false);
+    } catch (err) {
+      details = null;
+    }
+    if (details) state.infoPanel.details[conversationId] = details;
+  }
+
+  const participant = ((details && details.participants) || [])
+    .find(p => String((p && p.remote_id) || '') === cleanRemote) || null;
+  const contactId = participant && participant.contact_id ? String(participant.contact_id) : '';
+  if (contactId) {
+    openContactInfoPanel(contactId, null);
+    return;
+  }
+
+  // Miembro sin contacto guardado: se abre el panel de contacto vacío con el motivo.
+  openInfoPanel({ kind: 'contact', contactId: null, trigger: null });
+  if (el.chatInfoTitle) el.chatInfoTitle.textContent = 'Información del contacto';
+  if (el.chatInfoBody) {
+    const who = participant && participant.display_name ? participant.display_name : 'Este miembro';
+    el.chatInfoBody.innerHTML = `<p class="info-empty" data-sender-not-contact>${escapeHTML(who)} no está en tus contactos, así que no hay información guardada.</p>`;
+  }
+}
+
 function openContactInfoPanel(contactId, trigger) {
   const contact = (state.contacts || []).find(c => c.id === contactId) || null;
   openInfoPanel({ kind: 'contact', contactId, trigger });
@@ -3647,6 +3695,7 @@ window.startChatFromInfo = startChatFromInfo;
 // Acciones de admin de grupo expuestas a los handlers inline del drawer.
 window.toggleAddMemberPicker = toggleAddMemberPicker;
 window.setAddMemberQuery = setAddMemberQuery;
+window.openMessageSenderInfo = openMessageSenderInfo;
 window.addGroupMemberCandidate = addGroupMemberCandidate;
 window.promoteGroupMember = promoteGroupMember;
 window.demoteGroupMember = demoteGroupMember;
