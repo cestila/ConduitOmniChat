@@ -240,3 +240,55 @@ func TestTelegramPhoneLikeRemoteIDCollisionIsSkipped(t *testing.T) {
 		t.Fatalf("segunda pasada: canales=%d", got)
 	}
 }
+
+// La comparación de colisión usa account_id directo porque la columna es NOT NULL: no
+// existe una fila canónica con cuenta NULL que la comparación pueda perder. Este test
+// fija esa invariante del esquema, de la que depende esa consulta.
+func TestContactChannelAccountIDIsNotNull(t *testing.T) {
+	db, err := NewDB(filepath.Join(t.TempDir(), "channels_account_not_null.db"))
+	if err != nil {
+		t.Fatalf("NewDB: %v", err)
+	}
+	defer db.Close()
+
+	rows, err := db.conn.Query(`PRAGMA table_info(contact_channels)`)
+	if err != nil {
+		t.Fatalf("leyendo el esquema: %v", err)
+	}
+	defer rows.Close()
+
+	var found bool
+	for rows.Next() {
+		var cid int
+		var name, ctype string
+		var notNull, pk int
+		var dflt *string
+		if err := rows.Scan(&cid, &name, &ctype, &notNull, &dflt, &pk); err != nil {
+			t.Fatalf("scan: %v", err)
+		}
+		if name == "account_id" {
+			found = true
+			if notNull != 1 {
+				t.Fatalf("account_id debía ser NOT NULL: la consulta de colisión compara la columna directo")
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("filas: %v", err)
+	}
+	if !found {
+		t.Fatal("no existe la columna account_id en contact_channels")
+	}
+
+	// Y con una cuenta real, la colisión se detecta igual (caso normal del esquema).
+	seedContact(t, db, "c1", "Persona")
+	seedChannel(t, db, "ch-legacy", "c1", "telegram", "", "+444")
+	seedChannel(t, db, "ch-canonical", "c1", "telegram", "", "u444")
+	repaired, skipped, err := db.migrateTelegramPhoneLikeRemoteIDs()
+	if err != nil {
+		t.Fatalf("migración: %v", err)
+	}
+	if repaired != 0 || skipped != 1 {
+		t.Fatalf("se esperaba repaired=0 skipped=1, obtuvo repaired=%d skipped=%d", repaired, skipped)
+	}
+}

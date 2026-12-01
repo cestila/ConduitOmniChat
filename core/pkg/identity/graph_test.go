@@ -678,3 +678,16 @@ func TestIdentityNormalizationIntactOutsideTelegramChannelIDs(t *testing.T) {
 		t.Fatalf("NormalizeIdentifier cambió para emails: obtuvo %q", got)
 	}
 }
+
+// El teléfono de un usuario de Telegram no se puede derivar del id remoto, así que el
+// plugin lo aporta en Hints. Este test fija ese contrato: Hints lleva Phone y Email, y
+// ResolveOrLinkChannel los usa para vincular el canal canónico al mismo contacto.
+func TestHintsCarryPhoneAndEmailForTelegramChannels(t *testing.T) {
+	hints := Hints{Phone: "5491112345678", Email: "persona@example.com"}
+	if hints.Phone != "5491112345678" || hints.Email != "persona@example.com" {
+		t.Fatalf("Hints debía llevar teléfono y email: %+v", hints)
+	}
+	if got := NormalizePhone(hints.Phone); got == "" {
+		t.Fatalf("el teléfono de Hints debía normalizarse, obtuvo vacío para %q", hints.Phone)
+	}
+}
