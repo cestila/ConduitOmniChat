@@ -607,3 +607,51 @@ func TestSearchDirectoryFiltersSavedContactsByQuery(t *testing.T) {
 		t.Fatalf("la consulta debía dejar sólo a Beto: %+v", resp.GetEntries())
 	}
 }
+
+// El nombre que el usuario elige al agregar a alguien no lo impone el proveedor: si su
+// snapshot confirmado vuelve sin nombre para ese miembro, se usa el pedido en lugar de
+// dejar la fila sin nombre en el panel.
+func TestAddGroupMemberUsesRequestDisplayNameWhenProviderOmitsIt(t *testing.T) {
+	fixture := newGroupAdminFixture(t, domain.RoleOwner, pluginsdk.CapabilityGroupAdmin, pluginsdk.CapabilityGroupInfo)
+	fixture.client.adminResp = &conduitv1.PluginGroupAdminResponse{
+		Success:  true,
+		SelfRole: "owner",
+		Participants: []*conduitv1.PluginGroupParticipant{
+			{RemoteId: "yo", DisplayName: "Yo", Role: "owner", IsSelf: true},
+			{RemoteId: "u2", Role: "member"},
+		},
+	}
+
+	resp, err := fixture.srv.AddGroupMember(fixture.ctx, &conduitv1.AddGroupMemberRequest{
+		ConversationId: groupAdminConversationID,
+		RemoteId:       "u2",
+		DisplayName:    "Beto",
+	})
+	if err != nil {
+		t.Fatalf("AddGroupMember: %v", err)
+	}
+
+	var panelName string
+	for _, p := range resp.GetParticipants() {
+		if p.GetRemoteId() == "u2" {
+			panelName = p.GetDisplayName()
+		}
+	}
+	if panelName != "Beto" {
+		t.Fatalf("el nombre pedido debía usarse como respaldo, obtenido %q", panelName)
+	}
+
+	stored, err := fixture.db.ListParticipants(fixture.ctx, groupAdminConversationID)
+	if err != nil {
+		t.Fatalf("leyendo snapshot: %v", err)
+	}
+	var storedName string
+	for _, p := range stored {
+		if p.RemoteID == "u2" {
+			storedName = p.DisplayName
+		}
+	}
+	if storedName != "Beto" {
+		t.Fatalf("el nombre pedido no se persistió, obtenido %q", storedName)
+	}
+}
