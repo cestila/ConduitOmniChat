@@ -32,6 +32,18 @@ type Hints struct {
 	Email string
 }
 
+// ChannelRemoteID devuelve el remote_id con el que se persiste el canal de un proveedor.
+// Telegram emite identificadores canónicos (u<id> para una persona, g<id> para un chat
+// básico, c<id> para canal/supergrupo y <padre>_topic_<n> para un tema): el prefijo lo
+// aporta el plugin y normalizarlos a E.164 lo destruye. El resto de proveedores conserva
+// la normalización histórica de teléfonos y emails.
+func ChannelRemoteID(provider domain.Provider, rawRemoteID string) string {
+	if provider == domain.ProviderTelegram {
+		return strings.TrimSpace(rawRemoteID)
+	}
+	return NormalizeIdentifier(rawRemoteID)
+}
+
 // ResolveOrLinkChannel busca un contacto existente con el remoteID normalizado o crea uno nuevo.
 // El teléfono y el email canónicos mandan sobre el identificador del proveedor: si la
 // identidad ya pertenece a otro contacto, ambos se fusionan en el dueño de la identidad.
@@ -39,7 +51,7 @@ func (g *Graph) ResolveOrLinkChannel(ctx context.Context, provider domain.Provid
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
-	normRemoteID := NormalizeIdentifier(rawRemoteID)
+	normRemoteID := ChannelRemoteID(provider, rawRemoteID)
 
 	identifierEmail := NormalizeEmail(rawRemoteID)
 	identifierPhone := PhoneFromIdentifier(rawRemoteID)
