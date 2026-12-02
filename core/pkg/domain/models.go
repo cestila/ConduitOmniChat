@@ -56,7 +56,7 @@ type Conversation struct {
 	ParentChannelID string    `json:"parent_channel_id,omitempty"`
 	ChannelType     string    `json:"channel_type,omitempty"`
 	AvatarURL       string    `json:"avatar_url,omitempty"`
-	Position        int       `json:"position,omitempty"` // Orden en que el servidor publica el canal
+	Position        int       `json:"position,omitempty"`    // Orden en que el servidor publica el canal
 	Description     string    `json:"description,omitempty"` // Descripción o tema del grupo
 	// LeftAt marca el momento en que se salió del grupo (nil = todavía se participa).
 	// Sólo lo escribe storage.MarkConversationLeft: un re-sync de la conversación no lo toca.
@@ -76,17 +76,17 @@ const (
 // el proveedor. Se persiste como snapshot: el refresco reemplaza el conjunto entero.
 type GroupParticipant struct {
 	ConversationID string    `json:"conversation_id"`
-	RemoteID       string    `json:"remote_id"`               // Id del usuario en el proveedor
-	ContactID      string    `json:"contact_id,omitempty"`    // Contacto unificado vinculado, vacío si no se resolvió
+	RemoteID       string    `json:"remote_id"`            // Id del usuario en el proveedor
+	ContactID      string    `json:"contact_id,omitempty"` // Contacto unificado vinculado, vacío si no se resolvió
 	Provider       string    `json:"provider,omitempty"`
 	AccountID      string    `json:"account_id,omitempty"`
-	ChannelID      string    `json:"channel_id,omitempty"`    // Canal 1:1 resuelto para iniciar chat
+	ChannelID      string    `json:"channel_id,omitempty"` // Canal 1:1 resuelto para iniciar chat
 	DisplayName    string    `json:"display_name,omitempty"`
 	Phone          string    `json:"phone,omitempty"`
 	Handle         string    `json:"handle,omitempty"`
 	AvatarURL      string    `json:"avatar_url,omitempty"`
-	Role           string    `json:"role"`                    // owner | admin | member | unknown
-	IsSelf         bool      `json:"is_self,omitempty"`       // Es la cuenta propia del panel
+	Role           string    `json:"role"`              // owner | admin | member | unknown
+	IsSelf         bool      `json:"is_self,omitempty"` // Es la cuenta propia del panel
 	UpdatedAt      time.Time `json:"updated_at"`
 }
 
