@@ -92,6 +92,15 @@ func (d *DB) ContactNamesByIDs(ctx context.Context, ids []string) (map[string]st
 	return names, rows.Err()
 }
 
+// UpdateChannelRemoteID reescribe el identificador remoto de un canal. Se usa para
+// reparar en el momento una fila vieja cuando el proveedor confirma la forma canónica.
+func (d *DB) UpdateChannelRemoteID(ctx context.Context, channelID, remoteID string) error {
+	_, err := d.conn.ExecContext(ctx,
+		`UPDATE contact_channels SET remote_id = ? WHERE id = ?`,
+		remoteID, channelID)
+	return err
+}
+
 // GetContactByID obtiene un contacto con sus canales asociados.
 func (d *DB) GetContactByID(ctx context.Context, id string) (*domain.Contact, error) {
 	query := `SELECT id, display_name, avatar_url, email, phone, coalesce(name_locked, 0), created_at, updated_at FROM contacts WHERE id = ?`

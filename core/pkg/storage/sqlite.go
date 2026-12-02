@@ -237,6 +237,12 @@ func (d *DB) migrate() error {
 	}
 	_, _ = d.conn.Exec("CREATE INDEX IF NOT EXISTS idx_contact_channels_contact ON contact_channels(contact_id);")
 
+	// El ingest 1:1 guardó los ids canónicos de Telegram como teléfonos ("+<dígitos>"):
+	// se devuelven a su forma "u<dígitos>" antes de que el ingest los vuelva a buscar.
+	if _, _, err := d.migrateTelegramPhoneLikeRemoteIDs(); err != nil {
+		fmt.Printf("[storage] advertencia reparando ids de Telegram: %v\n", err)
+	}
+
 	// Reparar temas de foro en bases existentes que hayan quedado con channel_type='group' o título pisado por el servidor
 	_, _ = d.conn.Exec(`
 		UPDATE conversations
@@ -378,6 +384,111 @@ func (d *DB) backfillContactChannelsAccountID() error {
 		}
 	}
 	return nil
+}
+
+// migrateTelegramPhoneLikeRemoteIDs repara los canales de Telegram cuyo remote_id quedó
+// como "+<dígitos>" porque el ingest 1:1 les aplicaba NormalizeIdentifier, y los devuelve
+// a su forma canónica "u<dígitos>", que es de donde vinieron. Es idempotente y no toca
+// otros proveedores, ids ya canónicos ni ids de tema. Si la forma canónica ya existe para
+// el mismo (provider, account_id) se dejan ambas filas y se cuenta como omitida: elegir
+// cuál borrar es una decisión de datos que no corresponde tomar a la migración.
+func (d *DB) migrateTelegramPhoneLikeRemoteIDs() (repaired, skipped int, err error) {
+	rows, err := d.conn.Query(`
+		SELECT ch.id, coalesce(ch.account_id, ''), ch.remote_id,
+		       EXISTS (
+				SELECT 1
+				FROM messages m
+				JOIN conversations cv ON cv.id = m.conversation_id
+				WHERE m.channel_id = ch.id AND cv.id NOT LIKE 'telegram:%'
+		       ) AS one_to_one_owner
+		FROM contact_channels ch
+		WHERE LOWER(ch.provider) = 'telegram'
+		  AND ch.remote_id GLOB '+[0-9]*';
+	`)
+	if err != nil {
+		return 0, 0, err
+	}
+
+	// Sólo se repara lo que se puede probar 1:1: la fila tiene mensajes y su conversación
+	// no lleva prefijo de peer de Telegram (u/g/c). Un id "+<dígitos>" pelado no dice por
+	// sí solo si era una persona, un chat básico o un supergrupo, y en la base real hay
+	// cientos de filas sin mensajes: renombrarlas a "u<dígitos>" inventaría un dato.
+	type legacyTelegramChannel struct {
+		id        string
+		accountID string
+		remoteID  string
+		oneToOne  bool
+	}
+	var legacy []legacyTelegramChannel
+	for rows.Next() {
+		var ch legacyTelegramChannel
+		if scanErr := rows.Scan(&ch.id, &ch.accountID, &ch.remoteID, &ch.oneToOne); scanErr != nil {
+			rows.Close()
+			return 0, 0, scanErr
+		}
+		legacy = append(legacy, ch)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return 0, 0, err
+	}
+	rows.Close()
+
+	ambiguous := 0
+	for _, ch := range legacy {
+		// Sólo la forma exacta "+<dígitos>": descarta ids de tema y cualquier otra forma.
+		digits := strings.TrimPrefix(ch.remoteID, "+")
+		if strings.Contains(ch.remoteID, "_topic_") || !isAllDigits(digits) {
+			continue
+		}
+		// Sin hilo 1:1 comprobable no se puede saber qué prefijo le corresponde.
+		if !ch.oneToOne {
+			ambiguous++
+			continue
+		}
+
+		canonical := "u" + digits
+		var existingID string
+		err := d.conn.QueryRow(`
+			SELECT id FROM contact_channels
+			WHERE LOWER(provider) = 'telegram' AND account_id = ? AND remote_id = ?;
+		`, ch.accountID, canonical).Scan(&existingID)
+		if err == nil {
+			// Colisión con la fila canónica: no se fusiona ni se borra ninguna.
+			fmt.Printf("[storage] canal de Telegram %q omitido: ya existe %q en la cuenta %q\n", ch.remoteID, canonical, ch.accountID)
+			skipped++
+			continue
+		}
+		if err != sql.ErrNoRows {
+			return repaired, skipped, err
+		}
+
+		if _, err := d.conn.Exec(`UPDATE contact_channels SET remote_id = ? WHERE id = ?`, canonical, ch.id); err != nil {
+			return repaired, skipped, err
+		}
+		repaired++
+	}
+	if ambiguous > 0 {
+		fmt.Printf("[storage] canales de Telegram con id tipo teléfono sin hilo 1:1 comprobable: %d (sin tocar)\n", ambiguous)
+	}
+
+	if repaired > 0 || skipped > 0 {
+		fmt.Printf("[storage] ids de Telegram reparados: %d (omitidos por colisión: %d)\n", repaired, skipped)
+	}
+	return repaired, skipped, nil
+}
+
+// isAllDigits informa si todos los caracteres de s son dígitos ASCII y s no está vacío.
+func isAllDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // cleanupAndMergeWhatsAppLIDs unifica contactos y conversaciones duplicadas entre canales @lid y @s.whatsapp.net,

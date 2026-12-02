@@ -32,6 +32,13 @@ listed under an **SDK** heading inside each version.
 - A provider refusal never changes what the panel shows: member lists and the
   left marker are only replaced after the provider confirms the change.
 
+### Fixed
+
+- Telegram channel identifiers are stored exactly as the plugin emits them
+  (`u<id>`, `g<id>`, `c<id>`, topic ids) instead of being normalized as phone
+  numbers. Existing channels saved in the `+<digits>` form are repaired once at
+  startup, leaving colliding rows untouched and reporting how many were fixed.
+
 ### SDK
 
 - `ConduitService.GetConversationDetails` and `PluginService.GetGroupInfo`

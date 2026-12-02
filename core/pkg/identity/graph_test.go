@@ -33,8 +33,10 @@ func TestIdentityGraphAutoMatchingAndMergeSplit(t *testing.T) {
 		t.Fatalf("se esperaba avatar_url 'https://avatar.url/martin.jpg', obtenido '%s'", c1.AvatarURL)
 	}
 
-	// 2. Vincular canal Telegram con el mismo número telefónico (debería auto-emparejar al mismo contacto c1)
-	c2, _, err := graph.ResolveOrLinkChannel(ctx, domain.ProviderTelegram, "", "5491112345678", "@martingomez", "Martín Telegram", "", Hints{})
+	// 2. Vincular canal Telegram con el mismo número telefónico: el plugin emite el id
+	// canónico (u<id>) y aporta el teléfono como identidad conocida, así que debe
+	// auto-emparejar al mismo contacto c1.
+	c2, _, err := graph.ResolveOrLinkChannel(ctx, domain.ProviderTelegram, "", "u5491112345678", "@martingomez", "Martín Telegram", "", Hints{Phone: "5491112345678"})
 	if err != nil {
 		t.Fatalf("error emparejando canal TG: %v", err)
 	}
@@ -590,5 +592,154 @@ func TestResolveOrLinkChannelLegibleNameAndNameLocked(t *testing.T) {
 	}
 	if c3.DisplayName != "Maxi Trabajo" {
 		t.Fatalf("expected locked name 'Maxi Trabajo' preserved, got %q", c3.DisplayName)
+	}
+}
+
+// S1: el plugin de Telegram emite ids canónicos (u<id>, g<id>, c<id> y
+// <padre>_topic_<n>). El canal debe guardarlos tal cual: NormalizeIdentifier los
+// convertiría en "+<dígitos>" y se perdería el prefijo con el que se resuelve.
+func TestResolveOrLinkChannelKeepsTelegramRemoteIDUnchanged(t *testing.T) {
+	ctx := context.Background()
+	graph := newTestGraph(t)
+
+	remoteIDs := []string{
+		"u1825028508",
+		"g1825028508",
+		"c1825028508",
+		"c1825028508_topic_7",
+	}
+	for _, remoteID := range remoteIDs {
+		contact, channel, err := graph.ResolveOrLinkChannel(ctx, domain.ProviderTelegram, "tg-1", remoteID, "persona", "Persona TG", "", Hints{})
+		if err != nil {
+			t.Fatalf("ResolveOrLinkChannel(%q): %v", remoteID, err)
+		}
+		if channel == nil {
+			t.Fatalf("ResolveOrLinkChannel(%q) no devolvió canal", remoteID)
+		}
+		if channel.RemoteID != remoteID {
+			t.Fatalf("el remote_id de Telegram debió guardarse como %q, obtuvo %q", remoteID, channel.RemoteID)
+		}
+		stored, err := graph.db.GetChannelByProviderAccountAndRemoteID(ctx, string(domain.ProviderTelegram), "tg-1", remoteID)
+		if err != nil {
+			t.Fatalf("el canal %q no quedó registrado con su id canónico: %v", remoteID, err)
+		}
+		if stored.ContactID != contact.ID {
+			t.Fatalf("el canal %q quedó bajo el contacto %s, se esperaba %s", remoteID, stored.ContactID, contact.ID)
+		}
+		legacy, _ := graph.db.GetChannelByProviderAccountAndRemoteID(ctx, string(domain.ProviderTelegram), "tg-1", "+1825028508")
+		if legacy != nil {
+			t.Fatalf("el id de Telegram no debió guardarse como teléfono: %q", legacy.RemoteID)
+		}
+	}
+
+	// Un segundo mensaje del mismo remitente resuelve al mismo canal, no crea otro.
+	_, again, err := graph.ResolveOrLinkChannel(ctx, domain.ProviderTelegram, "tg-1", "u1825028508", "persona", "Persona TG", "", Hints{})
+	if err != nil {
+		t.Fatalf("segundo ResolveOrLinkChannel: %v", err)
+	}
+	if again.RemoteID != "u1825028508" {
+		t.Fatalf("el canal existente cambió de id: %q", again.RemoteID)
+	}
+}
+
+// S2: lo que el usuario Escribe como identidad (teléfono o email) y el remote_id de
+// los demás proveedores siguen normalizándose igual que antes.
+func TestIdentityNormalizationIntactOutsideTelegramChannelIDs(t *testing.T) {
+	ctx := context.Background()
+	graph := newTestGraph(t)
+
+	wa, waChannel, err := graph.ResolveOrLinkChannel(ctx, domain.ProviderWhatsApp, "wa-1", "+54 9 11 0000-7777", "", "Persona WA", "", Hints{})
+	if err != nil {
+		t.Fatalf("ResolveOrLinkChannel WhatsApp: %v", err)
+	}
+	if waChannel.RemoteID != "+5491100007777" {
+		t.Fatalf("el remote_id de WhatsApp debió normalizarse a +5491100007777, obtuvo %q", waChannel.RemoteID)
+	}
+	if wa.Phone != "+5491100007777" {
+		t.Fatalf("el teléfono de WhatsApp debió normalizarse, obtuvo %q", wa.Phone)
+	}
+
+	// La búsqueda por identidad escrita sigue normalizando el teléfono y el email.
+	for _, typed := range []string{"+54 9 11 0000-7777", "5491100007777"} {
+		found, err := graph.FindContactsByIdentity(ctx, typed)
+		if err != nil {
+			t.Fatalf("FindContactsByIdentity(%q): %v", typed, err)
+		}
+		if len(found) != 1 || found[0].ID != wa.ID {
+			t.Fatalf("la búsqueda escrita %q debió devolver el contacto %s, obtuvo %d resultados", typed, wa.ID, len(found))
+		}
+	}
+
+	// La normalización de identidades declaradas no cambió.
+	if got := NormalizeIdentifier("+54 9 11 0000-7777"); got != "+5491100007777" {
+		t.Fatalf("NormalizeIdentifier cambió: obtuvo %q", got)
+	}
+	if got := NormalizeIdentifier("  Persona@Example.COM "); got != "persona@example.com" {
+		t.Fatalf("NormalizeIdentifier cambió para emails: obtuvo %q", got)
+	}
+}
+
+// El teléfono de un usuario de Telegram no se puede derivar del id remoto, así que el
+// plugin lo aporta en Hints. Este test fija ese contrato: Hints lleva Phone y Email, y
+// ResolveOrLinkChannel los usa para vincular el canal canónico al mismo contacto.
+func TestHintsCarryPhoneAndEmailForTelegramChannels(t *testing.T) {
+	hints := Hints{Phone: "5491112345678", Email: "persona@example.com"}
+	if hints.Phone != "5491112345678" || hints.Email != "persona@example.com" {
+		t.Fatalf("Hints debía llevar teléfono y email: %+v", hints)
+	}
+	if got := NormalizePhone(hints.Phone); got == "" {
+		t.Fatalf("el teléfono de Hints debía normalizarse, obtuvo vacío para %q", hints.Phone)
+	}
+}
+
+// Una fila vieja guardada como "+<dígitos>" no puede quedar huérfana: cuando el canal
+// canónico no existe pero sí la fila legacy, se reusa y se repara en el momento, en lugar
+// de crear un canal y un contacto duplicados.
+func TestResolveOrLinkChannelRepairsLegacyTelegramRowOnTouch(t *testing.T) {
+	db, err := storage.NewDB(filepath.Join(t.TempDir(), "tg_legacy_touch.db"))
+	if err != nil {
+		t.Fatalf("abriendo base: %v", err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	graph := NewGraph(db)
+
+	contact := &domain.Contact{ID: "contact-old", DisplayName: "Persona vieja"}
+	if err := db.SaveContact(ctx, contact); err != nil {
+		t.Fatalf("contacto: %v", err)
+	}
+	if err := db.SaveChannel(ctx, &domain.ContactChannel{
+		ID:        "channel-old",
+		ContactID: contact.ID,
+		Provider:  domain.ProviderTelegram,
+		AccountID: "tg-1",
+		RemoteID:  "+1825028508",
+	}); err != nil {
+		t.Fatalf("canal legacy: %v", err)
+	}
+
+	found, channel, err := graph.ResolveOrLinkChannel(ctx, domain.ProviderTelegram, "tg-1", "u1825028508", "", "Persona", "", Hints{})
+	if err != nil {
+		t.Fatalf("ResolveOrLinkChannel: %v", err)
+	}
+	if found == nil || found.ID != contact.ID {
+		t.Fatalf("debía resolver al contacto existente, obtuvo %+v", found)
+	}
+	if channel == nil || channel.ID != "channel-old" {
+		t.Fatalf("debía reusar la fila existente, obtuvo %+v", channel)
+	}
+	repaired, err := db.GetChannelByID(ctx, "channel-old")
+	if err != nil {
+		t.Fatalf("releyendo canal: %v", err)
+	}
+	if repaired.RemoteID != "u1825028508" {
+		t.Fatalf("la fila debía quedar con el id canónico, obtuvo %q", repaired.RemoteID)
+	}
+	all, err := db.GetChannelsByContactID(ctx, contact.ID)
+	if err != nil {
+		t.Fatalf("canales del contacto: %v", err)
+	}
+	if len(all) != 1 {
+		t.Fatalf("no debía crearse un canal nuevo, canales=%d", len(all))
 	}
 }

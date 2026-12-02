@@ -32,6 +32,18 @@ type Hints struct {
 	Email string
 }
 
+// ChannelRemoteID devuelve el remote_id con el que se persiste el canal de un proveedor.
+// Telegram emite identificadores canónicos (u<id> para una persona, g<id> para un chat
+// básico, c<id> para canal/supergrupo y <padre>_topic_<n> para un tema): el prefijo lo
+// aporta el plugin y normalizarlos a E.164 lo destruye. El resto de proveedores conserva
+// la normalización histórica de teléfonos y emails.
+func ChannelRemoteID(provider domain.Provider, rawRemoteID string) string {
+	if provider == domain.ProviderTelegram {
+		return strings.TrimSpace(rawRemoteID)
+	}
+	return NormalizeIdentifier(rawRemoteID)
+}
+
 // ResolveOrLinkChannel busca un contacto existente con el remoteID normalizado o crea uno nuevo.
 // El teléfono y el email canónicos mandan sobre el identificador del proveedor: si la
 // identidad ya pertenece a otro contacto, ambos se fusionan en el dueño de la identidad.
@@ -39,7 +51,7 @@ func (g *Graph) ResolveOrLinkChannel(ctx context.Context, provider domain.Provid
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
-	normRemoteID := NormalizeIdentifier(rawRemoteID)
+	normRemoteID := ChannelRemoteID(provider, rawRemoteID)
 
 	identifierEmail := NormalizeEmail(rawRemoteID)
 	identifierPhone := PhoneFromIdentifier(rawRemoteID)
@@ -51,6 +63,21 @@ func (g *Graph) ResolveOrLinkChannel(ctx context.Context, provider domain.Provid
 
 	// 1. Buscar si el canal ya está registrado
 	existingChannel, err := g.db.GetChannelByProviderAccountAndRemoteID(ctx, string(provider), accountID, normRemoteID)
+	if (err != nil || existingChannel == nil) && provider == domain.ProviderTelegram {
+		// Una fila vieja pudo guardarse con el id como teléfono ("+<dígitos>"). El id
+		// canónico no la encuentra, así que sin este respaldo un mensaje nuevo crearía un
+		// canal y un contacto duplicados. Si aparece, se repara con el id canónico ahora
+		// que el proveedor lo confirmó.
+		if legacy := legacyPhoneLikeRemoteID(normRemoteID); legacy != "" {
+			if old, legacyErr := g.db.GetChannelByProviderAccountAndRemoteID(ctx, string(provider), accountID, legacy); legacyErr == nil && old != nil {
+				if updateErr := g.db.UpdateChannelRemoteID(ctx, old.ID, normRemoteID); updateErr == nil {
+					old.RemoteID = normRemoteID
+					existingChannel = old
+					err = nil
+				}
+			}
+		}
+	}
 	if err == nil && existingChannel != nil {
 		contact, err := g.db.GetContactByID(ctx, existingChannel.ContactID)
 		if err != nil {
@@ -410,4 +437,19 @@ func IsLegibleName(name string) bool {
 		}
 	}
 	return false
+}
+
+// legacyPhoneLikeRemoteID devuelve la forma "+<dígitos>" con la que versiones anteriores
+// guardaban un id de Telegram canónico, o "" si el id no es del tipo que se guardaba así.
+func legacyPhoneLikeRemoteID(canonicalRemoteID string) string {
+	if len(canonicalRemoteID) < 2 || canonicalRemoteID[0] != 'u' {
+		return ""
+	}
+	digits := canonicalRemoteID[1:]
+	for i := 0; i < len(digits); i++ {
+		if digits[i] < '0' || digits[i] > '9' {
+			return ""
+		}
+	}
+	return "+" + digits
 }
