@@ -102,8 +102,8 @@ func ButtonRowsProtoToDomain(protoRows []*conduitv1.ProtoButtonRow) []domain.But
 // EnsureConversation existe o crea una conversación vinculada a un contacto o canal/servidor.
 func (d *DB) EnsureConversation(ctx context.Context, conv *domain.Conversation) error {
 	query := `
-	INSERT INTO conversations (id, contact_id, is_group, title, last_message_at, active_channel_id, server_id, server_name, parent_channel_id, channel_type, avatar_url, position)
-	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	INSERT INTO conversations (id, contact_id, is_group, title, last_message_at, active_channel_id, server_id, server_name, parent_channel_id, channel_type, avatar_url, position, description)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	ON CONFLICT(id) DO UPDATE SET
 		title=CASE 
 			WHEN excluded.title != '' AND excluded.title != excluded.id AND excluded.title NOT LIKE '%@g.us' AND excluded.title NOT LIKE '%@s.whatsapp.net' THEN excluded.title 
@@ -125,13 +125,17 @@ func (d *DB) EnsureConversation(ctx context.Context, conv *domain.Conversation) 
 		position=CASE
 			WHEN excluded.position > 0 THEN excluded.position
 			ELSE conversations.position
+		END,
+		description=CASE
+			WHEN excluded.description <> '' THEN excluded.description
+			ELSE conversations.description
 		END;
 	`
 	lastMsg := conv.LastMessageAt
 	if lastMsg.IsZero() {
 		lastMsg = time.Unix(0, 0)
 	}
-	_, err := d.conn.ExecContext(ctx, query, conv.ID, conv.ContactID, conv.IsGroup, conv.Title, stripMonotonic(lastMsg), conv.ActiveChannelID, conv.ServerID, conv.ServerName, conv.ParentChannelID, conv.ChannelType, conv.AvatarURL, conv.Position)
+	_, err := d.conn.ExecContext(ctx, query, conv.ID, conv.ContactID, conv.IsGroup, conv.Title, stripMonotonic(lastMsg), conv.ActiveChannelID, conv.ServerID, conv.ServerName, conv.ParentChannelID, conv.ChannelType, conv.AvatarURL, conv.Position, conv.Description)
 	return err
 }
 
@@ -834,8 +838,13 @@ func (d *DB) MoveMessages(ctx context.Context, fromConversationID, toConversatio
 	return result.RowsAffected()
 }
 
-// DeleteConversation elimina una conversación.
+// DeleteConversation elimina una conversación junto con su snapshot de miembros.
+// Las foreign keys de SQLite no se aplican en este proyecto, así que el borrado de
+// los hijos es explícito.
 func (d *DB) DeleteConversation(ctx context.Context, conversationID string) error {
+	if err := d.DeleteParticipants(ctx, conversationID); err != nil {
+		return err
+	}
 	_, err := d.conn.ExecContext(ctx, `DELETE FROM conversations WHERE id = ?`, conversationID)
 	return err
 }
@@ -921,6 +930,9 @@ func (d *DB) ConsolidateDMConversations(ctx context.Context, contactID string) e
 			continue
 		}
 		if _, err := d.MoveMessages(ctx, id, contactID); err != nil {
+			return err
+		}
+		if err := d.MoveParticipants(ctx, id, contactID); err != nil {
 			return err
 		}
 		if err := d.DeleteConversation(ctx, id); err != nil {

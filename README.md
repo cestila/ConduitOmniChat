@@ -20,6 +20,10 @@ installed on demand from GitHub Releases.
 - Telegram forum topics, kept in sync with the provider: topics deleted in
   Telegram disappear from the inbox (with their open message pane cleared)
   without restarting the app.
+- Contact and group details, like WhatsApp Web and Telegram Web: open the panel
+  from the chat header or a contact row to see a contact's linked accounts, or a
+  group's description, member count, members and their roles, and start a chat
+  from it. Group members stay available offline from the local snapshot.
 - Plugins describe their own UI as data (credential forms, QR instructions,
   colors, icons): the desktop app has no per-network code.
 - Plugins are separate executables installed from GitHub Releases with

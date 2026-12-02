@@ -340,6 +340,18 @@ class ConduitRpcClient {
     });
   }
 
+  getConversationDetails(conversationId, refresh = false) {
+    return new Promise((resolve, reject) => {
+      this.client.GetConversationDetails({
+        conversation_id: conversationId || '',
+        refresh: refresh === true
+      }, (err, response) => {
+        if (err) return reject(err);
+        resolve(response || null);
+      });
+    });
+  }
+
   syncContacts(provider = '', accountId = '') {
     return new Promise((resolve, reject) => {
       this.client.SyncContacts({

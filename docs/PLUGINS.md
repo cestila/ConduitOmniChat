@@ -64,12 +64,34 @@ support in `capabilities`.
 | `login_flows` | `LOGIN_FLOW_QR`, `LOGIN_FLOW_PHONE_CODE` or `LOGIN_FLOW_TOKEN` |
 | `qr_instructions` | Where to scan the QR in the official app |
 | `credentials_hint` | Help text under the credential form |
-| `capabilities` | Free-form feature list (`reactions`, `replies`, `polls`, `edit`, `media`, ...) |
+| `capabilities` | Free-form feature list (`reactions`, `replies`, `polls`, `edit`, `media`, `group_info`, ...) |
 | `protocol_version` | Must equal `pluginsdk.ProtocolVersion` |
 
 `conduitd` validates the manifest (`pluginsdk.ValidateManifest`) and rejects
 plugins with an invalid id, missing display name or provider, a mismatched
-protocol version, or empty/duplicate credential field keys.
+protocol version, or empty/duplicate credential field keys. Capability names
+are free-form and never required, so an older plugin keeps working unchanged.
+
+### Capabilities
+
+| Capability | Meaning |
+| --- | --- |
+| `reactions`, `replies`, `polls`, `buttons`, `edit`, `delete`, `pin`, `read_receipts`, `media`, `voice`, `forum_topics` | Advertise the message features the network supports; clients hide the rest |
+| `group_info` | The plugin answers `GetGroupInfo` (constant `pluginsdk.CapabilityGroupInfo`) |
+
+`group_info` lets the group info panel show a live member list with roles.
+The plugin returns the provider-side snapshot of one group: `title`,
+`description`, `avatar_url`, `member_count`, the caller's own `self_role`
+(`owner`, `admin`, `member` or `unknown`) and the `participants` with their
+`remote_id`, `display_name`, `phone`, `handle`, `avatar_url`, `role` and
+`is_self`. Leave `phone` empty when the network does not expose it; the daemon
+links each participant to a unified contact when it can. Set `member_count` to
+the number of participants actually returned: a plugin that paginates should
+return every member it can report, because the panel counts that list.
+
+A plugin that does not declare `group_info` needs no change: `conduitd` serves
+its persisted member snapshot instead and the panel shows the member section as
+unavailable rather than failing.
 
 ### Credential fields
 

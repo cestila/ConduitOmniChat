@@ -56,7 +56,42 @@ type Conversation struct {
 	ParentChannelID string    `json:"parent_channel_id,omitempty"`
 	ChannelType     string    `json:"channel_type,omitempty"`
 	AvatarURL       string    `json:"avatar_url,omitempty"`
-	Position        int       `json:"position,omitempty"` // Orden en que el servidor publica el canal
+	Position        int       `json:"position,omitempty"`    // Orden en que el servidor publica el canal
+	Description     string    `json:"description,omitempty"` // Descripción o tema del grupo
+}
+
+// Roles de un participante de grupo. Se guardan como texto para que un proveedor
+// pueda reportar un valor nuevo sin romper la lectura.
+const (
+	RoleOwner   = "owner"
+	RoleAdmin   = "admin"
+	RoleMember  = "member"
+	RoleUnknown = "unknown"
+)
+
+// GroupParticipant es un miembro de una conversación grupal tal como lo reporta
+// el proveedor. Se persiste como snapshot: el refresco reemplaza el conjunto entero.
+type GroupParticipant struct {
+	ConversationID string    `json:"conversation_id"`
+	RemoteID       string    `json:"remote_id"`            // Id del usuario en el proveedor
+	ContactID      string    `json:"contact_id,omitempty"` // Contacto unificado vinculado, vacío si no se resolvió
+	Provider       string    `json:"provider,omitempty"`
+	AccountID      string    `json:"account_id,omitempty"`
+	ChannelID      string    `json:"channel_id,omitempty"` // Canal 1:1 resuelto para iniciar chat
+	DisplayName    string    `json:"display_name,omitempty"`
+	Phone          string    `json:"phone,omitempty"`
+	Handle         string    `json:"handle,omitempty"`
+	AvatarURL      string    `json:"avatar_url,omitempty"`
+	Role           string    `json:"role"`              // owner | admin | member | unknown
+	IsSelf         bool      `json:"is_self,omitempty"` // Es la cuenta propia del panel
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
+// GroupMeta son los metadatos de un grupo que vive en la propia conversación.
+type GroupMeta struct {
+	Title       string `json:"title"`
+	Description string `json:"description,omitempty"`
+	AvatarURL   string `json:"avatar_url,omitempty"`
 }
 
 // SenderType define el origen del mensaje.

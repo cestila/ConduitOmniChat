@@ -14,6 +14,23 @@ listed under an **SDK** heading inside each version.
 
 ## [Unreleased]
 
+### Added
+
+- Contact and group information panels, like WhatsApp Web and Telegram Web:
+  open details from the chat header or from a contact row, see every linked
+  account of a contact, and see a group's description, member count, members
+  and roles. Start a chat from the panel, with a member, or on any of a
+  contact's accounts.
+- Group member snapshots are stored locally, so the panel still lists members
+  offline and after a failed provider refresh, explaining the failure instead
+  of showing an empty list.
+
+### SDK
+
+- `ConduitService.GetConversationDetails` and `PluginService.GetGroupInfo`
+  contracts, with `GroupParticipant` / `PluginGroupParticipant` messages and
+  the `group_info` plugin capability (`pluginsdk.CapabilityGroupInfo`).
+
 ## [0.3.0] - 2026-11-27
 
 ### Added

@@ -18,6 +18,13 @@ const PluginKey = "channel"
 // plugins report it in PluginManifest.protocol_version.
 const ProtocolVersion uint32 = 1
 
+// CapabilityGroupInfo marks a plugin that answers GetGroupInfo with the
+// provider-side snapshot of a group: title, description, avatar, member count,
+// the caller's own role and the members with their roles. Clients render the
+// group member panel only when the plugin declares it; a plugin without it
+// keeps working and conduitd serves its persisted snapshot instead.
+const CapabilityGroupInfo = "group_info"
+
 // HandshakeConfig is the shared signature between conduitd and plugins.
 var HandshakeConfig = plugin.HandshakeConfig{
 	ProtocolVersion:  uint(ProtocolVersion),

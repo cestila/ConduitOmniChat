@@ -526,6 +526,10 @@ function setupIpcHandlers() {
     }
   });
 
+  ipcMain.handle('conduit:getConversationDetails', async (_e, conversationId, refresh) => {
+    return await rpcClient.getConversationDetails(conversationId || '', refresh === true);
+  });
+
   ipcMain.handle('conduit:syncContacts', async (_e, provider, accountId) => {
     return await rpcClient.syncContacts(provider || '', accountId || '');
   });
