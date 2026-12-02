@@ -238,6 +238,23 @@ func TestFlushReadSyncUnimplementedClearsPending(t *testing.T) {
 	assert.Empty(t, e.pendingIDs(t, "conv-i"))
 }
 
+// Un chat que el proveedor ya no tiene no se reintenta en cada arranque: el pendiente se
+// limpia igual que con Unimplemented, porque el resultado no va a cambiar.
+func TestFlushReadSyncNotFoundClearsPending(t *testing.T) {
+	e := newSyncEnv(t)
+	e.channel(t, "ch-nf", domain.ProviderTelegram, "c999999")
+	e.conversation(t, "conv-nf", "ch-nf")
+	e.incoming(t, "conv-nf", "ch-nf", "n1", "")
+	tg := &syncPlugin{err: status.Error(codes.NotFound, "chat de Telegram desconocido: c999999")}
+	e.register("telegram", tg)
+	e.markLocal(t, "conv-nf")
+
+	FlushReadSync(context.Background(), e.db, e.mgr, "conv-nf")
+
+	assert.Len(t, tg.requests(), 1)
+	assert.Empty(t, e.pendingIDs(t, "conv-nf"))
+}
+
 func TestFlushReadSyncUnifiedContactRoutesPerProvider(t *testing.T) {
 	e := newSyncEnv(t)
 	e.channel(t, "ch-wa", domain.ProviderWhatsApp, "111@s.whatsapp.net")

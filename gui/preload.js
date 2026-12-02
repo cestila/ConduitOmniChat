@@ -38,6 +38,12 @@ contextBridge.exposeInMainWorld('conduitAPI', {
   listContacts: () => ipcRenderer.invoke('conduit:listContacts'),
   getConversationDetails: (conversationId, refresh) => ipcRenderer.invoke('conduit:getConversationDetails', conversationId, refresh),
   syncContacts: (provider, accountId) => ipcRenderer.invoke('conduit:syncContacts', provider, accountId),
+  // Acciones de admin de grupo y directorio del proveedor (S1/S2)
+  addGroupMember: (conversationId, contactId, remoteId, displayName) => ipcRenderer.invoke('conduit:addGroupMember', conversationId, contactId, remoteId, displayName),
+  removeGroupMember: (conversationId, remoteId) => ipcRenderer.invoke('conduit:removeGroupMember', conversationId, remoteId),
+  setGroupMemberRole: (conversationId, remoteId, role) => ipcRenderer.invoke('conduit:setGroupMemberRole', conversationId, remoteId, role),
+  leaveGroup: (conversationId) => ipcRenderer.invoke('conduit:leaveGroup', conversationId),
+  searchDirectory: (accountId, query, limit) => ipcRenderer.invoke('conduit:searchDirectory', accountId, query, limit),
   startChat: (contactId, channelId) => ipcRenderer.invoke('conduit:startChat', contactId, channelId),
   renameContact: (contactId, displayName) => ipcRenderer.invoke('conduit:renameContact', contactId, displayName),
   getSettings: () => ipcRenderer.invoke('conduit:getSettings'),

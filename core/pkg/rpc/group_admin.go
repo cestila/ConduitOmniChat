@@ -32,7 +32,7 @@ func (s *Server) AddGroupMember(ctx context.Context, req *conduitv1.AddGroupMemb
 	if remoteID == "" {
 		return nil, status.Error(codes.InvalidArgument, "remote_id es obligatorio para agregar un miembro")
 	}
-	return s.applyGroupAdmin(ctx, req.GetConversationId(), conduitv1.GroupAdminOp_GROUP_ADMIN_OP_ADD, remoteID)
+	return s.applyGroupAdmin(ctx, req.GetConversationId(), conduitv1.GroupAdminOp_GROUP_ADMIN_OP_ADD, remoteID, strings.TrimSpace(req.GetDisplayName()))
 }
 
 // RemoveGroupMember quita un miembro del grupo previa confirmación del proveedor.
@@ -41,7 +41,7 @@ func (s *Server) RemoveGroupMember(ctx context.Context, req *conduitv1.RemoveGro
 	if remoteID == "" {
 		return nil, status.Error(codes.InvalidArgument, "remote_id es obligatorio para quitar un miembro")
 	}
-	return s.applyGroupAdmin(ctx, req.GetConversationId(), conduitv1.GroupAdminOp_GROUP_ADMIN_OP_REMOVE, remoteID)
+	return s.applyGroupAdmin(ctx, req.GetConversationId(), conduitv1.GroupAdminOp_GROUP_ADMIN_OP_REMOVE, remoteID, "")
 }
 
 // SetGroupMemberRole traduce el rol pedido por el panel a la operación del proveedor:
@@ -60,19 +60,21 @@ func (s *Server) SetGroupMemberRole(ctx context.Context, req *conduitv1.SetGroup
 	default:
 		return nil, status.Error(codes.InvalidArgument, `el rol debe ser "admin" o "member"`)
 	}
-	return s.applyGroupAdmin(ctx, req.GetConversationId(), op, remoteID)
+	return s.applyGroupAdmin(ctx, req.GetConversationId(), op, remoteID, "")
 }
 
 // LeaveGroup sale del grupo y conserva el hilo local: el snapshot de miembros se vacía
 // y la conversación queda marcada como salida, con el historial legible.
 func (s *Server) LeaveGroup(ctx context.Context, req *conduitv1.LeaveGroupRequest) (*conduitv1.GetConversationDetailsResponse, error) {
-	return s.applyGroupAdmin(ctx, req.GetConversationId(), conduitv1.GroupAdminOp_GROUP_ADMIN_OP_LEAVE, "")
+	return s.applyGroupAdmin(ctx, req.GetConversationId(), conduitv1.GroupAdminOp_GROUP_ADMIN_OP_LEAVE, "", "")
 }
 
 // applyGroupAdmin valida el gate local (grupo, capability y rol propio), ejecuta la
 // operación en el proveedor y sólo después escribe el estado local. Un rechazo del
-// proveedor deja participantes, metadatos y marca de salida intactos.
-func (s *Server) applyGroupAdmin(ctx context.Context, conversationID string, op conduitv1.GroupAdminOp, remoteID string) (*conduitv1.GetConversationDetailsResponse, error) {
+// proveedor deja participantes, metadatos y marca de salida intactos. displayName es
+// el nombre que eligió el usuario al agregar a alguien: el proveedor no lo impone, así
+// que sólo se usa como respaldo cuando su snapshot no trae nombre para ese miembro.
+func (s *Server) applyGroupAdmin(ctx context.Context, conversationID string, op conduitv1.GroupAdminOp, remoteID, displayName string) (*conduitv1.GetConversationDetailsResponse, error) {
 	target, err := s.resolveGroupAdminTarget(ctx, conversationID)
 	if err != nil {
 		return nil, err
@@ -102,9 +104,21 @@ func (s *Server) applyGroupAdmin(ctx context.Context, conversationID string, op 
 		if err := s.applyGroupLeave(ctx, target, resp); err != nil {
 			return nil, status.Errorf(codes.Internal, "no se pudo guardar la salida del grupo: %v", err)
 		}
-	} else if err := s.persistGroupSnapshot(ctx, target.conversation, target.provider, target.accountID,
-		resp.GetTitle(), resp.GetDescription(), resp.GetAvatarUrl(), resp.GetParticipants()); err != nil {
-		return nil, status.Errorf(codes.Internal, "no se pudo actualizar el snapshot del grupo: %v", err)
+	} else {
+		if op == conduitv1.GroupAdminOp_GROUP_ADMIN_OP_ADD && displayName != "" {
+			// El nombre que eligió el usuario no viaja al proveedor: se usa como respaldo
+			// cuando el snapshot confirmado no trae nombre para el miembro agregado, para
+			// que el panel no muestre la fila sin nombre.
+			for _, p := range resp.GetParticipants() {
+				if p.GetRemoteId() == remoteID && strings.TrimSpace(p.GetDisplayName()) == "" {
+					p.DisplayName = displayName
+				}
+			}
+		}
+		if err := s.persistGroupSnapshot(ctx, target.conversation, target.provider, target.accountID,
+			resp.GetTitle(), resp.GetDescription(), resp.GetAvatarUrl(), resp.GetParticipants()); err != nil {
+			return nil, status.Errorf(codes.Internal, "no se pudo actualizar el snapshot del grupo: %v", err)
+		}
 	}
 
 	return s.GetConversationDetails(ctx, &conduitv1.GetConversationDetailsRequest{ConversationId: target.conversation.GetId()})
@@ -113,10 +127,7 @@ func (s *Server) applyGroupAdmin(ctx context.Context, conversationID string, op 
 // applyGroupLeave marca la salida y vacía el snapshot en ese orden, en un solo paso
 // lógico: el usuario ya no pertenece al grupo, pero el hilo y sus mensajes no se tocan.
 func (s *Server) applyGroupLeave(ctx context.Context, target *groupAdminTarget, resp *conduitv1.PluginGroupAdminResponse) error {
-	if err := s.db.MarkConversationLeft(ctx, target.conversation.GetId(), time.Now()); err != nil {
-		return err
-	}
-	if err := s.db.ClearParticipants(ctx, target.conversation.GetId()); err != nil {
+	if err := s.db.LeaveConversation(ctx, target.conversation.GetId(), time.Now()); err != nil {
 		return err
 	}
 	// El proveedor puede devolver título y avatar del grupo abandonado: se completan

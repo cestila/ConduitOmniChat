@@ -16,6 +16,16 @@ const conversations = [
     last_message_preview: 'reunion',
   },
   {
+    id: 'conv-group-left',
+    title: 'Grupo abandonado',
+    is_group: true,
+    avatar_url: '',
+    provider: 'telegram',
+    left_at_unix: 1700000300,
+    last_message_at_unix: 1700000300,
+    last_message_preview: 'hasta luego',
+  },
+  {
     id: 'conv-dm',
     title: 'Juan Pérez',
     is_group: false,
@@ -27,6 +37,20 @@ const conversations = [
     last_message_preview: 'hola',
   },
 ];
+
+// El plugin de Telegram declara las capacidades de la entrega 2. Los tests las
+// recortan para comprobar el gate de S1.
+const TELEGRAM_PLUGIN = {
+  id: 'telegram',
+  name: 'Telegram',
+  is_installed: true,
+  manifest: {
+    id: 'telegram',
+    display_name: 'Telegram',
+    capabilities: ['group_info', 'group_admin', 'contact_directory'],
+  },
+};
+const plugins = [TELEGRAM_PLUGIN];
 
 const contacts = [
   {
@@ -46,7 +70,15 @@ const contacts = [
     display_name: 'Carla Gómez',
     phone: '+5491100000002',
     avatar_url: '',
-    channels: [{ id: 'ch-c2', provider: 'telegram', remote_id: 'carla', handle: '@carla' }],
+    channels: [{ id: 'ch-c2', provider: 'telegram', remote_id: 'carla', handle: '@carla', account_id: 'acc-tg' }],
+  },
+  // Contacto de la misma cuenta que ya es miembro del grupo: no debe ofrecerse.
+  {
+    id: 'c-3',
+    display_name: 'Miembro Actual',
+    phone: '+5491100000003',
+    avatar_url: '',
+    channels: [{ id: 'ch-c3', provider: 'telegram', remote_id: 'r-plain', handle: '@actual', account_id: 'acc-tg' }],
   },
 ];
 
@@ -109,10 +141,32 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function run() {
   console.log('--- TEST CONTACT & GROUP INFO PANEL ---');
+
   const { check, finish } = createChecker();
 
-  const detailsByConversation = { 'conv-group': groupDetails() };
-  const app = createHarness({ conversations, contacts, conversationDetails: detailsByConversation });
+  const detailsByConversation = {
+    'conv-group': groupDetails(),
+    'conv-group-left': {
+      conversation: { id: 'conv-group-left', title: 'Grupo abandonado', is_group: true, left_at_unix: 1700000300 },
+      participants: [],
+      description: '',
+      member_count: 0,
+      self_role: 'unknown',
+      group_info_available: true,
+      refresh_error: '',
+    },
+  };
+  // Fixture mutables compartidas: cada sección ajusta directorio y respuestas del proveedor.
+  const fixtures = {
+    conversations,
+    contacts,
+    plugins,
+    conversationDetails: detailsByConversation,
+    getMessages: (convId) => (convId === 'conv-group-left'
+      ? [{ id: 'm-left-1', conversation_id: convId, body: 'historial legible', sender_type: 'contact', sender_name: 'Carla', sent_at_unix: 1700000000 }]
+      : []),
+  };
+  const app = createHarness(fixtures);
 
   await app.start();
 
@@ -277,6 +331,252 @@ async function run() {
   const rejectedHtml = body.innerHTML;
   check('un refresh rechazado deja un aviso visible en el panel',
     isOpen() && /No se pudo actualizar|no se pudo/i.test(rejectedHtml), rejectedHtml.slice(0, 300));
+
+  // ================= ACCIONES DE ADMIN DE GRUPO (S1-S4) =================
+  const countOf = (haystack, needle) => String(haystack).split(needle).length - 1;
+  const openGroupPanel = async (overrides = {}) => {
+    closePanel();
+    app.state.infoPanel.actionError = '';
+    detailsByConversation['conv-group'] = groupDetails(overrides);
+    btnChatInfo.click();
+    await tick();
+  };
+
+  // ---------- 10. S1: el rol propio decide si se ofrecen las acciones ----------
+  await openGroupPanel({ self_role: 'member' });
+  const memberRoleHtml = body.innerHTML;
+  check('con rol member no se ofrece ninguna acción de admin',
+    !memberRoleHtml.includes('data-admin-action=') && !memberRoleHtml.includes('data-member-action='), memberRoleHtml.slice(0, 300));
+  check('con rol member el panel explica que hace falta ser admin',
+    /data-admin-gate-reason/.test(memberRoleHtml) && /administrador/i.test(memberRoleHtml), memberRoleHtml.slice(0, 400));
+
+  await openGroupPanel({ self_role: 'admin' });
+  const adminRoleHtml = body.innerHTML;
+  check('con rol admin se ofrecen agregar y salir del grupo',
+    adminRoleHtml.includes('data-admin-action="add"') && adminRoleHtml.includes('data-admin-action="leave"'));
+  check('con rol admin se ofrece quitar a un miembro',
+    memberBlock(adminRoleHtml, 'r-plain').includes('data-member-action="remove"'), memberBlock(adminRoleHtml, 'r-plain').slice(0, 400));
+  check('con rol admin se ofrece promover a quien es member',
+    memberBlock(adminRoleHtml, 'r-plain').includes('data-member-action="promote"'));
+  check('con rol admin se ofrece degradar a quien ya es admin',
+    memberBlock(adminRoleHtml, 'r-admin').includes('data-member-action="demote"'));
+  check('el miembro propio y el propietario no reciben acciones',
+    !memberBlock(adminRoleHtml, 'self-1').includes('data-member-action='));
+
+  // ---------- 11. S1: sin la capability group_admin no hay acciones ----------
+  app.state.plugins = [{ id: 'telegram', name: 'Telegram', manifest: { id: 'telegram', capabilities: ['group_info'] } }];
+  await openGroupPanel({ self_role: 'admin' });
+  const noCapabilityHtml = body.innerHTML;
+  check('sin la capability group_admin no se ofrecen acciones',
+    !noCapabilityHtml.includes('data-admin-action=') && !noCapabilityHtml.includes('data-member-action='));
+  check('sin la capability group_admin el panel explica el motivo',
+    /data-admin-gate-reason/.test(noCapabilityHtml) && /no admite administrar/i.test(noCapabilityHtml), noCapabilityHtml.slice(0, 400));
+  app.state.plugins = [TELEGRAM_PLUGIN];
+
+  // ---------- 12. S2: el selector mezcla contactos guardados y directorio ----------
+  const directoryEntries = [
+    { remote_id: 'dir-1', display_name: 'Diego Directorio', phone: '+5491100000009', is_known_contact: false },
+    { remote_id: 'carla', display_name: 'Carla duplicada', is_known_contact: true },
+    { remote_id: 'r-plain', display_name: 'Miembro Actual', is_known_contact: true },
+    { remote_id: '', display_name: 'Sin identificador', is_known_contact: false },
+  ];
+  fixtures.searchDirectory = async (accountId, query) => ({
+    entries: directoryEntries.filter(e => !query || String(e.display_name || '').toLowerCase().includes(String(query).toLowerCase())),
+    error: '',
+  });
+  await openGroupPanel({ self_role: 'admin' });
+  app.toggleAddMemberPicker();
+  await wait(60);
+  const pickerHtml = body.innerHTML;
+  check('el selector se abre con un buscador', pickerHtml.includes('id="info-add-member-picker"') && pickerHtml.includes('id="info-add-member-query"'));
+  check('el selector muestra contactos guardados de la misma cuenta', pickerHtml.includes('data-candidate-remote-id="carla"'), pickerHtml.slice(0, 500));
+  check('el selector muestra resultados del directorio', pickerHtml.includes('data-candidate-remote-id="dir-1"') && pickerHtml.includes('Diego Directorio'));
+  check('el selector consulta el directorio con la cuenta y el límite del grupo',
+    app.calls.searchDirectory.length > 0 && app.calls.searchDirectory[0][0] === 'acc-tg' && app.calls.searchDirectory[0][2] === 20,
+    JSON.stringify(app.calls.searchDirectory));
+  check('los miembros actuales se filtran de los dos orígenes', !pickerHtml.includes('data-candidate-remote-id="r-plain"'));
+  check('un candidato guardado y del directorio se deduplica por remote_id',
+    countOf(pickerHtml, 'data-candidate-remote-id="carla"') === 1 && !pickerHtml.includes('Carla duplicada'),
+    String(countOf(pickerHtml, 'data-candidate-remote-id="carla"')));
+  check('un candidato del directorio sin remote_id no se ofrece', !pickerHtml.includes('Sin identificador'));
+
+  app.setAddMemberQuery('diego');
+  await wait(300);
+  const searchedHtml = body.innerHTML;
+
+  // Regresión: el panel se re-renderiza entero al escribir, así que el buscador tiene que
+  // recuperar el foco; si no, se pierde una letra por tecla.
+  const searchField = app.documentStub.getElementById('info-add-member-query');
+  searchField.focus();
+  app.setAddMemberQuery('dieg');
+  check('el buscador conserva el foco al escribir', app.documentStub.activeElement === searchField);
+  check('la búsqueda del directorio se debounce y viaja con la consulta',
+    app.calls.searchDirectory[app.calls.searchDirectory.length - 1][1] === 'diego',
+    JSON.stringify(app.calls.searchDirectory.slice(-2)));
+  check('con consulta quedan sólo los candidatos que coinciden',
+    searchedHtml.includes('Diego Directorio') && !searchedHtml.includes('data-candidate-remote-id="carla"'), searchedHtml.slice(0, 400));
+
+  // ---------- 13. S2: un directorio caído no rompe el selector ----------
+  fixtures.searchDirectory = async () => ({ entries: [], error: 'el directorio del proveedor no está disponible: 503' });
+  await openGroupPanel({ self_role: 'admin' });
+  app.toggleAddMemberPicker();
+  await wait(60);
+  const directoryErrorHtml = body.innerHTML;
+  check('con el directorio caído siguen listándose los contactos guardados',
+    directoryErrorHtml.includes('data-candidate-remote-id="carla"'), directoryErrorHtml.slice(0, 500));
+  check('con el directorio caído se avisa en pantalla sin perder el buscador',
+    /data-directory-unavailable/.test(directoryErrorHtml) && /503/.test(directoryErrorHtml) && directoryErrorHtml.includes('id="info-add-member-query"'),
+    directoryErrorHtml.slice(0, 600));
+
+  fixtures.searchDirectory = async () => { throw new Error('conexión rechazada'); };
+  await openGroupPanel({ self_role: 'admin' });
+  app.toggleAddMemberPicker();
+  await wait(60);
+  const directoryThrowHtml = body.innerHTML;
+  check('un error de transporte del directorio deja los contactos guardados',
+    directoryThrowHtml.includes('data-candidate-remote-id="carla"') && /conexión rechazada/.test(directoryThrowHtml), directoryThrowHtml.slice(0, 500));
+  delete fixtures.searchDirectory;
+
+  // ---------- 14. S3: agregar, promover y degradar actúan sin confirmación ----------
+  fixtures.groupAdminResult = groupDetails();
+  await openGroupPanel({ self_role: 'admin' });
+  await app.promoteGroupMember('r-plain');
+  check('promover envía role=admin sin pedir confirmación',
+    app.calls.setGroupMemberRole.some(args => args[0] === 'conv-group' && args[1] === 'r-plain' && args[2] === 'admin'),
+    JSON.stringify(app.calls.setGroupMemberRole));
+  await app.demoteGroupMember('r-admin');
+  check('degradar envía role=member sin pedir confirmación',
+    app.calls.setGroupMemberRole.some(args => args[0] === 'conv-group' && args[1] === 'r-admin' && args[2] === 'member'),
+    JSON.stringify(app.calls.setGroupMemberRole));
+
+  // ---------- 15. La respuesta de una mutación re-renderiza el panel ----------
+  fixtures.addGroupMember = async () => groupDetails({
+    participants: [
+      ...groupDetails().participants,
+      { remote_id: 'dir-1', contact_id: '', display_name: 'Diego Directorio', role: 'member', is_self: false },
+    ],
+    member_count: 4,
+  });
+  fixtures.searchDirectory = async () => ({ entries: directoryEntries, error: '' });
+  await openGroupPanel({ self_role: 'admin' });
+  app.toggleAddMemberPicker();
+  await wait(60);
+  await app.addGroupMemberCandidate('dir-1');
+  check('agregar un miembro del directorio envía contact_id vacío y su remote_id',
+    app.calls.addGroupMember.some(args => args[0] === 'conv-group' && args[1] === '' && args[2] === 'dir-1' && args[3] === 'Diego Directorio'),
+    JSON.stringify(app.calls.addGroupMember));
+  const afterAddHtml = body.innerHTML;
+  check('el panel se re-renderiza con los miembros de la respuesta',
+    afterAddHtml.includes('data-participant-remote-id="dir-1"'), afterAddHtml.slice(0, 500));
+  check('el selector se cierra después de agregar', !afterAddHtml.includes('id="info-add-member-picker"'));
+  delete fixtures.addGroupMember;
+  delete fixtures.searchDirectory;
+
+  // ---------- 16. S3: quitar y salir piden confirmación ----------
+  fixtures.groupAdminResult = groupDetails({ member_count: 2 });
+  await openGroupPanel({ self_role: 'admin' });
+  const removeCallsBefore = app.calls.removeGroupMember.length;
+  app.requestRemoveGroupMember('r-admin');
+  const removeConfirmHtml = body.innerHTML;
+  check('quitar a un miembro abre una confirmación sin llamar al proveedor',
+    app.calls.removeGroupMember.length === removeCallsBefore && removeConfirmHtml.includes('data-info-confirm="remove"'));
+  check('la confirmación de quitar nombra el grupo y a la persona',
+    /Carla Gómez/.test(removeConfirmHtml) && /Equipo Conduit/.test(removeConfirmHtml), removeConfirmHtml.slice(0, 600));
+  app.cancelInfoConfirm();
+  check('cancelar la confirmación de quitar no llama al proveedor',
+    app.calls.removeGroupMember.length === removeCallsBefore && !body.innerHTML.includes('data-info-confirm="remove"'));
+  app.requestRemoveGroupMember('r-admin');
+  await app.confirmInfoAction();
+  check('confirmar quitar envía la conversación y el miembro',
+    app.calls.removeGroupMember.length === removeCallsBefore + 1
+    && app.calls.removeGroupMember[app.calls.removeGroupMember.length - 1][0] === 'conv-group'
+    && app.calls.removeGroupMember[app.calls.removeGroupMember.length - 1][1] === 'r-admin',
+    JSON.stringify(app.calls.removeGroupMember));
+
+  const leaveCallsBefore = app.calls.leaveGroup.length;
+  app.requestLeaveGroup();
+  const leaveConfirmHtml = body.innerHTML;
+  check('salir del grupo abre una confirmación sin llamar al proveedor',
+    app.calls.leaveGroup.length === leaveCallsBefore && leaveConfirmHtml.includes('data-info-confirm="leave"'));
+  check('la confirmación de salir nombra el grupo', /Equipo Conduit/.test(leaveConfirmHtml), leaveConfirmHtml.slice(0, 600));
+  app.cancelInfoConfirm();
+  check('cancelar la confirmación de salir no llama al proveedor', app.calls.leaveGroup.length === leaveCallsBefore);
+
+  // ---------- 17. S4: salir del grupo deja la conversación marcada como salida ----------
+  fixtures.leaveGroup = async () => ({
+    conversation: { id: 'conv-group', title: 'Equipo Conduit', is_group: true, left_at_unix: 1700000400 },
+    participants: [],
+    description: 'Coordinación del proyecto',
+    member_count: 0,
+    self_role: 'unknown',
+    group_info_available: true,
+    refresh_error: '',
+  });
+  app.requestLeaveGroup();
+  await app.confirmInfoAction();
+  check('confirmar salir llama a LeaveGroup una sola vez',
+    app.calls.leaveGroup.length === leaveCallsBefore + 1 && app.calls.leaveGroup[app.calls.leaveGroup.length - 1] === 'conv-group',
+    JSON.stringify(app.calls.leaveGroup));
+  const leftPanelHtml = body.innerHTML;
+  check('después de salir el panel muestra la marca de salida',
+    /data-group-left-notice/.test(leftPanelHtml) && /Saliste de este grupo/i.test(leftPanelHtml), leftPanelHtml.slice(0, 600));
+  check('después de salir el panel ya no lista participantes',
+    leftPanelHtml.includes('data-group-left-members') && !leftPanelHtml.includes('data-participant-remote-id='));
+  check('después de salir no se ofrecen acciones de admin', !leftPanelHtml.includes('data-admin-action='));
+  const leftConv = app.state.conversations.find(c => c.id === 'conv-group');
+  check('la conversación queda marcada con left_at_unix en el estado', Number(leftConv.left_at_unix) === 1700000400, JSON.stringify(leftConv));
+  check('el composer bloquea el envío con motivo visible',
+    app.el.messageInput.disabled === true && app.el.btnSend.disabled === true
+    && !app.documentStub.getElementById('composer-left-notice').classList.contains('hidden'));
+  app.renderConversations();
+  const leftRow = app.el.conversationList.children.find(r => r.dataset && r.dataset.convId === 'conv-group');
+  check('la conversación abandonada sigue en la lista marcada como salida',
+    Boolean(leftRow) && /Salido/.test(leftRow.innerHTML), leftRow ? leftRow.innerHTML.slice(0, 300) : 'fila ausente');
+  delete fixtures.leaveGroup;
+  // Restaurar la conversación para no dejar estado salido en las secciones siguientes.
+  leftConv.left_at_unix = 0;
+  app.state.lastConversationsHash = '';
+  app.updateComposerLeftState();
+
+  // ---------- 18. S4: un grupo ya abandonado conserva historial y bloquea el envío ----------
+  await app.selectConversation('conv-group-left');
+  await wait(60);
+  check('el historial de un grupo abandonado sigue siendo legible',
+    app.el.messagesContainer.innerHTML.includes('historial legible'), app.el.messagesContainer.innerHTML.slice(0, 400));
+  check('un grupo abandonado bloquea el composer con aviso visible',
+    app.el.messageInput.disabled === true
+    && !app.documentStub.getElementById('composer-left-notice').classList.contains('hidden'));
+  const sendBefore = app.calls.sendMessage.length;
+  app.el.messageInput.value = 'mensaje al grupo abandonado';
+  await app.handleSendMessage();
+  check('enviar a un grupo abandonado no llama a SendMessage', app.calls.sendMessage.length === sendBefore, JSON.stringify(app.calls.sendMessage));
+  btnChatInfo.click();
+  await tick();
+  const abandonedHtml = body.innerHTML;
+  check('el drawer de un grupo abandonado avisa la salida',
+    /data-group-left-notice/.test(abandonedHtml) && /Saliste de este grupo/i.test(abandonedHtml), abandonedHtml.slice(0, 600));
+  check('el drawer de un grupo abandonado no lista participantes ni ofrece acciones',
+    abandonedHtml.includes('data-group-left-members') && !abandonedHtml.includes('data-participant-remote-id=') && !abandonedHtml.includes('data-admin-action='));
+
+  // --- El nombre de quien escribe en un grupo abre SU información, no la del grupo ---
+  // Las secciones anteriores mutan los detalles del grupo: se parte de la fixture base.
+  detailsByConversation['conv-group'] = groupDetails();
+  delete app.state.infoPanel.details['conv-group'];
+  app.closeInfoPanel();
+  const groupMsg = { id: 'm-1', conversation_id: 'conv-group', sender_name: 'Carla Gómez', sender_remote_id: 'r-admin', sender_type: 'Carla Gómez' };
+  const groupConv = app.state.conversations.find(c => c.id === 'conv-group');
+  const groupLabel = app.senderLabelHTML(groupMsg, groupConv, 'Carla Gómez');
+  check('en un grupo el nombre del remitente es un botón', groupLabel.includes('msg-sender-link') && groupLabel.includes("openMessageSenderInfo('conv-group', 'r-admin')"), groupLabel);
+  const dmLabel = app.senderLabelHTML(groupMsg, { id: 'conv-dm', title: 'Juan' }, 'Juan Pérez');
+  check('en un 1 a 1 el nombre queda como texto', !dmLabel.includes('msg-sender-link'), dmLabel);
+
+  await app.openMessageSenderInfo('conv-group', 'r-admin');
+  check('tocar el remitente abre el panel de ese contacto', isOpen() && panelKind() === 'contact');
+  check('el panel es el del contacto, no el del grupo', body.innerHTML.includes('Carla Gómez') && !body.innerHTML.includes('Miembros del grupo'), body.innerHTML.slice(0, 200));
+
+  app.closeInfoPanel();
+  await app.openMessageSenderInfo('conv-group', 'no-existe');
+  check('un remitente sin contacto avisa que no está agendado', isOpen() && body.innerHTML.includes('data-sender-not-contact'), body.innerHTML.slice(0, 200));
 
   finish();
 }

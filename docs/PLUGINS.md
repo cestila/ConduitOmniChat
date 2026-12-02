@@ -64,7 +64,7 @@ support in `capabilities`.
 | `login_flows` | `LOGIN_FLOW_QR`, `LOGIN_FLOW_PHONE_CODE` or `LOGIN_FLOW_TOKEN` |
 | `qr_instructions` | Where to scan the QR in the official app |
 | `credentials_hint` | Help text under the credential form |
-| `capabilities` | Free-form feature list (`reactions`, `replies`, `polls`, `edit`, `media`, `group_info`, ...) |
+| `capabilities` | Free-form feature list (`reactions`, `replies`, `polls`, `edit`, `media`, `group_info`, `group_admin`, `contact_directory`, ...) |
 | `protocol_version` | Must equal `pluginsdk.ProtocolVersion` |
 
 `conduitd` validates the manifest (`pluginsdk.ValidateManifest`) and rejects
@@ -78,6 +78,8 @@ are free-form and never required, so an older plugin keeps working unchanged.
 | --- | --- |
 | `reactions`, `replies`, `polls`, `buttons`, `edit`, `delete`, `pin`, `read_receipts`, `media`, `voice`, `forum_topics` | Advertise the message features the network supports; clients hide the rest |
 | `group_info` | The plugin answers `GetGroupInfo` (constant `pluginsdk.CapabilityGroupInfo`) |
+| `group_admin` | The plugin answers `GroupAdmin` (constant `pluginsdk.CapabilityGroupAdmin`) |
+| `contact_directory` | The plugin answers `SearchDirectory` (constant `pluginsdk.CapabilityContactDirectory`) |
 
 `group_info` lets the group info panel show a live member list with roles.
 The plugin returns the provider-side snapshot of one group: `title`,
@@ -92,6 +94,32 @@ return every member it can report, because the panel counts that list.
 A plugin that does not declare `group_info` needs no change: `conduitd` serves
 its persisted member snapshot instead and the panel shows the member section as
 unavailable rather than failing.
+
+`group_admin` lets the panel change a group's membership. The plugin answers
+`GroupAdmin` with one operation per call — `GROUP_ADMIN_OP_ADD`,
+`_REMOVE`, `_PROMOTE`, `_DEMOTE` or `_LEAVE` — for `account_id`, the provider
+`chat_id` and the target `remote_id` (ignored for `_LEAVE`). A successful call
+returns the same snapshot `GetGroupInfo` produces, so `conduitd` replaces its
+persisted group state from that single response; a group the account just left
+reports an empty participant list. Report a provider refusal as
+`success = false` with a human-readable `error_message` and leave the snapshot
+empty: the daemon shows that message and keeps its stored state untouched, so a
+rejected action never damages the panel. Reserve gRPC error statuses for
+plugin-side failures such as an unknown account or a dropped connection.
+
+`conduitd` gates the actions itself: it offers them only when the caller's own
+role is owner or admin, and it refuses before calling the plugin otherwise. A
+plugin that does not declare `group_admin` keeps working, and the panel explains
+why the actions are unavailable.
+
+`contact_directory` lets the add-member picker offer provider contacts next to
+the user's saved ones. `SearchDirectory` receives `account_id`, a `query` and a
+`limit` (`0` means the plugin's own cap) and returns entries with `remote_id`,
+`display_name`, `phone`, `handle`, `avatar_url` and `is_known_contact`. Bound the
+work: a keystroke should not trigger an unbounded network scan. When the
+directory is unavailable, answer with `error_message` set and as many entries as
+you can; the daemon still offers the saved contacts and shows the reason
+instead of failing the picker.
 
 ### Credential fields
 

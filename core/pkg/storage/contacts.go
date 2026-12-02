@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"strings"
 
 	"github.com/cestila/ConduitOmniChat/core/pkg/domain"
 )
@@ -44,6 +45,51 @@ func scanContactIdentity(email, phone sql.NullString, c *domain.Contact) {
 	if phone.Valid {
 		c.Phone = phone.String
 	}
+}
+
+// ContactNamesByIDs devuelve el nombre visible de cada contacto pedido en una sola
+// consulta, para no hacer una lectura por miembro al armar un grupo grande. Los ids que
+// no existen se omiten: el llamador decide el respaldo.
+func (d *DB) ContactNamesByIDs(ctx context.Context, ids []string) (map[string]string, error) {
+	names := make(map[string]string, len(ids))
+	if len(ids) == 0 {
+		return names, nil
+	}
+	// Se deduplican los ids para no repetir placeholders ni filas.
+	unique := make([]string, 0, len(ids))
+	seen := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		unique = append(unique, id)
+	}
+	if len(unique) == 0 {
+		return names, nil
+	}
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(unique)), ",")
+	args := make([]any, 0, len(unique))
+	for _, id := range unique {
+		args = append(args, id)
+	}
+	rows, err := d.conn.QueryContext(ctx,
+		`SELECT id, coalesce(display_name, '') FROM contacts WHERE id IN (`+placeholders+`)`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, err
+		}
+		names[id] = name
+	}
+	return names, rows.Err()
 }
 
 // GetContactByID obtiene un contacto con sus canales asociados.

@@ -2,7 +2,9 @@ package rpc
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"mime"
@@ -204,8 +206,14 @@ func (s *Server) SendMessage(ctx context.Context, req *conduitv1.SendMessageRequ
 
 	// Salió del grupo: el historial sigue legible, pero ya no se puede escribir en él.
 	if s.db != nil {
-		if _, left, err := s.db.ConversationLeftAt(ctx, req.ConversationId); err == nil && left {
+		// El bloqueo es fail-closed: si no se puede leer la marca de salida no se envía,
+		// porque el estado del hilo es desconocido y el mensaje viajaría igual al proveedor.
+		_, left, err := s.db.ConversationLeftAt(ctx, req.ConversationId)
+		switch {
+		case err == nil && left:
 			return nil, status.Error(codes.FailedPrecondition, "saliste de este grupo: no se pueden enviar mensajes")
+		case err != nil && !errors.Is(err, sql.ErrNoRows):
+			return nil, status.Errorf(codes.Internal, "no se pudo verificar la salida del grupo: %v", err)
 		}
 	}
 

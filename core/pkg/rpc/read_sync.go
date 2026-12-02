@@ -81,6 +81,11 @@ func FlushReadSync(ctx context.Context, db *storage.DB, plugins *pluginmgr.Manag
 		case err == nil && resp != nil && resp.Success:
 		case err != nil && status.Code(err) == codes.Unimplemented:
 			// El proveedor no puede sincronizar: no reintentar indefinidamente.
+		case err != nil && status.Code(err) == codes.NotFound:
+			// El chat no existe del lado del proveedor (por ejemplo un grupo del que ya
+			// salió la cuenta): reintentarlo en cada arranque nunca lo va a resolver, así
+			// que se limpia el pendiente en lugar de repetir el error para siempre.
+			log.Printf("read-sync: el chat de %s ya no existe en el proveedor (%s): %v", convID, channelID, err)
 		default:
 			reason := ""
 			if resp != nil {

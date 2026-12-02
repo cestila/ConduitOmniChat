@@ -607,3 +607,100 @@ func TestSearchDirectoryFiltersSavedContactsByQuery(t *testing.T) {
 		t.Fatalf("la consulta debía dejar sólo a Beto: %+v", resp.GetEntries())
 	}
 }
+
+// El nombre que el usuario elige al agregar a alguien no lo impone el proveedor: si su
+// snapshot confirmado vuelve sin nombre para ese miembro, se usa el pedido en lugar de
+// dejar la fila sin nombre en el panel.
+func TestAddGroupMemberUsesRequestDisplayNameWhenProviderOmitsIt(t *testing.T) {
+	fixture := newGroupAdminFixture(t, domain.RoleOwner, pluginsdk.CapabilityGroupAdmin, pluginsdk.CapabilityGroupInfo)
+	fixture.client.adminResp = &conduitv1.PluginGroupAdminResponse{
+		Success:  true,
+		SelfRole: "owner",
+		Participants: []*conduitv1.PluginGroupParticipant{
+			{RemoteId: "yo", DisplayName: "Yo", Role: "owner", IsSelf: true},
+			{RemoteId: "u2", Role: "member"},
+		},
+	}
+
+	resp, err := fixture.srv.AddGroupMember(fixture.ctx, &conduitv1.AddGroupMemberRequest{
+		ConversationId: groupAdminConversationID,
+		RemoteId:       "u2",
+		DisplayName:    "Beto",
+	})
+	if err != nil {
+		t.Fatalf("AddGroupMember: %v", err)
+	}
+
+	var panelName string
+	for _, p := range resp.GetParticipants() {
+		if p.GetRemoteId() == "u2" {
+			panelName = p.GetDisplayName()
+		}
+	}
+	if panelName != "Beto" {
+		t.Fatalf("el nombre pedido debía usarse como respaldo, obtenido %q", panelName)
+	}
+
+	stored, err := fixture.db.ListParticipants(fixture.ctx, groupAdminConversationID)
+	if err != nil {
+		t.Fatalf("leyendo snapshot: %v", err)
+	}
+	var storedName string
+	for _, p := range stored {
+		if p.RemoteID == "u2" {
+			storedName = p.DisplayName
+		}
+	}
+	if storedName != "Beto" {
+		t.Fatalf("el nombre pedido no se persistió, obtenido %q", storedName)
+	}
+}
+
+// El nombre guardado en la lista de contactos manda sobre el del proveedor: un miembro
+// que el usuario ya tiene agendado no debe aparecer con su número de teléfono.
+func TestConversationDetailsPrefersSavedContactName(t *testing.T) {
+	srv, db, mgr := newGroupInfoTestServer(t)
+	ctx := context.Background()
+	seedGroupConversation(t, db, "whatsapp_group_names", "Familia")
+
+	if err := db.EnsureConversation(ctx, &domain.Conversation{ID: "wa_dm_names", Title: "Ana"}); err != nil {
+		t.Fatalf("creando chat 1:1: %v", err)
+	}
+	contact := &domain.Contact{ID: "contact-ana", DisplayName: "Ana Pérez"}
+	if err := db.SaveContact(ctx, contact); err != nil {
+		t.Fatalf("creando contacto: %v", err)
+	}
+	channelID := "channel-ana"
+	if err := db.SaveChannel(ctx, &domain.ContactChannel{
+		ID:        channelID,
+		ContactID: contact.ID,
+		Provider:  domain.ProviderWhatsApp,
+		AccountID: "acc1",
+		RemoteID:  "5491100000001",
+	}); err != nil {
+		t.Fatalf("guardando canal: %v", err)
+	}
+
+	if err := db.ReplaceParticipants(ctx, "whatsapp_group_names", []domain.GroupParticipant{
+		{ConversationID: "whatsapp_group_names", RemoteID: "5491100000001", DisplayName: "", Phone: "5491100000001", Role: domain.RoleMember, Provider: "whatsapp", AccountID: "acc1"},
+		{ConversationID: "whatsapp_group_names", RemoteID: "5491100000002", DisplayName: "", Phone: "5491100000002", Role: domain.RoleMember, Provider: "whatsapp", AccountID: "acc1"},
+	}); err != nil {
+		t.Fatalf("sembrando participantes: %v", err)
+	}
+	registerGroupPlugin(t, mgr, "whatsapp", &mockGroupInfoClient{}, pluginsdk.CapabilityGroupInfo)
+
+	resp, err := srv.GetConversationDetails(ctx, &conduitv1.GetConversationDetailsRequest{ConversationId: "whatsapp_group_names"})
+	if err != nil {
+		t.Fatalf("GetConversationDetails: %v", err)
+	}
+	names := map[string]string{}
+	for _, p := range resp.GetParticipants() {
+		names[p.GetRemoteId()] = p.GetDisplayName()
+	}
+	if names["5491100000001"] != "Ana Pérez" {
+		t.Fatalf("el miembro agendado debía mostrarse con el nombre del contacto, obtenido %q", names["5491100000001"])
+	}
+	if names["5491100000002"] != "" {
+		t.Fatalf("un miembro sin contacto no debe inventar nombre, obtenido %q", names["5491100000002"])
+	}
+}
