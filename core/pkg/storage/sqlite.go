@@ -112,7 +112,9 @@ func (d *DB) migrate() error {
 		channel_type TEXT,
 		avatar_url TEXT,
 		position INTEGER DEFAULT 0,
-		description TEXT NOT NULL DEFAULT ''
+		description TEXT NOT NULL DEFAULT '',
+		-- Instante (unix, segundos) en que se salió del grupo; NULL = todavía se participa.
+		left_at INTEGER
 	);
 
 	-- Snapshot de miembros de un grupo. Se reemplaza entero en cada refresco y no
@@ -202,6 +204,9 @@ func (d *DB) migrate() error {
 	_, _ = d.conn.Exec("ALTER TABLE conversations ADD COLUMN avatar_url TEXT;")
 	_, _ = d.conn.Exec("ALTER TABLE conversations ADD COLUMN position INTEGER DEFAULT 0;")
 	_, _ = d.conn.Exec("ALTER TABLE conversations ADD COLUMN description TEXT NOT NULL DEFAULT '';")
+	// Marca de salida de un grupo. Las bases previas quedan en NULL (no se salió),
+	// conservando todas sus conversaciones y mensajes.
+	_, _ = d.conn.Exec("ALTER TABLE conversations ADD COLUMN left_at INTEGER;")
 	_, _ = d.conn.Exec("CREATE INDEX IF NOT EXISTS idx_conversation_participants_contact ON conversation_participants(contact_id);")
 	_, _ = d.conn.Exec("ALTER TABLE contacts ADD COLUMN email TEXT;")
 	_, _ = d.conn.Exec("ALTER TABLE contacts ADD COLUMN phone TEXT;")

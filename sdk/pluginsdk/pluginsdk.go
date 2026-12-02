@@ -25,6 +25,19 @@ const ProtocolVersion uint32 = 1
 // keeps working and conduitd serves its persisted snapshot instead.
 const CapabilityGroupInfo = "group_info"
 
+// CapabilityGroupAdmin marks a plugin that answers GroupAdmin with the provider
+// confirmation plus a refreshed group snapshot. Clients offer add, remove,
+// promote, demote and leave only when the plugin declares it and the caller's
+// own role is owner or admin; a plugin without it keeps working and the panel
+// explains why the actions are unavailable.
+const CapabilityGroupAdmin = "group_admin"
+
+// CapabilityContactDirectory marks a plugin that answers SearchDirectory with
+// candidates from the provider-side contact directory. It is optional: without
+// it, or when a directory search fails, adding members still works from the
+// saved contacts of the same provider and account.
+const CapabilityContactDirectory = "contact_directory"
+
 // HandshakeConfig is the shared signature between conduitd and plugins.
 var HandshakeConfig = plugin.HandshakeConfig{
 	ProtocolVersion:  uint(ProtocolVersion),

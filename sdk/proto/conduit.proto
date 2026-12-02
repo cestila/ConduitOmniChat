@@ -83,6 +83,15 @@ service ConduitService {
 
   // Descarga a demanda de un adjunto (tocar para descargar / guardar como)
   rpc DownloadAttachment(DownloadAttachmentRequest) returns (DownloadAttachmentResponse);
+
+  // Acciones de administración de grupos. Cada mutación responde con el mismo
+  // payload refrescado de GetConversationDetails, de modo que el panel de grupo
+  // se actualiza en un solo viaje. La GUI nunca habla con el plugin.
+  rpc AddGroupMember(AddGroupMemberRequest) returns (GetConversationDetailsResponse);
+  rpc RemoveGroupMember(RemoveGroupMemberRequest) returns (GetConversationDetailsResponse);
+  rpc SetGroupMemberRole(SetGroupMemberRoleRequest) returns (GetConversationDetailsResponse);
+  rpc LeaveGroup(LeaveGroupRequest) returns (GetConversationDetailsResponse);
+  rpc SearchDirectory(SearchDirectoryRequest) returns (SearchDirectoryResponse);
 }
 
 // PluginService es la interfaz que cada plugin de canal (Telegram, WhatsApp, etc.) expone al Core.
@@ -109,6 +118,15 @@ service PluginService {
   // GetManifest describes the plugin: identity, credential form, login flows and
   // UI hints. conduitd calls it right after launch to register the plugin.
   rpc GetManifest(GetManifestRequest) returns (PluginManifest);
+  // GroupAdmin performs one group membership mutation (add, remove, promote,
+  // demote, leave) on the provider and returns the refreshed group snapshot in
+  // the same round trip. Plugins without the group_admin capability may return
+  // Unimplemented.
+  rpc GroupAdmin(PluginGroupAdminRequest) returns (PluginGroupAdminResponse);
+  // SearchDirectory queries the provider-side contact directory with a bounded
+  // limit. Plugins without the contact_directory capability may return
+  // Unimplemented.
+  rpc SearchDirectory(PluginSearchDirectoryRequest) returns (PluginSearchDirectoryResponse);
 }
 
 message GetManifestRequest {}
@@ -210,6 +228,7 @@ message ProtoConversation {
   int32 position = 14;              // Orden en que el servidor publica el canal (0 = desconocido)
   string provider = 15;             // Proveedor del canal activo: 'whatsapp', 'telegram', 'discord'
   string contact_phone = 16;        // Teléfono/identificador legible de respaldo cuando el título no es legible
+  int64 left_at_unix = 17;          // Cuándo salió el usuario del grupo (0 = sigue siendo miembro); el historial queda legible y el envío bloqueado
 }
 
 message ProtoAttachment {
@@ -1023,4 +1042,101 @@ message PluginGroupInfoResponse {
   repeated PluginGroupParticipant participants = 4;
   int32 member_count = 5;
   string self_role = 6;
+}
+
+// GroupAdminOp is the membership mutation requested from a plugin.
+enum GroupAdminOp {
+  GROUP_ADMIN_OP_UNSPECIFIED = 0;
+  GROUP_ADMIN_OP_ADD = 1;     // Agregar remote_id al grupo
+  GROUP_ADMIN_OP_REMOVE = 2;  // Quitar remote_id del grupo
+  GROUP_ADMIN_OP_PROMOTE = 3; // Dar rol de admin a remote_id
+  GROUP_ADMIN_OP_DEMOTE = 4;  // Volver a miembro a remote_id
+  GROUP_ADMIN_OP_LEAVE = 5;   // Salir del grupo (remote_id se ignora)
+}
+
+message PluginGroupAdminRequest {
+  string account_id = 1;
+  string chat_id = 2;  // Id del grupo en el proveedor (conversations.server_id)
+  GroupAdminOp op = 3;
+  string remote_id = 4; // Miembro objetivo; vacío para GROUP_ADMIN_OP_LEAVE
+}
+
+// PluginGroupAdminResponse returns the refreshed provider-side snapshot so
+// conduitd can replace its persisted group state after a confirmed mutation.
+message PluginGroupAdminResponse {
+  bool success = 1;
+  string error_message = 2;
+  string title = 3;
+  string description = 4;
+  string avatar_url = 5;
+  repeated PluginGroupParticipant participants = 6;
+  string self_role = 7;
+}
+
+// PluginDirectoryEntry is one contact found in the provider-side directory.
+message PluginDirectoryEntry {
+  string remote_id = 1;
+  string display_name = 2;
+  string phone = 3;
+  string handle = 4;
+  string avatar_url = 5;
+  bool is_known_contact = 6; // Ya existe como contacto guardado en esta cuenta
+}
+
+message PluginSearchDirectoryRequest {
+  string account_id = 1;
+  string query = 2;
+  int32 limit = 3; // Tope de resultados; 0 usa el máximo que fije el plugin
+}
+
+message PluginSearchDirectoryResponse {
+  repeated PluginDirectoryEntry entries = 1;
+  string error_message = 2; // No vacío cuando el proveedor rechazó la búsqueda
+}
+
+// GroupMemberRole values used by SetGroupMemberRoleRequest.role:
+// "admin" promotes a member and "member" demotes an admin.
+
+message AddGroupMemberRequest {
+  string conversation_id = 1;
+  string contact_id = 2; // Contacto guardado de origen; vacío si viene del directorio
+  string remote_id = 3;  // Id del usuario en el proveedor
+  string display_name = 4;
+}
+
+message RemoveGroupMemberRequest {
+  string conversation_id = 1;
+  string remote_id = 2;
+}
+
+message SetGroupMemberRoleRequest {
+  string conversation_id = 1;
+  string remote_id = 2;
+  string role = 3; // "admin" para promover, "member" para degradar
+}
+
+message LeaveGroupRequest {
+  string conversation_id = 1;
+}
+
+// DirectoryEntry is one provider-directory candidate as served to clients.
+message DirectoryEntry {
+  string remote_id = 1;
+  string contact_id = 2; // Contacto unificado vinculado, vacío si no se pudo resolver
+  string display_name = 3;
+  string phone = 4;
+  string handle = 5;
+  string avatar_url = 6;
+  bool is_known_contact = 7;
+}
+
+message SearchDirectoryRequest {
+  string account_id = 1;
+  string query = 2;
+  int32 limit = 3;
+}
+
+message SearchDirectoryResponse {
+  repeated DirectoryEntry entries = 1;
+  string error = 2; // No vacío cuando el directorio no está disponible; los contactos guardados siguen funcionando
 }

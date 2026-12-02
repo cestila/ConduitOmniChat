@@ -58,6 +58,9 @@ type Conversation struct {
 	AvatarURL       string    `json:"avatar_url,omitempty"`
 	Position        int       `json:"position,omitempty"`    // Orden en que el servidor publica el canal
 	Description     string    `json:"description,omitempty"` // Descripción o tema del grupo
+	// LeftAt marca el momento en que se salió del grupo (nil = todavía se participa).
+	// Sólo lo escribe storage.MarkConversationLeft: un re-sync de la conversación no lo toca.
+	LeftAt *time.Time `json:"left_at,omitempty"`
 }
 
 // Roles de un participante de grupo. Se guardan como texto para que un proveedor

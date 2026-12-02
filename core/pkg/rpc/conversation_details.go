@@ -174,6 +174,13 @@ func (s *Server) conversationAccountID(ctx context.Context, conv *conduitv1.Prot
 // groupInfoClient devuelve el cliente del plugin dueño del grupo. El segundo valor
 // indica si el plugin declara la capacidad group_info y está corriendo.
 func (s *Server) groupInfoClient(provider string) (conduitv1.PluginServiceClient, bool) {
+	return s.pluginClientFor(provider, pluginsdk.CapabilityGroupInfo)
+}
+
+// pluginClientFor devuelve el cliente del plugin del proveedor junto con la marca de
+// si declara la capacidad pedida. Una capacidad ausente nunca se consulta: el panel
+// prefiere no ofrecer la acción antes que fallar con el error del proveedor.
+func (s *Server) pluginClientFor(provider, capability string) (conduitv1.PluginServiceClient, bool) {
 	if s.plugins == nil || provider == "" {
 		return nil, false
 	}
@@ -181,7 +188,7 @@ func (s *Server) groupInfoClient(provider string) (conduitv1.PluginServiceClient
 	if !ok || inst == nil || inst.RPC == nil {
 		return nil, false
 	}
-	return inst.RPC, hasCapability(inst.Manifest, pluginsdk.CapabilityGroupInfo)
+	return inst.RPC, hasCapability(inst.Manifest, capability)
 }
 
 func (s *Server) hasGroupInfoCapability(provider string) bool {
@@ -219,12 +226,23 @@ func (s *Server) refreshGroupDetails(ctx context.Context, conv *conduitv1.ProtoC
 		return "", fmt.Errorf("el plugin %q devolvió una respuesta vacía", provider)
 	}
 
-	if err := s.db.UpdateGroupMetadata(ctx, conv.GetId(), info.GetTitle(), info.GetDescription(), info.GetAvatarUrl()); err != nil {
+	if err := s.persistGroupSnapshot(ctx, conv, provider, accountID,
+		info.GetTitle(), info.GetDescription(), info.GetAvatarUrl(), info.GetParticipants()); err != nil {
 		return "", err
 	}
+	return normalizeParticipantRole(info.GetSelfRole()), nil
+}
 
-	participants := make([]domain.GroupParticipant, 0, len(info.GetParticipants()))
-	for _, p := range info.GetParticipants() {
+// persistGroupSnapshot guarda la foto que reportó el proveedor: metadatos primero y el
+// snapshot de miembros después. Es el único camino de escritura del snapshot, así un
+// refresco de GetGroupInfo y una mutación confirmada dejan el mismo estado local.
+func (s *Server) persistGroupSnapshot(ctx context.Context, conv *conduitv1.ProtoConversation, provider, accountID, title, description, avatarURL string, pluginParticipants []*conduitv1.PluginGroupParticipant) error {
+	if err := s.db.UpdateGroupMetadata(ctx, conv.GetId(), title, description, avatarURL); err != nil {
+		return err
+	}
+
+	participants := make([]domain.GroupParticipant, 0, len(pluginParticipants))
+	for _, p := range pluginParticipants {
 		remoteID := strings.TrimSpace(p.GetRemoteId())
 		// Un miembro sin identificador no se puede vincular ni accionar: se omite en
 		// lugar de tirar abajo el panel completo del grupo.
@@ -249,10 +267,7 @@ func (s *Server) refreshGroupDetails(ctx context.Context, conv *conduitv1.ProtoC
 		participants = append(participants, participant)
 	}
 
-	if err := s.db.ReplaceParticipants(ctx, conv.GetId(), participants); err != nil {
-		return "", err
-	}
-	return normalizeParticipantRole(info.GetSelfRole()), nil
+	return s.db.ReplaceParticipants(ctx, conv.GetId(), participants)
 }
 
 // resolveParticipantChannel busca el contacto unificado y el canal 1:1 ya conocidos de

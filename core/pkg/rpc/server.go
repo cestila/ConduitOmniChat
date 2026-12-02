@@ -202,6 +202,13 @@ func (s *Server) SendMessage(ctx context.Context, req *conduitv1.SendMessageRequ
 		return nil, status.Error(codes.InvalidArgument, "conversation_id es obligatorio")
 	}
 
+	// Salió del grupo: el historial sigue legible, pero ya no se puede escribir en él.
+	if s.db != nil {
+		if _, left, err := s.db.ConversationLeftAt(ctx, req.ConversationId); err == nil && left {
+			return nil, status.Error(codes.FailedPrecondition, "saliste de este grupo: no se pueden enviar mensajes")
+		}
+	}
+
 	attachments, err := resolveOutgoingAttachments(req.GetAttachments())
 	if err != nil {
 		return nil, err
