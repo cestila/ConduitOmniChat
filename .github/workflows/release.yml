@@ -75,20 +75,43 @@ jobs:
       - name: package
         run: npx electron-builder ${{ matrix.builder }} --publish never
         working-directory: gui
-      - uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@v4
         with:
-          files: |
+          name: electron-${{ matrix.os }}
+          if-no-files-found: ignore
+          overwrite: true
+          path: |
             gui/dist/*.AppImage
             gui/dist/*.tar.gz
             gui/dist/*.exe
             gui/dist/latest*.yml
+
+  # Un solo job publica los binarios de escritorio. Las legs del matrix sólo
+  # construyen y suben artifacts: antes cada una llamaba a action-gh-release a la
+  # vez, y la primera en finalizar dejaba a las demás con
+  # `Validation Failed: already_exists`, perdiendo sus assets en un release draft
+  # huérfano (pasó en v0.4.0, que se publicó sin AppImage).
+  # Depende también de `goreleaser` para que el release ya exista cuando este job
+  # sube, y así nadie compite por crearlo.
+  publish-electron:
+    needs: [goreleaser, electron]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          overwrite_files: true
 
   # Mantiene binaries.nix al día: recalcula el hash de los artefactos recién
   # publicados y abre el PR de bump, así ningún release necesita trabajo manual.
   # El SRI se calcula con openssl (sha256 + base64), el mismo valor que
   # `nix-prefetch-url --type sha256 | nix hash convert --to sri`, sin instalar Nix.
   nix-hashes:
-    needs: [goreleaser, electron]
+    needs: [goreleaser, publish-electron]
     runs-on: ubuntu-latest
     permissions:
       contents: write
