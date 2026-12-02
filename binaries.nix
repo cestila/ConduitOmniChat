@@ -4,9 +4,9 @@
 # artefactos del tag recién publicado (job `nix-hashes`) y abre el PR de bump.
 # Ver docs/RELEASING.md.
 {
-  version = "0.3.0";
+  version = "0.4.0";
   # Conduit-<version>.AppImage
-  appImageHash = "sha256-jkhQckwoymQ7gg+19FzzQofD8ZyTSc96DIEiD49lM84=";
+  appImageHash = "sha256-ESPViHOl9cDtkjd5/Vg+eEbhEKPv75cK5Q93ilv4+/I=";
   # conduitd_<version>_linux_amd64.tar.gz
-  conduitdHash = "sha256-YEaCB+l2ZCf01r0h+dPfSRkX1GlmOgGTMJaLMWzT4Qs=";
+  conduitdHash = "sha256-o0ITY1927EYgbmLzY9j4B+qO9YHWg64aoRlpgT8WUDM=";
 }
