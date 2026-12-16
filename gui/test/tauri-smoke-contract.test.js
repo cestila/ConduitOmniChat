@@ -43,6 +43,9 @@ async function runSmokeWorld(options = {}) {
   const recorderOptions = [];
   const stoppedTracks = [];
   const timerDelays = [];
+  const clearedTimers = [];
+  let timerSeq = 0;
+  let lastRecorder = null;
   let reportResolve;
   const reportCalled = new Promise((resolve) => { reportResolve = resolve; });
 
@@ -54,7 +57,9 @@ async function runSmokeWorld(options = {}) {
     constructor(stream, recorderOpts) {
       this.stream = stream;
       this.recorderOpts = recorderOpts;
+      this.mimeType = options.recorderMimeType || '';
       this.state = 'inactive';
+      lastRecorder = this;
       recorderOptions.push(recorderOpts);
     }
     start(timeslice) {
@@ -75,10 +80,21 @@ async function runSmokeWorld(options = {}) {
     console: { log() {}, warn() {}, error() {} },
     setTimeout(fn, delay) {
       timerDelays.push(delay);
+      const id = ++timerSeq;
+      if (options.errorOnTimeout) {
+        // Dispara onerror como lo haría el pipeline de media: después de que el
+        // harness registró el handler y programó el timer de RECORD_MS.
+        Promise.resolve().then(() => {
+          if (lastRecorder && typeof lastRecorder.onerror === 'function') {
+            lastRecorder.onerror({ error: options.errorOnTimeout });
+          }
+        });
+        return id;
+      }
       fn();
-      return 1;
+      return id;
     },
-    clearTimeout() {},
+    clearTimeout(id) { clearedTimers.push(id); },
     MediaRecorder,
     navigator: {
       mediaDevices: {
@@ -114,6 +130,7 @@ async function runSmokeWorld(options = {}) {
     recorderOptions,
     stoppedTracks,
     timerDelays,
+    clearedTimers,
   };
 }
 
@@ -179,6 +196,30 @@ async function run() {
     emptyPayload.ok === false && emptyPayload.bytes === 0 &&
       typeof emptyPayload.error === 'string' && emptyPayload.error.length > 0,
     JSON.stringify(emptyPayload));
+
+  const fallback = await runSmokeWorld({
+    supported: [],
+    recorderMimeType: 'audio/x-matroska',
+    bytes: 1024,
+  });
+  const fallbackPayload = fallback.report.payload;
+  check('si ningún candidato es soportado, cae al mimeType real de MediaRecorder',
+    fallbackPayload.chosenMime === 'audio/x-matroska' &&
+      fallbackPayload.supportedMimes.length === 0 &&
+      fallback.recorderOptions[0] === undefined &&
+      fallbackPayload.ok === true && fallbackPayload.bytes === 1024,
+    JSON.stringify({ payload: fallbackPayload, opts: fallback.recorderOptions }));
+
+  const errored = await runSmokeWorld({
+    supported: [candidates[0]],
+    errorOnTimeout: Object.assign(new Error('encoder failed'), { name: 'EncodingError' }),
+  });
+  const erroredPayload = errored.report.payload;
+  check('si MediaRecorder.onerror dispara, reporta ok:false y limpia el timer de 2 s',
+    erroredPayload.ok === false && erroredPayload.bytes === 0 &&
+      typeof erroredPayload.error === 'string' && erroredPayload.error.includes('encoder failed') &&
+      errored.clearedTimers.includes(1),
+    JSON.stringify({ payload: erroredPayload, cleared: errored.clearedTimers }));
 
   finish();
 }

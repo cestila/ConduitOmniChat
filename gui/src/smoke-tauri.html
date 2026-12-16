@@ -81,26 +81,49 @@
       try {
         var options = report.chosenMime ? { mimeType: report.chosenMime } : undefined;
         var recorder = new MediaRecorder(stream, options);
+        if (!report.chosenMime && typeof recorder.mimeType === 'string' && recorder.mimeType) {
+          report.chosenMime = recorder.mimeType;
+        }
         var bytes = 0;
 
         // Solo se acumula el tamaño de los chunks: los bytes de audio nunca se
         // guardan ni se envían a Rust.
         await new Promise(function (resolve, reject) {
+          var timer = null;
+          var settled = false;
+          function clearTimer() {
+            if (timer !== null) {
+              clearTimeout(timer);
+              timer = null;
+            }
+          }
+          function done() {
+            if (settled) return;
+            settled = true;
+            clearTimer();
+            resolve();
+          }
+          function fail(err) {
+            if (settled) return;
+            settled = true;
+            clearTimer();
+            reject(err);
+          }
           recorder.ondataavailable = function (event) {
             if (event && event.data && typeof event.data.size === 'number' && event.data.size > 0) {
               bytes += event.data.size;
             }
           };
           recorder.onerror = function (event) {
-            reject((event && event.error) || new Error('media_recorder_error'));
+            fail((event && event.error) || new Error('media_recorder_error'));
           };
-          recorder.onstop = function () { resolve(); };
+          recorder.onstop = function () { done(); };
           recorder.start(100);
-          setTimeout(function () {
+          timer = setTimeout(function () {
             try {
               if (recorder.state !== 'inactive') recorder.stop();
-              else reject(new Error('recorder_inactive_before_stop'));
-            } catch (err) { reject(err); }
+              else fail(new Error('recorder_inactive_before_stop'));
+            } catch (err) { fail(err); }
           }, RECORD_MS);
         });
 

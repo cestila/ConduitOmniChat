@@ -58,6 +58,63 @@ scripts `build:*`, que no se tocan.
   `CONDUIT_SMOKE_OUT` (default `/tmp/conduit-smoke.json`) y cierra la app. El
   harness nunca guarda ni envía los bytes de audio: solo suma `chunk.size`.
 
+## Qué agrega T2c (endurecer T2b)
+
+- **Allowlist de `local-media://` (R1-001).** `src/local_media.rs` ya no sirve
+  cualquier path absoluto: `MediaPolicy` (`path_within_media_policy`, función pura
+  testeable) permite solo:
+  - el árbol del directorio de media del daemon
+    (`$HOME/.local/share/conduit/media`, `core/cmd/conduitd/main.go:40,137` y
+    `gui/main.js:855`), y
+  - subdirectorios de staging dentro del directorio temporal del sistema con
+    prefijo `conduit-paste-` (`gui/main.js:663`) o `conduit-voice-`
+    (`gui/main.js:678`), no el directorio temporal entero.
+
+  `resolve_media_path` rechaza además symlinks (de archivo o de directorio, y
+  por lo tanto escapes fuera de la allowlist), archivos no regulares (FIFO,
+  dispositivos, directorios) y archivos por encima de la cota de tamaño.
+  Cualquier rechazo responde `404 FILE_NOT_FOUND`.
+- **Escritura del reporte smoke sin seguir symlinks (R1-002).** `smoke.rs`
+  escribe con `OpenOptions::create_new` (`O_CREAT|O_EXCL`): si el path ya existe
+  —incluido un symlink— falla con `smoke_report_write_failed: <path>: ...` y no
+  toca el destino. El procedimiento manual ya borraba
+  `/tmp/conduit-smoke.json` antes de correr; si se cambia `CONDUIT_SMOKE_OUT` a
+  un path existente, el harness falla en lugar de truncarlo.
+- **Permiso de micrófono y iframes de terceros (R1-003).** Verificado en
+  `tauri 2.13.1` / `wry 0.58.2`: `WebviewBuilder::on_permission_request` entrega
+  `(Webview<R>, PermissionKind)` y `Webview::url()` es la URL top-level; wry
+  solo pasa `PermissionKind` al handler
+  (`with_permission_handler(Fn(PermissionKind) -> PermissionResponse)`) y
+  `WebKitUserMediaPermissionRequest` no expone frame ni origen. **No hay señal
+  por frame**, así que el handler no puede distinguir un iframe de terceros.
+  Mitigación implementada (defensa en profundidad, sin tocar el renderer):
+  `src/permissions.rs` expone `SUBFRAME_MEDIA_GUARD_SCRIPT`
+  (`shim/subframe-media-guard.js`) y `main.rs` lo inyecta con
+  `initialization_script_for_all_frames`; en cualquier frame donde
+  `window.top !== window` reemplaza `navigator.mediaDevices.getUserMedia`,
+  `getDisplayMedia` y los `getUserMedia` legacy por un rechazo
+  `NotAllowedError`. En el frame principal no hace nada. El gap residual está en
+  «Límites conocidos».
+- **Tests del round-trip HTTP (R3-001).** `local_media.rs` construye
+  `tauri::http::Request` reales: URI → 200 con `Content-Type`/`Content-Length`
+  exactos, 404 para archivo inexistente, path fuera de la allowlist, traversal,
+  esquema incorrecto, NUL y percent-encoding inválido, más directorio, symlink
+  (archivo y directorio) y cota de tamaño. `smoke.rs` testea la escritura nueva,
+  el fallo con destino existente y el no-seguir-symlink.
+- **Forma de URL aceptada por `http::Uri`.** `local_media_url_to_path` acepta
+  también `local-media://localhost/<path>` (además de
+  `local-media://<encodeURIComponent(path)>`): `http::Uri` exige authority no
+  vacía y rechaza `%2F` en ella, así que la forma que emite el renderer no puede
+  construirse como `Request` (ver «Límites conocidos»).
+- **Harness de smoke (R3-002).** `gui/src/smoke-tauri.html` cae al
+  `recorder.mimeType` real cuando ningún candidato de `isTypeSupported` es
+  soportado, y llama `clearTimeout` del timer de 2 s cuando `onerror` dispara
+  (sin rechazar dos veces).
+- **Cota de tamaño y lectura acotada (R4-001).** `MAX_MEDIA_BYTES = 64 MiB`: un
+  archivo más grande responde 404 y la lectura usa `Read::take(max_bytes + 1)`,
+  así que nunca se leen más de `max_bytes + 1` bytes aunque el archivo crezca
+  entre `metadata` y `read`. No hay `Range`/streaming.
+
 ## Archivos
 
 | Ruta | Qué es |
@@ -66,10 +123,11 @@ scripts `build:*`, que no se tocan.
 | `src/main.rs` | Arranque: registra `conduit` y `smoke_report`, el protocolo `local-media://`, el handler de permisos y construye la ventana `main` con el initialization script del shim (o `smoke-tauri.html` en modo smoke). |
 | `src/dispatcher.rs` | Tabla de ruteo por canal (dueños `t2-window` / `t3-daemon` / `t4-io`) y script de inicialización. |
 | `src/permissions.rs` | Política pura de permisos de webview (`media_permission_allowed`, `origin_from_url`, `permission_response_for`) y tests. |
-| `src/local_media.rs` | Mapping puro URL→path de `local-media://`, rechazo de traversal/encoding inválido y respuesta del protocolo. |
+| `src/local_media.rs` | Mapping puro URL→path de `local-media://` (forma del renderer y `localhost`), allowlist de directorios (`MediaPolicy`), rechazo de symlinks/no-regulares/cota y respuesta del protocolo. |
 | `src/smoke.rs` | Detección de modo smoke, path de salida (`CONDUIT_SMOKE_OUT`) y escritura del reporte JSON. |
 | `../src/smoke-tauri.html` | Harness de smoke que prueba MIME, `getUserMedia`, graba ~2 s y llama `smoke_report`. |
 | `shim/channels.json` | **Fuente única versionada** del mapa método→canal→aridad→dueño. La consumen el shim JS y el dispatcher Rust (`include_str!`). |
+| `shim/subframe-media-guard.js` | Guardia inyectada en todos los frames (T2c, R1-003): rechaza captura de micrófono/pantalla en subframes. |
 | `shim/conduit-shim.js` | Shim de `window.conduitAPI`; cargable en Node (`require`) y autoinstalable en la webview. |
 | `tauri.conf.json` | Config v2: ventana `main` con `create: false` (la crea Rust para poder inyectar el initialization script), `withGlobalTauri: true`, `frontendDist: "../src"`, `dragDropEnabled: false`. |
 | `capabilities/default.json` | Permisos de la ventana `main`: `core:default` (eventos del núcleo). |
@@ -182,7 +240,15 @@ se verifica con `node test/tauri-smoke-contract.test.js` (incluido en
 `cd gui && npm test`): evalúa el script inline de `smoke-tauri.html` en un
 contexto `vm` y comprueba la lista de MIME idéntica al renderer,
 `getUserMedia({audio:true})`, la grabación de ~2 s, el payload exacto de
-`smoke_report` y los caminos de error.
+`smoke_report`, el fallback al `recorder.mimeType` cuando ningún candidato es
+soportado, el `clearTimeout` ante `onerror` y los caminos de error.
+
+La guardia de subframes (T2c, R1-003) se verifica con
+`node test/tauri-subframe-guard.test.js` (también en `cd gui && npm test`):
+evalúa `shim/subframe-media-guard.js` en `vm` y comprueba que el frame
+principal conserva `getUserMedia` intacto, que en un subframe
+`getUserMedia`/`getDisplayMedia`/legacy se rechazan con `NotAllowedError`, y que
+`main.rs` la inyecta con `initialization_script_for_all_frames`.
 
 El test del shim comprueba, a través del módulo `shim/conduit-shim.js`:
 
@@ -223,8 +289,34 @@ El test del shim comprueba, a través del módulo `shim/conduit-shim.js`:
   para eso). Lo resuelve T4.
 - `conduit:flashFrame` no tiene equivalente directo (ver L4 del plan); el shim
   conserva el método y responde `unimplemented_channel`.
-- `local-media://` responde archivos completos sin `Range`/streaming (suficiente
-  para el smoke; el playback largo de audio/video se valida en T5).
+- `local-media://` responde archivos completos sin `Range`/streaming: el cuerpo
+  completo se lee en memoria con cota de `MAX_MEDIA_BYTES` (64 MiB) y lo que
+  exceda la cota responde 404. Sin `Range` no hay seeking en audio/video largos
+  (se valida en T5).
+- `local-media://` solo sirve desde `$HOME/.local/share/conduit/media` y los
+  staging `conduit-paste-*`/`conduit-voice-*` del directorio temporal. Los
+  adjuntos elegidos por el usuario con `conduit:pickFiles` (paths arbitrarios)
+  quedan fuera de la allowlist y responden 404 hasta que T4 los copie a un
+  directorio permitido o amplíe la política con consentimiento explícito.
+- **Gap de URL de `local-media://` (T4):** `http::Uri` (el parser que usa wry
+  para construir el `Request`) exige authority no vacía y rechaza `%2F` en ella,
+  así que `local-media://<encodeURIComponent(absPath)>` —la forma que emite
+  `gui/src/app.js:5742-5745,5778`— no puede parsearse como `Request` y el
+  protocolo no puede servirla en Tauri aunque `local_media_url_to_path` la
+  entienda. El handler ya acepta `local-media://localhost/<path>` (forma
+  válida para `http::Uri`); T4 debe cambiar la URL que emite el renderer (o
+  reescribirla en el shell) y verificar mayúsculas/normalización de host.
+- **Gap residual de R1-003:** el handler `on_permission_request` sigue
+  decidiendo solo por la URL top-level (`webview.url()`), porque la API no
+  expone el frame. La guardia JS por frame es defensa en profundidad (rechaza
+  `getUserMedia`/`getDisplayMedia` en subframes antes de que corra el script de
+  la página), pero no es un chequeo de frame en el handler de permisos: un
+  subframe que ejecute captura sin pasar por esas APIs (o un motor que no
+  inyecte el script en todos los frames) no queda cubierto por ella. Además,
+  WebKit aplica su Permissions Policy por defecto: los iframes de terceros del
+  renderer (`allow="autoplay; encrypted-media; picture-in-picture; fullscreen"`,
+  `gui/src/app.js:6573`) no incluyen `microphone`, así que el motor ya bloquea
+  la captura en ellos. Se validará en el smoke/T5 con un iframe real.
 - `MediaRecorder`/`getUserMedia`: permiso en Rust y `enable-media-stream` están
   implementados en T2b; el MIME real y la disponibilidad de códecs dependen de
   WebKitGTK/GStreamer en la máquina (se validan con el smoke y se empaquetan en

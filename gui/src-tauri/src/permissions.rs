@@ -4,9 +4,25 @@
 //! responder el permiso desde Rust. La decisión se concentra en funciones puras
 //! testeables (`media_permission_allowed`, `origin_from_url`,
 //! `permission_response_for`); el handler de Tauri solo las invoca.
+//!
+//! Límite real de la API (R1-003, verificado en tauri 2.13.1 / wry 0.58.2):
+//! `WebviewBuilder::on_permission_request` entrega `(Webview<R>, PermissionKind)`
+//! y `Webview::url()` es la URL del documento top-level; wry solo pasa
+//! `PermissionKind` al handler (`with_permission_handler(Fn(PermissionKind) -> ..)`)
+//! y `WebKitUserMediaPermissionRequest` no expone frame ni origen. No hay, por
+//! tanto, señal por frame: un iframe de terceros que pida el micrófono vería el
+//! mismo `PermissionKind::Microphone` que el frame propio. La mitigación es
+//! `SUBFRAME_MEDIA_GUARD_SCRIPT`, inyectada en todos los frames con
+//! `initialization_script_for_all_frames`, que rechaza la captura fuera del
+//! frame principal. El gap residual está documentado en `README.md`.
 
 use tauri::webview::{PermissionKind, PermissionResponse};
 use tauri::Url;
+
+/// Script inyectado en todos los frames (`initialization_script_for_all_frames`):
+/// en subframes reemplaza `getUserMedia`/`getDisplayMedia` por un rechazo
+/// `NotAllowedError`; en el frame principal no hace nada.
+pub const SUBFRAME_MEDIA_GUARD_SCRIPT: &str = include_str!("../shim/subframe-media-guard.js");
 
 /// Decides whether an origin is our own Tauri app origin.
 ///
@@ -112,5 +128,14 @@ mod tests {
             permission_response_for("https://evil.example", PermissionKind::Other),
             PermissionResponse::Deny
         );
+    }
+
+    #[test]
+    fn subframe_guard_script_is_wired_for_all_frames() {
+        let script = SUBFRAME_MEDIA_GUARD_SCRIPT;
+        assert!(!script.trim().is_empty());
+        assert!(script.contains("window.top"));
+        assert!(script.contains("getUserMedia"));
+        assert!(script.contains("NotAllowedError"));
     }
 }

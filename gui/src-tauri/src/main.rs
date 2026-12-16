@@ -79,6 +79,10 @@ fn main() {
                     permissions::permission_response_for(&origin, kind)
                 })
                 .initialization_script(dispatcher::initialization_script())
+                // R1-003: el handler de permisos no distingue frames (solo ve la
+                // URL top-level); esta guardia se inyecta en todos los frames y
+                // rechaza la captura fuera del frame principal.
+                .initialization_script_for_all_frames(permissions::SUBFRAME_MEDIA_GUARD_SCRIPT)
                 .build()?;
 
             // WebKitGTK exige `enable-media-stream` para que getUserMedia
