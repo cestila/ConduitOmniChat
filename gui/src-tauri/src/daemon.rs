@@ -17,7 +17,7 @@
 //! Tampoco se reproduce el `cwd` distinto: JS usa `path.dirname(bin)`, igual que
 //! este port.
 
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -776,19 +776,31 @@ fn send_kill(state: &State, _pid: u32) {
 
 fn spawn_log_reader<R: Read + Send + 'static>(reader: R, stream: LogStream) {
     thread::spawn(move || {
-        for line in BufReader::new(reader).lines() {
-            let line = match line {
-                Ok(line) => line,
-                Err(_) => break,
-            };
-            let text = line.trim();
-            let formatted = log_line(stream, text);
-            match stream {
-                LogStream::Stdout => println!("{}", formatted),
-                LogStream::Stderr => eprintln!("{}", formatted),
-            }
+        let (out, err) = (std::io::stdout(), std::io::stderr());
+        match stream {
+            LogStream::Stdout => forward_log_lines(reader, stream, &mut out.lock()),
+            LogStream::Stderr => forward_log_lines(reader, stream, &mut err.lock()),
         }
     });
+}
+
+/// Decodifica con `from_utf8_lossy`: un byte no UTF-8 (p. ej. un path Unix
+/// arbitrario en un log de `conduitd`) no debe cortar la lectura ni cerrar el
+/// pipe del hijo; los errores de escritura se ignoran en vez de paniquear.
+fn forward_log_lines<R: Read, W: Write>(reader: R, stream: LogStream, out: &mut W) {
+    let (mut reader, mut buf) = (BufReader::new(reader), Vec::new());
+    loop {
+        buf.clear();
+        match reader.read_until(b'\n', &mut buf) {
+            Ok(0) | Err(_) => return,
+            Ok(_) => {}
+        }
+        let bytes: &[u8] = &buf;
+        let line = bytes.strip_suffix(b"\n").unwrap_or(bytes);
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        let text = String::from_utf8_lossy(line);
+        let _ = writeln!(out, "{}", log_line(stream, text.trim()));
+    }
 }
 
 /// Cosecha el hijo y aplica la transición de salida. Cosecha solo el pid que
@@ -1519,5 +1531,26 @@ mod tests {
         assert_eq!(mgr.stop(), stop_done_response());
         assert!(wait_until_dead(second_pid, Duration::from_secs(2)));
         drop(listener);
+    }
+
+    #[test]
+    fn log_reader_keeps_forwarding_after_a_non_utf8_line() {
+        let dir = TempDir::new("loglossy");
+        let bin = fake_binary(dir.path(), "noisy", "printf 'ruta: /tmp/caf\\377\\nlinea valida\\n'");
+        let mut child = Command::new(&bin).stdout(Stdio::piped()).spawn().unwrap();
+        let (mut sink, mut reader) = (Vec::new(), BufReader::new(child.stdout.take().unwrap()));
+        forward_log_lines(&mut reader, LogStream::Stdout, &mut sink);
+        let out = String::from_utf8(sink).unwrap();
+        // La línea no UTF-8 se convierte con pérdida y el lector sigue leyendo:
+        // el hijo pudo terminar de escribir (sin SIGPIPE).
+        assert!(child.wait().unwrap().success());
+        assert_eq!(
+            out.lines().collect::<Vec<_>>(),
+            vec!["[conduitd] ruta: /tmp/caf\u{FFFD}", "[conduitd] linea valida"]
+        );
+        // Un sink que falla al escribir (archivo abierto en solo-lectura) no
+        // debe entrar en pánico.
+        let mut ro = std::fs::File::open(dir.path().join("noisy")).unwrap();
+        forward_log_lines(&b"linea\ndos\n"[..], LogStream::Stderr, &mut ro);
     }
 }
