@@ -1,18 +1,22 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod daemon;
 mod dispatcher;
 mod local_media;
 mod permissions;
 mod smoke;
 
 use serde_json::Value;
-use tauri::{AppHandle, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 /// Comando genérico único del contrato `window.conduitAPI`: todos los canales
-/// entran por acá con su nombre y sus argumentos posicionales.
+/// entran por acá con su nombre y sus argumentos posicionales. Corre en el pool
+/// de bloqueo porque los canales `t3-daemon` esperan al puerto del daemon.
 #[tauri::command]
-fn conduit(window: WebviewWindow, channel: String, args: Value) -> Result<Value, String> {
-    dispatcher::dispatch(&window, &channel, &args)
+async fn conduit(window: WebviewWindow, channel: String, args: Value) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || dispatcher::dispatch(&window, &channel, &args))
+        .await
+        .map_err(|err| err.to_string())?
 }
 
 /// Reporte del harness de smoke (T2b): escribe solo metadata a
@@ -85,6 +89,40 @@ fn main() {
                 .initialization_script_for_all_frames(permissions::SUBFRAME_MEDIA_GUARD_SCRIPT)
                 .build()?;
 
+            // Ciclo de vida del daemon (T3): mismo arranque que `gui/main.js:870-891`.
+            let handle = app.handle().clone();
+            let manager = std::sync::Arc::new(daemon::DaemonManager::with_on_exit(
+                daemon::DaemonConfig::for_app(&handle),
+                Some(std::sync::Arc::new(move |outcome| {
+                    if outcome.notifies_renderer() {
+                        // Mismo evento que `mainWindow.webContents.send('conduit:daemon-exit', ...)`.
+                        let payload = serde_json::json!({
+                            "code": outcome.code,
+                            "signal": outcome.signal,
+                        });
+                        let _ = handle.emit("conduit:daemon-exit", payload);
+                    }
+                })),
+            ));
+            app.manage(daemon::DaemonState(manager.clone()));
+            if !smoke_mode {
+                std::thread::spawn(move || match manager.start() {
+                    Ok(result) => {
+                        if let Some(pid) = result.get("pid").and_then(Value::as_u64) {
+                            println!("{}", daemon::startup_spawned_log(pid as u32));
+                        } else {
+                            let port = result
+                                .get("port")
+                                .and_then(Value::as_u64)
+                                .unwrap_or(daemon::DEFAULT_PORT as u64)
+                                as u16;
+                            println!("{}", daemon::startup_external_log(port));
+                        }
+                    }
+                    Err(err) => eprintln!("{}", daemon::startup_error_log(&err)),
+                });
+            }
+
             // WebKitGTK exige `enable-media-stream` para que getUserMedia
             // funcione; el permiso en sí lo decide on_permission_request.
             #[cfg(target_os = "linux")]
@@ -97,6 +135,15 @@ fn main() {
 
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running the Conduit Tauri shell");
+        .build(tauri::generate_context!())
+        .expect("error while building the Conduit Tauri shell")
+        .run(|app_handle, event| {
+            // Equivalente a `before-quit`/`window-all-closed` de `gui/main.js`:
+            // si el shell es dueño del daemon, lo detiene al salir.
+            if let RunEvent::Exit = event {
+                if let Some(state) = app_handle.try_state::<daemon::DaemonState>() {
+                    state.0.stop();
+                }
+            }
+        });
 }

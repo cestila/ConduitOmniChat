@@ -5,7 +5,9 @@
 //! equivalente a `gui/main.js:623-634`); el resto de los canales pertenece a
 //! tareas posteriores y responde `Err("unimplemented_channel: <channel>")`:
 //!
-//! - `t3-daemon`: ciclo de vida del daemon (`daemon-manager.js` → sidecar).
+//! - `t3-daemon`: ciclo de vida del daemon (`daemon-manager.js` → sidecar), en
+//!   `src/daemon.rs`; T3 implementa `conduit:getDaemonInfo`,
+//!   `conduit:restartDaemon` y `conduit:restartApp`.
 //! - `t4-io`: cliente gRPC (`conduit-client.js`), fs, diálogo y updater.
 //!
 //! Un canal desconocido (no listado en `channels.json`) también responde
@@ -15,7 +17,9 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use serde_json::Value;
-use tauri::WebviewWindow;
+use tauri::{Manager, WebviewWindow};
+
+use crate::daemon;
 
 const CHANNELS_JSON: &str = include_str!("../shim/channels.json");
 const SHIM_JS: &str = include_str!("../shim/conduit-shim.js");
@@ -37,6 +41,12 @@ pub enum Action {
     WindowMinimize,
     WindowMaximizeToggle,
     WindowClose,
+    /// T3 — `conduit:getDaemonInfo`.
+    DaemonInfo,
+    /// T3 — `conduit:restartDaemon`.
+    DaemonRestart,
+    /// T3 — `conduit:restartApp`.
+    DaemonRestartApp,
     Unimplemented,
 }
 
@@ -61,13 +71,19 @@ fn owners() -> &'static HashMap<String, Owner> {
     })
 }
 
-/// Resuelve un canal del contrato a la acción que implementa T2.
+/// Resuelve un canal del contrato a la acción que lo implementa.
 pub fn route(channel: &str) -> Action {
     match owners().get(channel) {
         Some(Owner::ShellWindow) => match channel {
             "window:minimize" => Action::WindowMinimize,
             "window:maximize" => Action::WindowMaximizeToggle,
             "window:close" => Action::WindowClose,
+            _ => Action::Unimplemented,
+        },
+        Some(Owner::Daemon) => match channel {
+            "conduit:getDaemonInfo" => Action::DaemonInfo,
+            "conduit:restartDaemon" => Action::DaemonRestart,
+            "conduit:restartApp" => Action::DaemonRestartApp,
             _ => Action::Unimplemented,
         },
         _ => Action::Unimplemented,
@@ -113,6 +129,9 @@ pub fn dispatch(window: &WebviewWindow, channel: &str, _args: &Value) -> Result<
             .close()
             .map(|_| Value::Null)
             .map_err(|err| err.to_string()),
+        Action::DaemonInfo => daemon::handle_get_daemon_info(window.app_handle()),
+        Action::DaemonRestart => daemon::handle_restart_daemon(window.app_handle()),
+        Action::DaemonRestartApp => daemon::handle_restart_app(window.app_handle()),
         Action::Unimplemented => Err(unimplemented_message(channel)),
     }
 }
@@ -129,9 +148,14 @@ mod tests {
     }
 
     #[test]
-    fn daemon_and_io_channels_stay_unimplemented_in_t2() {
-        assert_eq!(route("conduit:getDaemonInfo"), Action::Unimplemented);
-        assert_eq!(route("conduit:restartDaemon"), Action::Unimplemented);
+    fn daemon_channels_route_to_the_sidecar_actions_in_t3() {
+        assert_eq!(route("conduit:getDaemonInfo"), Action::DaemonInfo);
+        assert_eq!(route("conduit:restartDaemon"), Action::DaemonRestart);
+        assert_eq!(route("conduit:restartApp"), Action::DaemonRestartApp);
+    }
+
+    #[test]
+    fn io_channels_stay_unimplemented_until_t4() {
         assert_eq!(route("conduit:getStatus"), Action::Unimplemented);
         assert_eq!(route("conduit:pickFiles"), Action::Unimplemented);
         assert_eq!(route("conduit:checkAppUpdate"), Action::Unimplemented);

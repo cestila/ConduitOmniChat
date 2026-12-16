@@ -29,8 +29,9 @@ scripts `build:*`, que no se tocan.
     caso implementado en T2, equivalente a `gui/main.js:623-634`
     (`maximize` alterna maximizar/restaurar).
   - `t3-daemon` (ciclo de vida del daemon) y `t4-io` (gRPC, fs, diálogo,
-    updater) más cualquier canal desconocido: `Err("unimplemented_channel: <channel>")`.
-  - Ningún canal inventa comportamiento en T2.
+    updater) más cualquier canal desconocido: `Err("unimplemented_channel: <channel>")`
+    en T2. **T3 ya implementa los tres canales `t3-daemon`** (ver más abajo);
+    `t4-io` sigue sin implementar.
 
 ## Qué agrega T2b (smoke de micrófono en WebKitGTK)
 
@@ -115,13 +116,78 @@ scripts `build:*`, que no se tocan.
   así que nunca se leen más de `max_bytes + 1` bytes aunque el archivo crezca
   entre `metadata` y `read`. No hay `Range`/streaming.
 
+## Qué agrega T3 (sidecar del daemon en Rust)
+
+`src/daemon.rs` porta `gui/daemon-manager.js` (222 líneas) conservando timeouts,
+resolución del binario, transiciones de estado, formas de respuesta y los
+mensajes visibles para el usuario.
+
+- **Constantes idénticas a `daemon-manager.js`:** puerto `50051`, host
+  `127.0.0.1`, probe del puerto `300 ms` (`isPortOpen`), espera de readiness
+  `10_000 ms` con intervalo `150 ms` (`start`), espera de cierre del puerto
+  `3_000 ms` con intervalo `100 ms` (`restart`), `SIGKILL` tras `3_000 ms` de
+  `SIGTERM` (`stop`). Están en `DaemonConfig::default()` y las pinnean los tests
+  (`poll_attempts` da 67 probes para 10000/150 y 30 para 3000/100).
+- **Resolución del binario (`findBinary`)**, mismo orden:
+  1. `binary_path` explícito si existe (`fs.existsSync`, no exige archivo
+     regular).
+  2. `CONDUITD_PATH` si existe (idem).
+  3. Candidatos, nombre por nombre (`conduitd.exe` y `conduitd` en Windows;
+     `conduitd` en el resto) y exigiendo archivo regular (`statSync().isFile()`):
+     `<exe_dir>/../bin/<name>`, `<exe_dir>/bin/<name>`, y si hay resources dir
+     `<resource_dir>/bin/<name>`, `<resource_dir>/<name>`.
+
+  En Tauri `exe_dir` es `std::env::current_exe().parent()` (el `__dirname` de
+  `gui/`) y `resource_dir` es `app.path().resource_dir()` (el
+  `process.resourcesPath` de Electron). La cola de candidatos es la misma que
+  usaba `extraResources: ../bin/conduitd → bin/conduitd` en Electron.
+- **Arranque (`start`):** si el puerto ya está abierto no spawnea nada y
+  devuelve `{ spawned: false, port, external: true }` (`is_owned = false`). Si no,
+  lanza el binario con `cwd = dirname(bin)`, entorno heredado y
+  `stdio = [null, pipe, pipe]`; los lectores de stdout/stderr emiten
+  `[conduitd] <texto>` y `[conduitd:err] <texto>`. Espera a que el puerto abra y
+  devuelve `{ spawned: true, port, pid }`; si vence el timeout detiene el hijo y
+  falla con `Tiempo de espera agotado: conduitd no abrió el puerto <port> en 10s.`
+  Sin binario falla con `No se encontró el binario conduitd en las rutas predeterminadas.`
+- **Parada (`stop`):** sin daemon propio devuelve
+  `{ stopped: false, reason: "not_owned_or_running" }`; si es dueño manda
+  `SIGTERM` y, si no muere en `stop_kill_timeout`, limpia el estado observable y
+  manda `SIGKILL` (`{ stopped: true }`). Se conserva la rareza del JS: el handler
+  de salida lee `isOwned`/`stopping` en el momento de la salida, así que un hijo
+  que muere después del timeout vuelve a registrar el aviso de salida
+  inesperada (`on_child_exit` lo pinnea).
+- **Reinicio (`restart`):** `stop` → espera a que el puerto cierre → `start`.
+  `daemon-manager.js` **no** tiene auto-restart con backoff ante un crash: el
+  único reintento es este `restart()` más el schedule de probes del puerto, así
+  que no se inventó ningún backoff. Un crash solo registra
+  `[DaemonManager] conduitd finalizó inesperadamente con código <code>, señal <signal>`
+  y avisa al renderer.
+- **Ciclo de vida en el shell (`main.rs`):** el `DaemonManager` se registra como
+  estado gestionado (`DaemonState`) en `setup` y `start()` corre en un hilo (no
+  bloquea la ventana); con `--smoke`/`CONDUIT_SMOKE=1` no se arranca el daemon.
+  En `RunEvent::Exit` se llama `stop()`. La salida inesperada emite el evento
+  `conduit:daemon-exit` con `{ code, signal }` a la webview, el mismo nombre que
+  usaba `gui/main.js` (igual que en Electron, `preload.js` no expone un
+  `onDaemonExit`, así que hoy no tiene suscriptor).
+- **Canales `t3-daemon` por el dispatcher genérico** (sin segundo dispatcher):
+  - `conduit:getDaemonInfo` → `Action::DaemonInfo`: `{ isOwned, pid, port, host, isRunning }`
+    (`isRunning` = probe del puerto); sin estado registrado,
+    `{ isOwned: false, isRunning: false, port: 50051 }`.
+  - `conduit:restartDaemon` → `Action::DaemonRestart`: `{ success: true, ...resultado }`
+    o `{ success: false, error }`.
+  - `conduit:restartApp` → `Action::DaemonRestartApp`: detiene el daemon,
+    responde `{ success: true }` y relanza el proceso con `AppHandle::restart()`.
+  - `t4-io` (incluido `conduit:getStatus`, que es gRPC) sigue respondiendo
+    `unimplemented_channel: <channel>`.
+
 ## Archivos
 
 | Ruta | Qué es |
 | --- | --- |
 | `Cargo.toml` / `build.rs` | Crate `conduit-shell` (binario) con `tauri`, `tauri-build` v2 y `webkit2gtk` (Linux, `enable-media-stream`). |
-| `src/main.rs` | Arranque: registra `conduit` y `smoke_report`, el protocolo `local-media://`, el handler de permisos y construye la ventana `main` con el initialization script del shim (o `smoke-tauri.html` en modo smoke). |
+| `src/main.rs` | Arranque: registra `conduit` (en el pool de bloqueo) y `smoke_report`, el protocolo `local-media://`, el handler de permisos, construye la ventana `main` con el initialization script del shim (o `smoke-tauri.html` en modo smoke), arranca el daemon en un hilo y lo detiene en `RunEvent::Exit`. |
 | `src/dispatcher.rs` | Tabla de ruteo por canal (dueños `t2-window` / `t3-daemon` / `t4-io`) y script de inicialización. |
+| `src/daemon.rs` | Sidecar `conduitd` (T3): resolución del binario, schedule de probes, máquina de estados, mensajes exactos, `DaemonManager` (spawn/log/monitor/stop) y handlers de los canales `t3-daemon`. |
 | `src/permissions.rs` | Política pura de permisos de webview (`media_permission_allowed`, `origin_from_url`, `permission_response_for`) y tests. |
 | `src/local_media.rs` | Mapping puro URL→path de `local-media://` (forma del renderer y `localhost`), allowlist de directorios (`MediaPolicy`), rechazo de symlinks/no-regulares/cota y respuesta del protocolo. |
 | `src/smoke.rs` | Detección de modo smoke, path de salida (`CONDUIT_SMOKE_OUT`) y escritura del reporte JSON. |
@@ -250,6 +316,21 @@ principal conserva `getUserMedia` intacto, que en un subframe
 `getUserMedia`/`getDisplayMedia`/legacy se rechazan con `NotAllowedError`, y que
 `main.rs` la inyecta con `initialization_script_for_all_frames`.
 
+El contrato del sidecar (T3) se verifica en dos capas:
+
+- `node test/tauri-daemon-contract.test.js` (también en `cd gui && npm test`):
+  que `src/daemon.rs` existe, que los mensajes exactos de `daemon-manager.js`
+  están en el port, que se conservan los timeouts/`CONDUITD_PATH`, que los tres
+  canales `t3-daemon` se rutean a `Action::DaemonInfo`/`DaemonRestart`/
+  `DaemonRestartApp` en el mismo `dispatch`, que ningún `t4-io` tiene ruta propia
+  y que `main.rs` registra `DaemonState` y detiene el daemon en `RunEvent::Exit`.
+- `cargo test` (21 tests nuevos en `daemon::tests` + los de `dispatcher::tests`):
+  defaults, mensajes exactos, candidatos/resolución del binario, schedule de
+  probes, máquina de estados, formas JSON de los canales y comportamiento con un
+  **binario falso** (`/bin/sh` en un directorio temporal, nunca el `conduitd`
+  real): puerto externo, spawn+stop con `SIGTERM`, timeout con el mensaje exacto,
+  salida inesperada con callback, escalada a `SIGKILL` y `restart`.
+
 El test del shim comprueba, a través del módulo `shim/conduit-shim.js`:
 
 - todo `window.conduitAPI.<m>` usado en `gui/src/app.js` existe en el shim;
@@ -275,15 +356,36 @@ El test del shim comprueba, a través del módulo `shim/conduit-shim.js`:
 
 ## Límites conocidos de T2 (gaps para T2b/T3/T4/T5)
 
-- Todos los canales `conduit:*` responden `unimplemented_channel: <channel>`, así
-  que la app arranca pero no lista conversaciones ni conecta con el daemon hasta
-  T3/T4.
+- Todos los canales `conduit:*` de `t4-io` responden
+  `unimplemented_channel: <channel>`, así que la app lista el estado del daemon
+  (T3) pero todavía no lista conversaciones ni conecta por gRPC hasta T4.
 - `conduit:pickFiles`, `conduit:saveTempAttachment`, `conduit:saveVoiceNote`,
   `conduit:saveAttachmentAs`, `conduit:openPath`, `conduit:openExternal`,
   `conduit:fetchLinkPreview`, `conduit:getAppInfo` y las actualizaciones
   (`checkAppUpdate`/`downloadAppUpdate`/`installAppUpdate`) son T4.
-- `conduit:getDaemonInfo`, `conduit:restartDaemon`, `conduit:restartApp` son T3
-  (sidecar).
+- `conduit:getDaemonInfo`, `conduit:restartDaemon` y `conduit:restartApp` son T3
+  y ya están implementados (sidecar en `src/daemon.rs`). `conduit:getStatus` es
+  T4 (respuesta gRPC), no T3.
+- **T3 — errores de spawn:** si el binario existe pero no se puede ejecutar
+  (`EACCES`/`ENOEXEC`), Node emite `proc.on('error')` y `start()` termina en el
+  mensaje de timeout tras esperar los 10 s; el port registra
+  `[DaemonManager] Error al ejecutar conduitd: <err>` y devuelve el mismo mensaje
+  de timeout sin esperar (no hay hijo que esperar).
+- **T3 — Windows sin `SIGTERM`:** en Unix `stop()` manda `SIGTERM` y escala a
+  `SIGKILL`; en Windows no hay señal equivalente y se usa `Child::kill()`
+  (terminación directa) con la misma espera.
+- **T3 — hijo sin cosechar en el caso patológico:** si `stop()` vence el timeout
+  (estado observable ya limpio, `SIGKILL` enviado) y se llama `restart()` en la
+  misma ventana de ~25 ms antes de que el hilo monitor coseche al hijo, el hijo
+  anterior puede quedar sin `wait()` hasta que termine el proceso del shell.
+- **T3 — `conduit:restartApp` responde antes de relanzar:** en Electron
+  `app.relaunch()` + `app.exit(0)` ocurría antes de resolver el invoke (el
+  renderer solía ver el rechazo); acá se responde `{ success: true }` y 50 ms
+  después se llama `AppHandle::restart()`. La reconexión gRPC tras
+  `restartDaemon` (`connectGrpc()` en `main.js:247`) es parte de T4.
+- **T3 — `conduit:daemon-exit`:** el shell emite el evento con `{ code, signal }`
+  igual que Electron, pero `preload.js` nunca expuso un método para escucharlo;
+  sigue sin consumidor en el renderer.
 - El IPC JSON de Tauri no transporta binarios: `ArrayBuffer`/`Buffer` pasados a
   `saveTempAttachment`/`saveVoiceNote` se pierden (Tauri v2 requiere cuerpo raw
   para eso). Lo resuelve T4.
