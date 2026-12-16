@@ -141,14 +141,17 @@ mensajes visibles para el usuario.
   `gui/`) y `resource_dir` es `app.path().resource_dir()` (el
   `process.resourcesPath` de Electron). La cola de candidatos es la misma que
   usaba `extraResources: ../bin/conduitd → bin/conduitd` en Electron.
-- **Arranque (`start`):** si el puerto ya está abierto no spawnea nada y
-  devuelve `{ spawned: false, port, external: true }` (`is_owned = false`). Si no,
-  lanza el binario con `cwd = dirname(bin)`, entorno heredado y
-  `stdio = [null, pipe, pipe]`; los lectores de stdout/stderr emiten
+- **Arranque (`start`):** si el puerto ya está abierto y el daemon es ajeno no
+  spawnea nada y devuelve `{ spawned: false, port, external: true }`
+  (`is_owned = false`). Si no, lanza el binario con `cwd = dirname(bin)`, entorno
+  heredado y `stdio = [null, pipe, pipe]`; los lectores de stdout/stderr emiten
   `[conduitd] <texto>` y `[conduitd:err] <texto>`. Espera a que el puerto abra y
   devuelve `{ spawned: true, port, pid }`; si vence el timeout detiene el hijo y
   falla con `Tiempo de espera agotado: conduitd no abrió el puerto <port> en 10s.`
   Sin binario falla con `No se encontró el binario conduitd en las rutas predeterminadas.`
+  Si el manager **ya es dueño** de un hijo vivo, `start` no lo pisa ni spawnea
+  un segundo hijo: espera el puerto de ese hijo y devuelve
+  `{ spawned: true, port, pid }` con el pid existente (T3b, R3-003; ver más abajo).
 - **Parada (`stop`):** sin daemon propio devuelve
   `{ stopped: false, reason: "not_owned_or_running" }`; si es dueño manda
   `SIGTERM` y, si no muere en `stop_kill_timeout`, limpia el estado observable y
@@ -162,6 +165,52 @@ mensajes visibles para el usuario.
   que no se inventó ningún backoff. Un crash solo registra
   `[DaemonManager] conduitd finalizó inesperadamente con código <code>, señal <signal>`
   y avisa al renderer.
+
+## Qué agrega T3b (estabilidad de los tests del daemon)
+
+- **Fin del flake de puertos (R3-001).** Los tests ya no usan `free_port()`
+  (`bind("127.0.0.1:0")` → soltar el listener → reusar el puerto): el kernel
+  podía repartir el mismo puerto a dos tests en paralelo, y el probe de
+  readiness de uno veía el listener del otro (`external: true` en vez de spawn,
+  o un `stop()` sin puerto que cerrar). `TestPort::reserve()` entrega un puerto
+  único por test dentro del proceso, en un rango propio (`20_000..28_000`, fuera
+  del rango efímero del kernel), con un offset por pid para que dos
+  `cargo test` en paralelo tampoco choquen. El guard mantiene un listener vivo y
+  el puerto reservado hasta `release()` (handoff) y hasta su `Drop`.
+- **Fin de la carrera `ETXTBSY` (segunda causa, encontrada al correr la suite 8
+  veces).** Los tests ya no escriben scripts ejecutables en discos temporales:
+  escribir un archivo mientras otro test hace `fork()` dejaba el descriptor de
+  escritura abierto en el hijo y el `exec` fallaba con
+  `Text file busy (os error 26)`. El "binario falso" es ahora `/bin/sh -c
+  <script>` vía `binary_path` + `spawn_args` (`fake_command`), sin archivos
+  ejecutables creados en tiempo de test.
+- **Handoff determinista del puerto.** Las hebras que simulan al daemon que abre
+  el puerto ya no esperan un `sleep(200ms)` fijo: `wait_until_spawned()` espera
+  a que `start()` haya spawneado al hijo (o, en `restart`, a un pid nuevo) y
+  recién entonces hace `bind`. Así el probe inicial de `start()` nunca puede ver
+  el puerto abierto por un problema de timing.
+- **`#[cfg(unix)]` en los tests que spawnean (R3-002).** `fake_command`,
+  `wait_until_spawned`, `wait_until_dead` y los tests que dependen de
+  `/bin/sh`/señales POSIX (`start_spawns_*`, `start_times_out_*`,
+  `unexpected_child_exit_*`, `stop_escalates_to_sigkill_*`,
+  `restart_stops_the_port_*`, `log_reader_keeps_forwarding_*` y los dos de T3b)
+  quedan fuera de la compilación en Windows, donde el crate no tiene esos
+  binarios ni `SIGTERM`/`SIGKILL`; los tests de lógica pura y los de puerto
+  externo corren en todas las plataformas.
+- **R3-003 — `start` no pisa un hijo propio.** `claim_start()` devuelve
+  `StartClaim::Owned { pid }` si el manager ya es dueño de un hijo vivo (en vez
+  de limpiar `lifecycle` a `IDLE` y reportar `external: true`, que dejaba al hijo
+  huérfano y hacía que `stop()` respondiera `not_owned_or_running`). Test:
+  `start_keeps_an_already_owned_child_instead_of_overwriting_it`.
+- **R3-004 — `start`/`restart` no bloquean `stop()` durante sus esperas.**
+  `op_lock` ahora solo cubre la fase de decisión/spawn (`claim_start`) y la
+  limpieza del timeout; la espera de readiness (`finish_start` →
+  `wait_for_ready`) y la espera de cierre del puerto en `restart` corren sin el
+  lock. Un `stop()` durante la espera mata al hijo y responde `{ stopped: true }`
+  en milisegundos en vez de quedar encolado hasta 10 s y responder
+  `not_owned_or_running`. `wait_for_ready` además abandona apenas el hijo deja de
+  ser nuestro (stop concurrente o crash) en lugar de agotar el timeout. Test:
+  `stop_during_the_start_readiness_wait_is_not_blocked_and_kills_the_child`.
 - **Ciclo de vida en el shell (`main.rs`):** el `DaemonManager` se registra como
   estado gestionado (`DaemonState`) en `setup` y `start()` corre en un hilo (no
   bloquea la ventana); con `--smoke`/`CONDUIT_SMOKE=1` no se arranca el daemon.
@@ -324,12 +373,15 @@ El contrato del sidecar (T3) se verifica en dos capas:
   canales `t3-daemon` se rutean a `Action::DaemonInfo`/`DaemonRestart`/
   `DaemonRestartApp` en el mismo `dispatch`, que ningún `t4-io` tiene ruta propia
   y que `main.rs` registra `DaemonState` y detiene el daemon en `RunEvent::Exit`.
-- `cargo test` (21 tests nuevos en `daemon::tests` + los de `dispatcher::tests`):
+- `cargo test` (24 tests en `daemon::tests`, 15 en `local_media::tests`, 6 en
+  `permissions::tests`, 5 en `smoke::tests` y 5 en `dispatcher::tests` = 55):
   defaults, mensajes exactos, candidatos/resolución del binario, schedule de
   probes, máquina de estados, formas JSON de los canales y comportamiento con un
-  **binario falso** (`/bin/sh` en un directorio temporal, nunca el `conduitd`
-  real): puerto externo, spawn+stop con `SIGTERM`, timeout con el mensaje exacto,
-  salida inesperada con callback, escalada a `SIGKILL` y `restart`.
+  **binario falso** (`/bin/sh -c <script>`, nunca el `conduitd` real): puerto
+  externo, spawn+stop con `SIGTERM`, timeout con el mensaje exacto, salida
+  inesperada con callback, escalada a `SIGKILL`, `restart`, hijo propio que no
+  se pisa (R3-003) y `stop()` durante la espera de readiness (R3-004). Los tests
+  con binario falso están bajo `#[cfg(unix)]`; los de lógica pura no.
 
 El test del shim comprueba, a través del módulo `shim/conduit-shim.js`:
 
@@ -374,6 +426,16 @@ El test del shim comprueba, a través del módulo `shim/conduit-shim.js`:
 - **T3 — Windows sin `SIGTERM`:** en Unix `stop()` manda `SIGTERM` y escala a
   `SIGKILL`; en Windows no hay señal equivalente y se usa `Child::kill()`
   (terminación directa) con la misma espera.
+- **T3b — `stop()` sigue reteniendo `op_lock` durante su propia espera** (hasta
+  `stop_kill_timeout`, 3 s): un `start()`/`restart()` concurrente espera ese
+  tiempo antes de su fase de decisión. Las esperas largas de `start` (readiness,
+  hasta 10 s) y `restart` (cierre del puerto, hasta 3 s) ya corren sin el lock
+  (R3-004).
+- **T3b — `start()`/`restart()` concurrentes:** al soltar `op_lock` durante la
+  espera de readiness, dos `start()` pueden intercalarse; el segundo ve el hijo
+  ya propio (`claim_start`) y espera el mismo puerto en vez de spawnear otro. Dos
+  `restart()` concurrentes pueden intercalar su stop/start (en
+  `daemon-manager.js` también, porque son async y no tienen exclusión).
 - **T3 — hijo sin cosechar en el caso patológico:** si `stop()` vence el timeout
   (estado observable ya limpio, `SIGKILL` enviado) y se llama `restart()` en la
   misma ventana de ~25 ms antes de que el hilo monitor coseche al hijo, el hijo

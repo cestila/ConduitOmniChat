@@ -491,6 +491,13 @@ pub fn restart_app_response() -> Value {
 
 pub type ExitHandler = Arc<dyn Fn(ExitOutcome) + Send + Sync>;
 
+/// Resultado de la fase de arranque que corre bajo `op_lock`: el puerto ya
+/// atiende (daemon ajeno) o hay un hijo propio al que esperar readiness.
+enum StartClaim {
+    External(Value),
+    Owned { pid: u32 },
+}
+
 struct Inner {
     lifecycle: Lifecycle,
     child: Option<Child>,
@@ -606,29 +613,62 @@ impl DaemonManager {
         false
     }
 
-    pub fn start(&self) -> Result<Value, String> {
-        let _guard = self.state.op_lock.lock().unwrap();
-        self.start_locked()
+    /// Espera a que el puerto abra, abandonando si el hijo `pid` deja de ser
+    /// nuestro (un `stop()` concurrente o un crash): no tiene sentido seguir
+    /// esperando hasta el timeout de 10 s.
+    fn wait_for_ready(&self, pid: u32) -> bool {
+        let config = &self.state.config;
+        let start = Instant::now();
+        while start.elapsed() < config.ready_wait {
+            if self.is_port_open() {
+                return true;
+            }
+            let lifecycle = self.lifecycle();
+            if !(lifecycle.is_owned && lifecycle.pid == Some(pid)) {
+                return false;
+            }
+            thread::sleep(config.ready_interval);
+        }
+        false
     }
 
-    fn start_locked(&self) -> Result<Value, String> {
+    pub fn start(&self) -> Result<Value, String> {
+        let claim = {
+            let _guard = self.state.op_lock.lock().unwrap();
+            self.claim_start()?
+        };
+        self.finish_start(claim)
+    }
+
+    /// Fase de arranque bajo `op_lock`: decide qué hacer y, si hay que spawnear,
+    /// lo hace. No espera readiness (`finish_start` la espera sin el lock).
+    fn claim_start(&self) -> Result<StartClaim, String> {
         let port = self.state.config.port;
 
-        // 1. ¿Ya hay un proceso respondiendo en el puerto?
+        // 1. Si ya somos dueños de un hijo vivo, no se pisa la propiedad ni se
+        //    spawnea un segundo hijo: se espera al que ya tenemos (R3-003).
+        let lifecycle = self.lifecycle();
+        if lifecycle.is_owned {
+            if let Some(pid) = lifecycle.pid {
+                return Ok(StartClaim::Owned { pid });
+            }
+        }
+
+        // 2. ¿Ya hay un proceso respondiendo en el puerto?
         if self.is_port_open() {
             let mut inner = self.state.inner.lock().unwrap();
             inner.lifecycle = Lifecycle::IDLE;
-            return Ok(external_result(port));
+            return Ok(StartClaim::External(external_result(port)));
         }
 
-        // 2. Localizar el binario.
+        // 3. Localizar el binario.
         let bin = self.find_binary().ok_or_else(binary_not_found_message)?;
         let cwd = bin
             .parent()
             .map(Path::to_path_buf)
             .unwrap_or_else(|| PathBuf::from("."));
 
-        // 3. Spawnear con el entorno heredado y stdio ['ignore','pipe','pipe'].
+        // 4. Spawnear con el entorno heredado y stdio ['ignore','pipe','pipe'].
         let mut command = Command::new(&bin);
         command
             .args(&self.state.config.spawn_args)
@@ -667,19 +707,34 @@ impl DaemonManager {
         }
         spawn_monitor(Arc::clone(&self.state), pid);
 
-        // 4. Esperar a que el puerto se abra.
-        let ready = self.wait_for_port(
-            true,
-            self.state.config.ready_wait,
-            self.state.config.ready_interval,
-        );
-        if !ready {
-            let timeout = self.state.config.stop_kill_timeout;
-            self.stop_locked(timeout);
-            return Err(port_timeout_message(port));
+        Ok(StartClaim::Owned { pid })
+    }
+
+    /// Espera la readiness del hijo y limpia si vence el timeout. Corre **sin**
+    /// `op_lock`: con el lock tomado, un `start()` en espera bloqueaba a
+    /// `stop()`/`restart()` hasta 10 s (R3-004).
+    fn finish_start(&self, claim: StartClaim) -> Result<Value, String> {
+        let port = self.state.config.port;
+        let pid = match claim {
+            StartClaim::External(value) => return Ok(value),
+            StartClaim::Owned { pid } => pid,
+        };
+
+        if self.wait_for_ready(pid) {
+            return Ok(spawned_result(port, pid));
         }
 
-        Ok(spawned_result(port, pid))
+        {
+            let _guard = self.state.op_lock.lock().unwrap();
+            // Solo se detiene el hijo si sigue siendo el nuestro: un `stop()`
+            // concurrente ya pudo limpiar el estado y matarlo.
+            let lifecycle = self.lifecycle();
+            if lifecycle.is_owned && lifecycle.pid == Some(pid) {
+                let timeout = self.state.config.stop_kill_timeout;
+                self.stop_locked(timeout);
+            }
+        }
+        Err(port_timeout_message(port))
     }
 
     pub fn stop(&self) -> Value {
@@ -738,15 +793,22 @@ impl DaemonManager {
     }
 
     pub fn restart(&self) -> Result<Value, String> {
-        let _guard = self.state.op_lock.lock().unwrap();
-        self.stop_locked(self.state.config.stop_kill_timeout);
-        // Esperar a que el puerto realmente cierre.
+        {
+            let _guard = self.state.op_lock.lock().unwrap();
+            self.stop_locked(self.state.config.stop_kill_timeout);
+        }
+        // Esperar a que el puerto realmente cierre, también sin `op_lock` para
+        // no bloquear a `stop()`/`start()` (misma razón que en `start`).
         self.wait_for_port(
             false,
             self.state.config.port_close_wait,
             self.state.config.port_close_interval,
         );
-        self.start_locked()
+        let claim = {
+            let _guard = self.state.op_lock.lock().unwrap();
+            self.claim_start()?
+        };
+        self.finish_start(claim)
     }
 }
 
@@ -908,9 +970,9 @@ mod tests {
     use super::*;
     use serde_json::json;
     use std::sync::atomic::{AtomicU64, Ordering};
+    #[cfg(unix)]
     use std::sync::mpsc;
     use std::sync::Mutex;
-    use std::time::Instant;
 
     static SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -947,20 +1009,102 @@ mod tests {
         }
     }
 
-    fn free_port() -> u16 {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        listener.local_addr().unwrap().port()
+    /// Puertos de los tests: rango propio fuera del rango efímero del kernel
+    /// (32768-60999 en Linux) y una reserva por test. Antes cada test hacía
+    /// `bind("127.0.0.1:0")`, soltaba el listener y reusaba el puerto: el kernel
+    /// podía repartir el mismo puerto a dos tests en paralelo y el probe de
+    /// readiness de uno veía el listener del otro (`external: true` en vez de
+    /// spawn, o un `stop()` sin puerto que cerrar) → flake ~50% (R3-001).
+    const TEST_PORT_BASE: u16 = 20_000;
+    const TEST_PORT_SPAN: u16 = 8_000;
+
+    /// Puertos ya entregados en este proceso (nunca se reparten dos veces).
+    static TEST_PORTS_TAKEN: Mutex<Vec<u16>> = Mutex::new(Vec::new());
+
+    /// Reserva de puerto de un test. Mantiene un listener vivo hasta `release()`
+    /// (handoff) para que nadie más lo tome mientras el test arma el escenario,
+    /// y conserva el puerto reservado mientras el guard viva.
+    struct TestPort {
+        port: u16,
+        listener: Option<std::net::TcpListener>,
     }
 
-    fn fake_binary(dir: &Path, name: &str, body: &str) -> PathBuf {
-        let path = dir.join(name);
-        std::fs::write(&path, format!("#!/bin/sh\n{}\n", body)).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    impl TestPort {
+        fn reserve() -> TestPort {
+            let mut taken = TEST_PORTS_TAKEN
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            // Offset por proceso: dos `cargo test` en paralelo no arrancan en el
+            // mismo puerto.
+            let base = (std::process::id() % TEST_PORT_SPAN as u32) as u16;
+            for step in 0..TEST_PORT_SPAN {
+                let port = TEST_PORT_BASE + (base + step) % TEST_PORT_SPAN;
+                if taken.contains(&port) {
+                    continue;
+                }
+                if let Ok(listener) = std::net::TcpListener::bind(("127.0.0.1", port)) {
+                    taken.push(port);
+                    return TestPort {
+                        port,
+                        listener: Some(listener),
+                    };
+                }
+            }
+            panic!("no hay puertos libres en el rango de tests");
         }
-        path
+
+        /// Suelta el listener para que el test simule al daemon que abre el
+        /// puerto. El puerto sigue reservado: ningún otro test lo recibe.
+        fn release(&mut self) -> u16 {
+            self.listener = None;
+            self.port
+        }
+    }
+
+    impl Drop for TestPort {
+        fn drop(&mut self) {
+            self.listener = None;
+            let mut taken = TEST_PORTS_TAKEN
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            taken.retain(|port| *port != self.port);
+        }
+    }
+
+    /// "Binario falso" de los tests: `/bin/sh -c <script>` en vez de un script
+    /// escrito en un directorio temporal. Escribir un archivo ejecutable
+    /// mientras otro test hace `fork()` deja el descriptor de escritura
+    /// abierto en el hijo y el `exec` falla con `ETXTBSY` ("Text file busy") —
+    /// la segunda causa del flake, además de los puertos repetidos. Además es
+    /// Unix-only, así que los tests que lo usan van bajo `#[cfg(unix)]` para
+    /// que `cargo test` compile en Windows (R3-002).
+    #[cfg(unix)]
+    const FAKE_SHELL: &str = "/bin/sh";
+
+    #[cfg(unix)]
+    fn fake_command(config: &mut DaemonConfig, script: &str) {
+        config.binary_path = Some(PathBuf::from(FAKE_SHELL));
+        config.spawn_args = vec!["-c".to_string(), script.to_string()];
+    }
+
+    /// Espera a que el manager tenga spawneado el hijo esperado. Es el handoff
+    /// determinista de los tests que simulan un daemon que abre el puerto:
+    /// abren el puerto solo después de que `start()` decidió spawnear, así el
+    /// probe inicial de `start()` nunca ve el puerto abierto por timing.
+    #[cfg(unix)]
+    fn wait_until_spawned(mgr: &DaemonManager, previous: Option<u32>) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let pid = mgr.lifecycle().pid;
+            if pid.is_some() && pid != previous {
+                return;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "el manager no spawneó el hijo esperado"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 
     fn test_config(port: u16, dir: &Path) -> DaemonConfig {
@@ -982,6 +1126,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     fn wait_until_dead(pid: u32, timeout: Duration) -> bool {
         let start = Instant::now();
         while start.elapsed() < timeout {
@@ -1283,8 +1428,9 @@ mod tests {
 
     #[test]
     fn start_attaches_to_an_external_daemon_when_the_port_is_open() {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
+        // `ports` mantiene el listener vivo y el puerto reservado hasta el final.
+        let ports = TestPort::reserve();
+        let port = ports.port;
         let dir = TempDir::new("external");
         let mgr = DaemonManager::new(test_config(port, dir.path()));
 
@@ -1297,12 +1443,12 @@ mod tests {
             mgr.status(),
             json!({"isOwned": false, "pid": null, "port": port, "host": "127.0.0.1"})
         );
-        drop(listener);
     }
 
     #[test]
     fn start_without_binary_returns_the_exact_not_found_message() {
-        let port = free_port();
+        let mut ports = TestPort::reserve();
+        let port = ports.release();
         let dir = TempDir::new("missing");
         let mgr = DaemonManager::new(test_config(port, dir.path()));
 
@@ -1328,7 +1474,8 @@ mod tests {
         let explicit = dir.path().join("explicit-conduitd");
         std::fs::write(&explicit, "#!/bin/sh\n").unwrap();
 
-        let config = test_config(free_port(), dir.path());
+        let ports = TestPort::reserve();
+        let config = test_config(ports.port, dir.path());
         let mgr = DaemonManager::new(config);
 
         let exists = |p: &Path| p.exists();
@@ -1348,7 +1495,7 @@ mod tests {
         // candidatos): un directorio con ese path también se devuelve.
         let dir_named = dir.path().join("bin2");
         std::fs::create_dir_all(&dir_named).unwrap();
-        let mut config2 = test_config(free_port(), dir.path());
+        let mut config2 = test_config(ports.port, dir.path());
         config2.binary_path = Some(dir_named.clone());
         let mgr2 = DaemonManager::new(config2);
         assert_eq!(
@@ -1358,21 +1505,25 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn start_spawns_the_fake_binary_and_stop_terminates_it() {
         let dir = TempDir::new("spawn");
-        let bin = fake_binary(dir.path(), "conduitd", "exec sleep 30");
-        let port = free_port();
+        let mut ports = TestPort::reserve();
+        let port = ports.release();
         let mut config = test_config(port, dir.path());
-        config.binary_path = Some(bin);
+        fake_command(&mut config, "exec sleep 30");
 
         // El binario falso no abre el puerto: una hebra del test lo abre para
         // ejercitar la espera de readiness.
-        let opener = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(200));
-            std::net::TcpListener::bind(("127.0.0.1", port)).unwrap()
-        });
+        let mgr = Arc::new(DaemonManager::new(config));
+        let opener = {
+            let mgr = Arc::clone(&mgr);
+            std::thread::spawn(move || {
+                wait_until_spawned(&mgr, None);
+                std::net::TcpListener::bind(("127.0.0.1", port)).unwrap()
+            })
+        };
 
-        let mgr = DaemonManager::new(config);
         let res = mgr.start().unwrap();
         let pid = res.get("pid").and_then(Value::as_u64).expect("pid") as u32;
         assert_eq!(res, json!({"spawned": true, "port": port, "pid": pid}));
@@ -1391,12 +1542,13 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn start_times_out_with_the_exact_message_and_cleans_up_the_child() {
         let dir = TempDir::new("timeout");
-        let bin = fake_binary(dir.path(), "conduitd", "exec sleep 30");
-        let port = free_port();
+        let mut ports = TestPort::reserve();
+        let port = ports.release();
         let mut config = test_config(port, dir.path());
-        config.binary_path = Some(bin);
+        fake_command(&mut config, "exec sleep 30");
         config.ready_wait = Duration::from_millis(300);
         config.ready_interval = Duration::from_millis(50);
         config.stop_kill_timeout = Duration::from_millis(500);
@@ -1416,12 +1568,13 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn unexpected_child_exit_clears_state_and_notifies_the_callback() {
         let dir = TempDir::new("exit");
-        let bin = fake_binary(dir.path(), "conduitd", "exec sleep 30");
-        let port = free_port();
+        let mut ports = TestPort::reserve();
+        let port = ports.release();
         let mut config = test_config(port, dir.path());
-        config.binary_path = Some(bin);
+        fake_command(&mut config, "exec sleep 30");
 
         let (tx, rx) = mpsc::channel();
         let tx = Mutex::new(tx);
@@ -1432,10 +1585,13 @@ mod tests {
             })),
         ));
 
-        let opener = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(200));
-            std::net::TcpListener::bind(("127.0.0.1", port)).unwrap()
-        });
+        let opener = {
+            let mgr = Arc::clone(&mgr);
+            std::thread::spawn(move || {
+                wait_until_spawned(&mgr, None);
+                std::net::TcpListener::bind(("127.0.0.1", port)).unwrap()
+            })
+        };
 
         let res = mgr.start().unwrap();
         let pid = res.get("pid").and_then(Value::as_u64).expect("pid") as u32;
@@ -1457,21 +1613,25 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn stop_escalates_to_sigkill_after_the_configured_timeout() {
         let dir = TempDir::new("sigkill");
         // sh ignora SIGTERM y gira en un loop interno (sin procesos hijos).
-        let bin = fake_binary(dir.path(), "conduitd", "trap '' TERM\nwhile :; do :; done");
-        let port = free_port();
+        let mut ports = TestPort::reserve();
+        let port = ports.release();
         let mut config = test_config(port, dir.path());
-        config.binary_path = Some(bin);
+        fake_command(&mut config, "trap '' TERM\nwhile :; do :; done");
         config.stop_kill_timeout = Duration::from_millis(250);
 
-        let opener = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(200));
-            std::net::TcpListener::bind(("127.0.0.1", port)).unwrap()
-        });
+        let mgr = Arc::new(DaemonManager::new(config));
+        let opener = {
+            let mgr = Arc::clone(&mgr);
+            std::thread::spawn(move || {
+                wait_until_spawned(&mgr, None);
+                std::net::TcpListener::bind(("127.0.0.1", port)).unwrap()
+            })
+        };
 
-        let mgr = DaemonManager::new(config);
         let res = mgr.start().unwrap();
         let pid = res.get("pid").and_then(Value::as_u64).expect("pid") as u32;
         let listener = opener.join().unwrap();
@@ -1495,30 +1655,37 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn restart_stops_the_port_and_spawns_again() {
         let dir = TempDir::new("restart");
-        let bin = fake_binary(dir.path(), "conduitd", "exec sleep 30");
-        let port = free_port();
+        let mut ports = TestPort::reserve();
+        let port = ports.release();
         let mut config = test_config(port, dir.path());
-        config.binary_path = Some(bin);
+        fake_command(&mut config, "exec sleep 30");
 
-        let opener = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(200));
-            std::net::TcpListener::bind(("127.0.0.1", port)).unwrap()
-        });
+        let mgr = Arc::new(DaemonManager::new(config));
+        let opener = {
+            let mgr = Arc::clone(&mgr);
+            std::thread::spawn(move || {
+                wait_until_spawned(&mgr, None);
+                std::net::TcpListener::bind(("127.0.0.1", port)).unwrap()
+            })
+        };
 
-        let mgr = DaemonManager::new(config);
         let first = mgr.start().unwrap();
         let first_pid = first.get("pid").and_then(Value::as_u64).expect("pid") as u32;
         let listener = opener.join().unwrap();
 
         // Simula el cierre del daemon (libera el puerto) y la reapertura que
         // provoca el nuevo start() lanzado por restart().
-        let closer = std::thread::spawn(move || {
-            drop(listener);
-            std::thread::sleep(Duration::from_millis(200));
-            std::net::TcpListener::bind(("127.0.0.1", port)).unwrap()
-        });
+        let closer = {
+            let mgr = Arc::clone(&mgr);
+            std::thread::spawn(move || {
+                drop(listener);
+                wait_until_spawned(&mgr, Some(first_pid));
+                std::net::TcpListener::bind(("127.0.0.1", port)).unwrap()
+            })
+        };
 
         let res = mgr.restart().unwrap();
         let second_pid = res.get("pid").and_then(Value::as_u64).expect("pid") as u32;
@@ -1534,10 +1701,90 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
+    fn start_keeps_an_already_owned_child_instead_of_overwriting_it() {
+        let dir = TempDir::new("owned");
+        let mut ports = TestPort::reserve();
+        let port = ports.release();
+        let mut config = test_config(port, dir.path());
+        fake_command(&mut config, "exec sleep 30");
+
+        let mgr = Arc::new(DaemonManager::new(config));
+        let opener = {
+            let mgr = Arc::clone(&mgr);
+            std::thread::spawn(move || {
+                wait_until_spawned(&mgr, None);
+                std::net::TcpListener::bind(("127.0.0.1", port)).unwrap()
+            })
+        };
+
+        let first = mgr.start().unwrap();
+        let pid = first.get("pid").and_then(Value::as_u64).expect("pid") as u32;
+        let listener = opener.join().unwrap();
+
+        // Segundo start() con el puerto ya abierto: el hijo es nuestro, así que
+        // no se pierde la propiedad ni se reporta como daemon externo.
+        let again = mgr.start().unwrap();
+        assert_eq!(again, spawned_result(port, pid));
+        assert!(mgr.lifecycle().is_owned);
+        assert_eq!(mgr.lifecycle().pid, Some(pid));
+
+        assert_eq!(mgr.stop(), stop_done_response());
+        assert_eq!(mgr.lifecycle(), Lifecycle::IDLE);
+        assert!(wait_until_dead(pid, Duration::from_secs(2)));
+        drop(listener);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn stop_during_the_start_readiness_wait_is_not_blocked_and_kills_the_child() {
+        let dir = TempDir::new("stopduringstart");
+        let mut ports = TestPort::reserve();
+        let port = ports.release();
+        let mut config = test_config(port, dir.path());
+        fake_command(&mut config, "exec sleep 30");
+        // El binario falso no abre el puerto: start() espera readiness.
+        config.ready_wait = Duration::from_millis(1_200);
+        config.ready_interval = Duration::from_millis(20);
+
+        let mgr = Arc::new(DaemonManager::new(config));
+        let starter = {
+            let mgr = Arc::clone(&mgr);
+            std::thread::spawn(move || mgr.start())
+        };
+        wait_until_spawned(&mgr, None);
+        let pid = mgr.lifecycle().pid.expect("start spawneó el hijo");
+
+        let started = Instant::now();
+        assert_eq!(mgr.stop(), stop_done_response());
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed < Duration::from_millis(600),
+            "stop no debe esperar el ready_wait de start(): {:?}",
+            elapsed
+        );
+        assert!(wait_until_dead(pid, Duration::from_secs(2)));
+        assert_eq!(mgr.lifecycle(), Lifecycle::IDLE);
+
+        let err = starter.join().unwrap().unwrap_err();
+        assert_eq!(
+            err,
+            format!(
+                "Tiempo de espera agotado: conduitd no abrió el puerto {} en 10s.",
+                port
+            )
+        );
+    }
+
+    #[test]
+    #[cfg(unix)]
     fn log_reader_keeps_forwarding_after_a_non_utf8_line() {
         let dir = TempDir::new("loglossy");
-        let bin = fake_binary(dir.path(), "noisy", "printf 'ruta: /tmp/caf\\377\\nlinea valida\\n'");
-        let mut child = Command::new(&bin).stdout(Stdio::piped()).spawn().unwrap();
+        let mut child = Command::new(FAKE_SHELL)
+            .args(["-c", "printf 'ruta: /tmp/caf\\377\\nlinea valida\\n'"])
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
         let (mut sink, mut reader) = (Vec::new(), BufReader::new(child.stdout.take().unwrap()));
         forward_log_lines(&mut reader, LogStream::Stdout, &mut sink);
         let out = String::from_utf8(sink).unwrap();
@@ -1550,7 +1797,9 @@ mod tests {
         );
         // Un sink que falla al escribir (archivo abierto en solo-lectura) no
         // debe entrar en pánico.
-        let mut ro = std::fs::File::open(dir.path().join("noisy")).unwrap();
+        let ro_path = dir.path().join("solo-lectura");
+        std::fs::write(&ro_path, b"x").unwrap();
+        let mut ro = std::fs::File::open(&ro_path).unwrap();
         forward_log_lines(&b"linea\ndos\n"[..], LogStream::Stderr, &mut ro);
     }
 }
