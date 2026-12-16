@@ -30,8 +30,8 @@ scripts `build:*`, que no se tocan.
     (`maximize` alterna maximizar/restaurar).
   - `t3-daemon` (ciclo de vida del daemon) y `t4-io` (gRPC, fs, diálogo,
     updater) más cualquier canal desconocido: `Err("unimplemented_channel: <channel>")`
-    en T2. **T3 ya implementa los tres canales `t3-daemon`** (ver más abajo);
-    `t4-io` sigue sin implementar.
+    en T2. **T3 implementa los tres canales `t3-daemon`** y **T4 empieza a
+    implementar `t4-io`** (ver más abajo).
 
 ## Qué agrega T2b (smoke de micrófono en WebKitGTK)
 
@@ -74,7 +74,8 @@ scripts `build:*`, que no se tocan.
   `resolve_media_path` rechaza además symlinks (de archivo o de directorio, y
   por lo tanto escapes fuera de la allowlist), archivos no regulares (FIFO,
   dispositivos, directorios) y archivos por encima de la cota de tamaño.
-  Cualquier rechazo responde `404 FILE_NOT_FOUND`.
+  Cualquier rechazo responde `404 FILE_NOT_FOUND`. T4 agrega los grants por
+  archivo de `conduit:pickFiles` (ver «Qué agrega T4, gap (b)»).
 - **Escritura del reporte smoke sin seguir symlinks (R1-002).** `smoke.rs`
   escribe con `OpenOptions::create_new` (`O_CREAT|O_EXCL`): si el path ya existe
   —incluido un symlink— falla con `smoke_report_write_failed: <path>: ...` y no
@@ -106,7 +107,8 @@ scripts `build:*`, que no se tocan.
   también `local-media://localhost/<path>` (además de
   `local-media://<encodeURIComponent(path)>`): `http::Uri` exige authority no
   vacía y rechaza `%2F` en ella, así que la forma que emite el renderer no puede
-  construirse como `Request` (ver «Límites conocidos»).
+  construirse como `Request`. **T4 lo cerró** reescribiendo la URL en el shell
+  (`shim/local-media-url.js`, ver «Qué agrega T4»).
 - **Harness de smoke (R3-002).** `gui/src/smoke-tauri.html` cae al
   `recorder.mimeType` real cuando ningún candidato de `isTypeSupported` es
   soportado, y llama `clearTimeout` del timer de 2 s cuando `onerror` dispara
@@ -228,24 +230,112 @@ mensajes visibles para el usuario.
     o `{ success: false, error }`.
   - `conduit:restartApp` → `Action::DaemonRestartApp`: detiene el daemon,
     responde `{ success: true }` y relanza el proceso con `AppHandle::restart()`.
-  - `t4-io` (incluido `conduit:getStatus`, que es gRPC) sigue respondiendo
-    `unimplemented_channel: <channel>`.
+  - `t4-io` (incluido `conduit:getStatus`, que es gRPC): T4 ya implementa los
+    canales de shell sin gRPC (`pickFiles`, `saveTempAttachment`, `getAppInfo`,
+    `checkAppUpdate`, `downloadAppUpdate`, `installAppUpdate`); los canales gRPC
+    siguen respondiendo `unimplemented_channel: <channel>` (ver «Qué agrega T4»).
+
+## Qué agrega T4 (I/O del shell y cierre de gaps de `local-media://`)
+
+Primera parte del port de `gui/conduit-client.js` (496), `gui/save-attachment.js`
+(40) y `gui/updater-guard.js` (73): todo lo que **no** depende del cliente gRPC
+queda portado y cableado por el mismo dispatcher único; el port de gRPC queda
+como trabajo posterior (ver «Límites conocidos»).
+
+- **Gap (a) — `local-media://` que emite el renderer.** `gui/src/app.js`
+  (`2165,5742-5745,5778`) emite `local-media://<encodeURIComponent(absPath)>`,
+  que `http::Uri` rechaza (exige authority no vacía y no acepta `%2F` en ella),
+  así que ese request nunca llegaba al handler. Sin tocar el renderer, se inyecta
+  `shim/local-media-url.js` en el initialization script (entre el mapa de canales
+  y `conduit-shim.js`, lo concatena `dispatcher::initialization_script`):
+  reescribe la URL a `local-media://localhost/<path percent-encoded>`, la forma
+  que `local_media_url_to_path` ya acepta. El rewrite percent-encodea por
+  segmento (incluidos `!'()*`, que `encodeURIComponent` deja crudos, para que la
+  URL siga siendo inerte dentro de atributos HTML y strings JS) y se instala en
+  todas las superficies donde el renderer asigna URLs: `innerHTML` de `Element` y
+  `ShadowRoot` (cubre `src="…"` y los `onclick="openMediaLightbox('local-media://…')"`),
+  setters `src` de `HTMLImageElement`/`HTMLMediaElement`/`HTMLSourceElement`,
+  `poster` de `HTMLVideoElement`, `setAttribute` de atributos URL e
+  `insertAdjacentHTML`. Es idempotente y deja intactas las URLs ajenas, la forma
+  `localhost` ya válida y los percent-encodings inválidos.
+  **Mayúsculas:** el path se conserva tal cual (solo el host es `localhost`
+  minúscula); `local_media.rs` lo pinnea con un `Request` real
+  (`localhost_url_parses_as_http_uri_and_preserves_uppercase_path_case`) y con
+  `renderer_percent_encoded_form_is_not_an_http_uri`, que documenta el rechazo de
+  la forma vieja en `http::Uri`.
+- **Gap (b) — adjuntos de `conduit:pickFiles`.** Los paths elegidos con el
+  diálogo nativo son arbitrarios y quedaban fuera de la allowlist (404). Ahora
+  `conduit:pickFiles` (`src/io.rs`, plugin `tauri-plugin-dialog`) abre el diálogo
+  con el mismo título que `gui/main.js` (`Attach files`), devuelve
+  `[{ path, name, size }]` (mismas claves, `size` 0 si `stat` falla) y registra
+  cada path en `local_media::MediaGrantState` (estado gestionado por Tauri,
+  `Mutex<MediaGrants>`): son grants **por archivo**, con consentimiento explícito
+  vía diálogo, guardados canónicos y rechazando symlinks/no-regulares. El handler
+  del protocolo (`handle_request_with_grants`, cableado en `main.rs` vía
+  `try_state::<MediaGrantState>()`) sirve la allowlist por defecto **más** los
+  grants de la sesión; un hermano del archivo elegido sigue respondiendo 404.
+- **`conduit:saveTempAttachment` y transporte binario.** El IPC JSON de Tauri no
+  transporta `ArrayBuffer`: `conduit-shim.js` envuelve `ArrayBuffer`/vistas
+  tipadas como `{ "__conduit_binary__": "<base64>" }` (respeta `byteOffset` y
+  `byteLength`) y `src/io.rs` lo decodifica con la misma clave. El canal escribe
+  el buffer en un staging `conduit-paste-*` (ya permitido por `local_media`,
+  nombre saneado con `safe_file_name`, que rechaza `..`/`.`/separadores) y
+  devuelve el path o `""` en error, como `gui/main.js:660-673`. El path devuelto
+  se sirve por `local-media://localhost/<path>`.
+- **`updater-guard.js` → `src/updater.rs`.** Port de `detectPackagingMode`
+  (`dev`, `win32-portable`, `win32-nsis`, `darwin`, `archive`, `nix-appimage`,
+  `appimage-readonly`, `appimage`, `unknown`) con los mismos chequeos
+  (`PORTABLE_EXECUTABLE_DIR`, `APPIMAGE` trimmed, prefijo `/nix/store`,
+  `isPathWritable` vía `access(W_OK)` en Unix sobre el archivo y su directorio
+  padre), `platform_name` (`windows`→`win32`, `macos`→`darwin`) y
+  `getAppInfo()` con la forma `{ version, platform, packagingMode,
+  selfUpdateSupported }`. `isPackaged` es `!cfg!(debug_assertions)` (el binario
+  release es el empaquetado; el empaquetado real es T5). Canales:
+  - `conduit:getAppInfo` → `app_info_for`.
+  - `conduit:checkAppUpdate` → `{ supported: false, updateAvailable: false,
+    packagingMode }` cuando el empaquetado no soporta self-update (misma forma que
+    `gui/main.js:476-484`).
+  - `conduit:downloadAppUpdate` → `{ supported: false, started: false }`.
+  - `conduit:installAppUpdate` → `{ supported: false, installed: false }`.
+  - Cuando el empaquetado sí soporta self-update, `check`/`download` responden la
+    misma forma con `error: "self-update backend is not available in this build"`
+    e `install` responde `error: "No downloaded update ready to install"` (el
+    string exacto de `gui/main.js`); el backend firmado de Tauri es trabajo de T5.
+- **Lógica pura de `save-attachment.js` → `src/save_attachment.rs`.**
+  `expand_home` (`""`, `"~"`, `"~/…"`), `default_save_path` (`defaultPath` del
+  diálogo, con `file_name` o el basename de `local_path`), `DOWNLOAD_FAILED_MESSAGE`
+  (`No se pudo descargar el archivo`) y las formas exactas de respuesta
+  (`{ canceled: true }`, `{ canceled: false, path }`, `{ error }`). El canal
+  `conduit:saveAttachmentAs` todavía no está cableado: depende de
+  `downloadAttachment` y `getSettings` (gRPC).
+- **Rutas nuevas del dispatcher (un solo `dispatch`):** `conduit:pickFiles`
+  (`IoPickFiles`), `conduit:saveTempAttachment` (`IoSaveTempAttachment`),
+  `conduit:getAppInfo` (`IoGetAppInfo`), `conduit:checkAppUpdate`
+  (`IoCheckAppUpdate`), `conduit:downloadAppUpdate` (`IoDownloadAppUpdate`) y
+  `conduit:installAppUpdate` (`IoInstallAppUpdate`). El resto de `t4-io` sigue
+  respondiendo `unimplemented_channel: <channel>`.
+- **Conteo de tests del README corregido** (55/24 → 56/25 y, con T4, 77 tests;
+  ver «Tests»).
 
 ## Archivos
 
 | Ruta | Qué es |
 | --- | --- |
-| `Cargo.toml` / `build.rs` | Crate `conduit-shell` (binario) con `tauri`, `tauri-build` v2 y `webkit2gtk` (Linux, `enable-media-stream`). |
-| `src/main.rs` | Arranque: registra `conduit` (en el pool de bloqueo) y `smoke_report`, el protocolo `local-media://`, el handler de permisos, construye la ventana `main` con el initialization script del shim (o `smoke-tauri.html` en modo smoke), arranca el daemon en un hilo y lo detiene en `RunEvent::Exit`. |
-| `src/dispatcher.rs` | Tabla de ruteo por canal (dueños `t2-window` / `t3-daemon` / `t4-io`) y script de inicialización. |
+| `Cargo.toml` / `build.rs` | Crate `conduit-shell` (binario) con `tauri`, `tauri-build` v2, `tauri-plugin-dialog` v2 (diálogo de `pickFiles`), `base64` (envoltorio binario), `libc` (Unix, `access(W_OK)` del updater) y `webkit2gtk` (Linux, `enable-media-stream`). |
+| `src/main.rs` | Arranque: registra el plugin de diálogo, `conduit` (en el pool de bloqueo) y `smoke_report`, el protocolo `local-media://` (con los grants de `MediaGrantState`), el handler de permisos, construye la ventana `main` con el initialization script del shim (o `smoke-tauri.html` en modo smoke), arranca el daemon en un hilo y lo detiene en `RunEvent::Exit`. |
+| `src/dispatcher.rs` | Tabla de ruteo por canal (dueños `t2-window` / `t3-daemon` / `t4-io`) y script de inicialización (mapa de canales → reescritura de `local-media://` → shim). |
 | `src/daemon.rs` | Sidecar `conduitd` (T3): resolución del binario, schedule de probes, máquina de estados, mensajes exactos, `DaemonManager` (spawn/log/monitor/stop) y handlers de los canales `t3-daemon`. |
+| `src/io.rs` | T4: `conduit:pickFiles` (diálogo nativo + grants de `local-media`), `conduit:saveTempAttachment` (staging `conduit-paste-*`), decodificación del envoltorio binario base64 y payload `{ path, name, size }`. |
+| `src/updater.rs` | T4: port de `updater-guard.js` (`detect_packaging_mode`, `is_path_writable`, `platform_name`), `app_info` y las respuestas de `getAppInfo`/`checkAppUpdate`/`downloadAppUpdate`/`installAppUpdate`. |
+| `src/save_attachment.rs` | T4: lógica pura de `save-attachment.js` (`expand_home`, `default_save_path`, respuestas `canceled`/`path`/`error` y el mensaje `No se pudo descargar el archivo`). |
 | `src/permissions.rs` | Política pura de permisos de webview (`media_permission_allowed`, `origin_from_url`, `permission_response_for`) y tests. |
-| `src/local_media.rs` | Mapping puro URL→path de `local-media://` (forma del renderer y `localhost`), allowlist de directorios (`MediaPolicy`), rechazo de symlinks/no-regulares/cota y respuesta del protocolo. |
+| `src/local_media.rs` | Mapping puro URL→path de `local-media://` (forma del renderer y `localhost`), allowlist de directorios (`MediaPolicy`), grants por archivo de `pickFiles` (`MediaGrants`/`MediaGrantState`), rechazo de symlinks/no-regulares/cota y respuesta del protocolo. |
 | `src/smoke.rs` | Detección de modo smoke, path de salida (`CONDUIT_SMOKE_OUT`) y escritura del reporte JSON. |
 | `../src/smoke-tauri.html` | Harness de smoke que prueba MIME, `getUserMedia`, graba ~2 s y llama `smoke_report`. |
 | `shim/channels.json` | **Fuente única versionada** del mapa método→canal→aridad→dueño. La consumen el shim JS y el dispatcher Rust (`include_str!`). |
+| `shim/local-media-url.js` | T4: reescritura shell-side de `local-media://<percent-encoded>` → `local-media://localhost/<path>` sobre `innerHTML`, `src`/`poster`, `setAttribute` e `insertAdjacentHTML`. |
 | `shim/subframe-media-guard.js` | Guardia inyectada en todos los frames (T2c, R1-003): rechaza captura de micrófono/pantalla en subframes. |
-| `shim/conduit-shim.js` | Shim de `window.conduitAPI`; cargable en Node (`require`) y autoinstalable en la webview. |
+| `shim/conduit-shim.js` | Shim de `window.conduitAPI`; cargable en Node (`require`) y autoinstalable en la webview. Envuelve binarios (`ArrayBuffer`/vistas) como `{ __conduit_binary__: base64 }`. |
 | `tauri.conf.json` | Config v2: ventana `main` con `create: false` (la crea Rust para poder inyectar el initialization script), `withGlobalTauri: true`, `frontendDist: "../src"`, `dragDropEnabled: false`. |
 | `capabilities/default.json` | Permisos de la ventana `main`: `core:default` (eventos del núcleo). |
 | `icons/icon.png` | Icono placeholder de 128×128 (tauri-codegen exige `icons/icon.png`; el branding final es T5). |
@@ -373,17 +463,27 @@ El contrato del sidecar (T3) se verifica en dos capas:
   que `src/daemon.rs` existe, que los mensajes exactos de `daemon-manager.js`
   están en el port, que se conservan los timeouts/`CONDUITD_PATH`, que los tres
   canales `t3-daemon` se rutean a `Action::DaemonInfo`/`DaemonRestart`/
-  `DaemonRestartApp` en el mismo `dispatch`, que ningún `t4-io` tiene ruta propia
-  y que `main.rs` registra `DaemonState` y detiene el daemon en `RunEvent::Exit`.
-- `cargo test` (24 tests en `daemon::tests`, 15 en `local_media::tests`, 6 en
-  `permissions::tests`, 5 en `smoke::tests` y 5 en `dispatcher::tests` = 55):
+  `DaemonRestartApp` en el mismo `dispatch`, que ningún canal `t4-io` rutea a una
+  acción que no sea `Action::Io*` o `Unimplemented` y que `main.rs` registra
+  `DaemonState` y detiene el daemon en `RunEvent::Exit`.
+- `cargo test` (**77 tests**: 25 en `daemon::tests`, 19 en `local_media::tests`,
+  7 en `dispatcher::tests`, 7 en `updater::tests`, 6 en `permissions::tests`,
+  5 en `smoke::tests`, 5 en `io::tests` y 3 en `save_attachment::tests`):
   defaults, mensajes exactos, candidatos/resolución del binario, schedule de
   probes, máquina de estados, formas JSON de los canales y comportamiento con un
   **binario falso** (`/bin/sh -c <script>`, nunca el `conduitd` real): puerto
   externo, spawn+stop con `SIGTERM`, timeout con el mensaje exacto, salida
   inesperada con callback, escalada a `SIGKILL`, `restart`, hijo propio que no
   se pisa (R3-003) y `stop()` durante la espera de readiness (R3-004). Los tests
-  con binario falso están bajo `#[cfg(unix)]`; los de lógica pura no.
+  con binario falso están bajo `#[cfg(unix)]`; los de lógica pura no. T4 suma:
+  forma `localhost` + mayúsculas + rechazo de la forma del renderer en
+  `http::Uri`, grants de `pickFiles` (servido/404 de hermanos/rechazo de
+  symlinks y directorios), envoltorio binario, staging `conduit-paste-*` servido
+  por `local-media://`, tabla completa de `detect_packaging_mode`,
+  `is_path_writable` con `chmod 0444`, formas exactas de
+  `getAppInfo`/`checkAppUpdate`/`downloadAppUpdate`/`installAppUpdate`,
+  `expand_home`/`default_save_path`/respuestas de `save-attachment.js` y el orden
+  del initialization script.
 
 El test del shim comprueba, a través del módulo `shim/conduit-shim.js`:
 
@@ -398,28 +498,96 @@ El test del shim comprueba, a través del módulo `shim/conduit-shim.js`:
   eventos y desuscripción, `getPathForFile` y el script de inicialización en un
   contexto de navegador (`vm`).
 
+El contrato de T4 tiene dos tests JS nuevos (también al final de
+`cd gui && npm test`):
+
+- `node test/tauri-local-media-url.test.js`: evalúa `shim/local-media-url.js`
+  (módulo y contexto de navegador) y comprueba la reescritura a
+  `local-media://localhost/<path>`, que las mayúsculas del path sobreviven, el
+  percent-encoding de `% ! ' ( )` y espacios, la idempotencia, que las URLs
+  ajenas y los percent-encodings inválidos quedan intactos, el parche de
+  `innerHTML`/`src`/`poster`/`setAttribute`/`insertAdjacentHTML` y que
+  `dispatcher.rs` inyecta el script antes del shim.
+- `node test/tauri-io-contract.test.js`: comprueba que `updater.rs` conserva
+  todos los `packagingMode`, `APPIMAGE`/`PORTABLE_EXECUTABLE_DIR` y el mensaje
+  `No downloaded update ready to install`; que `save_attachment.rs` conserva
+  `No se pudo descargar el archivo`, `expand_home`/`default_save_path` y las
+  claves `canceled`/`path`/`error`; que `io.rs` conserva `Attach files`,
+  `conduit-paste-`, `pasted-file` y la forma `{ path, name, size }`; que
+  `main.rs` registra `MediaGrantState` y el plugin de diálogo y pasa los grants
+  al handler de `local-media://`; que el dispatcher rutea los seis canales
+  implementados y deja los pendientes en `Unimplemented`; y que el shim envuelve
+  `ArrayBuffer`/vistas como `{ __conduit_binary__: base64 }` con la misma clave
+  que `io.rs`.
+
 ## Exclusiones y métodos no-IPC
 
 - `nonIpcMethods.getPathForFile`: en Electron es
   `require('electron').webUtils.getPathForFile(file)` (sin canal IPC en
   `preload.js`). En el shim lanza
-  `Error("unimplemented_method: getPathForFile ...")`; lo porta T4 (alcance fs).
+  `Error("unimplemented_method: getPathForFile ...")`; queda pendiente para T4b
+  (lectura de archivos por path en Tauri).
   `gui/src/app.js:2196` ya lo envuelve en `try/catch`, así que degrada a `file.path`.
 - `excludedChannels`: vacío. Si en el futuro un canal de `preload.js` no tiene
   equivalente Tauri, se lista ahí con `{ "channel": "...", "reason": "..." }`.
 
-## Límites conocidos de T2 (gaps para T2b/T3/T4/T5)
+## Límites conocidos (gaps para T4b/T5)
 
-- Todos los canales `conduit:*` de `t4-io` responden
-  `unimplemented_channel: <channel>`, así que la app lista el estado del daemon
-  (T3) pero todavía no lista conversaciones ni conecta por gRPC hasta T4.
-- `conduit:pickFiles`, `conduit:saveTempAttachment`, `conduit:saveVoiceNote`,
-  `conduit:saveAttachmentAs`, `conduit:openPath`, `conduit:openExternal`,
-  `conduit:fetchLinkPreview`, `conduit:getAppInfo` y las actualizaciones
-  (`checkAppUpdate`/`downloadAppUpdate`/`installAppUpdate`) son T4.
+- **Port del cliente gRPC pendiente (`gui/conduit-client.js`, T4b).** Siguen
+  respondiendo `unimplemented_channel: <channel>` todos los canales que dependen
+  del cliente gRPC: `getStatus`, `listConversations`, `getMessages`,
+  `markConversationRead`, `sendMessage`, `sendReaction`, `sendVote`,
+  `clickButton`, `editMessage`, `deleteMessage`, `pinMessage`,
+  `getPinnedMessages`, `searchMessages`, `listAccounts`, `addAccount`,
+  `removeAccount`, `connectAccount`, `disconnectAccount`, `listPlugins`,
+  `installPlugin`, `uninstallPlugin`, `updatePlugin`, `checkUpdates`,
+  `markPluginsSeen`, `togglePlugin`, `listContacts`, `getConversationDetails`,
+  `syncContacts`, `addGroupMember`, `removeGroupMember`, `setGroupMemberRole`,
+  `leaveGroup`, `searchDirectory`, `startChat`, `renameContact`, `getSettings`,
+  `updateSettings`, `downloadAttachment`, `saveAttachmentAs` y el stream
+  `conduit:event`. Falta el cliente tonic/prost (o equivalente) con el
+  `conduit.proto` de `sdk/proto/`, el `StreamEvents` que emite `conduit:event` y
+  la reconexión tras `conduit:restartDaemon` (`connectGrpc()` de `main.js:247`).
+- **Canales de plugins sin portar (T4b):** `conduit:openPath` y
+  `conduit:openExternal` (opener), `conduit:fetchLinkPreview` (http + caché LRU
+  de 200 + bloqueo de hosts privados), `conduit:showNotification`
+  (notificación + click → `conduit:openConversation`), `conduit:flashFrame`
+  (sin equivalente directo, ver L4) y `conduit:saveVoiceNote` (transcodificación
+  con `ffmpeg`; el envoltorio binario del shim ya está listo).
+- **`conduit:saveAttachmentAs`:** la lógica pura está portada en
+  `src/save_attachment.rs`, pero el canal no está cableado porque necesita
+  `downloadAttachment` y `getSettings` (gRPC).
+- **Self-update real:** los canales del updater devuelven las formas de
+  Electron; con un empaquetado que soporte self-update (`win32-nsis`, `darwin`,
+  `appimage`) responden error porque el backend firmado de Tauri (plugin updater
+  + endpoints + firma) es parte de T5. En dev/NixOS `selfUpdateSupported` es
+  `false`, igual que en Electron.
+- **`isPackaged` en Tauri:** se aproxima con `!cfg!(debug_assertions)`; un
+  `cargo build --release` sin empaquetar se reporta como empaquetado. El
+  empaquetado real es T5.
+- **Adjuntos elegidos por el usuario (`pickFiles`):** se autorizan por sesión
+  (grant por archivo en `MediaGrantState`), no se copian ni persisten entre
+  reinicios; si el archivo se mueve o borra, responde 404. Los grants no se
+  revocan (viven lo que vive el proceso).
+- **`conduit:saveTempAttachment`:** escribe en `conduit-paste-*` sin limpieza
+  posterior (igual que Electron, que tampoco borraba esos directorios).
+- **Renderer (`gui/src/app.js`) sin cambios:** sigue emitiendo
+  `local-media://<percent-encoded>`; la reescritura es shell-side
+  (`shim/local-media-url.js`). Un follow-up posible es que el renderer emita
+  directamente `local-media://localhost/<path>`; hoy no hace falta.
+- **Cobertura del rewrite de `local-media://`:** parchea `innerHTML`, setters
+  `src`/`poster`, `setAttribute` e `insertAdjacentHTML`. Una URL armada en CSS
+  (`url(local-media://…)`) o en `fetch()` no pasa por esas superficies; el
+  renderer no las usa hoy (todas las emisiones son atributos `src` en
+  `innerHTML`).
+- **Pegado de archivos por `clipboard`/drag&drop:** el pegado sin path usa
+  `saveTempAttachment` (ya soportado vía envoltorio binario); `getPathForFile`
+  sigue lanzando `unimplemented_method: getPathForFile` y el renderer degrada a
+  `file.path` (que en Tauri no existe), así que el drop de archivos con path
+  queda pendiente del port de diálogo/fs de Tauri (T4b).
 - `conduit:getDaemonInfo`, `conduit:restartDaemon` y `conduit:restartApp` son T3
-  y ya están implementados (sidecar en `src/daemon.rs`). `conduit:getStatus` es
-  T4 (respuesta gRPC), no T3.
+  y están implementados (sidecar en `src/daemon.rs`). `conduit:getStatus` es
+  T4b (respuesta gRPC), no T3.
 - **T3 — errores de spawn:** si el binario existe pero no se puede ejecutar
   (`EACCES`/`ENOEXEC`), Node emite `proc.on('error')` y `start()` termina en el
   mensaje de timeout tras esperar los 10 s; el port registra
@@ -442,36 +610,30 @@ El test del shim comprueba, a través del módulo `shim/conduit-shim.js`:
   (estado observable ya limpio, `SIGKILL` enviado) y se llama `restart()` en la
   misma ventana de ~25 ms antes de que el hilo monitor coseche al hijo, el hijo
   anterior puede quedar sin `wait()` hasta que termine el proceso del shell.
-- **T3 — `conduit:restartApp` responde antes de relanzar:** en Electron
+- **`conduit:restartApp` responde antes de relanzar:** en Electron
   `app.relaunch()` + `app.exit(0)` ocurría antes de resolver el invoke (el
   renderer solía ver el rechazo); acá se responde `{ success: true }` y 50 ms
   después se llama `AppHandle::restart()`. La reconexión gRPC tras
-  `restartDaemon` (`connectGrpc()` en `main.js:247`) es parte de T4.
+  `restartDaemon` (`connectGrpc()` en `main.js:247`) es parte de T4b.
 - **T3 — `conduit:daemon-exit`:** el shell emite el evento con `{ code, signal }`
   igual que Electron, pero `preload.js` nunca expuso un método para escucharlo;
   sigue sin consumidor en el renderer.
-- El IPC JSON de Tauri no transporta binarios: `ArrayBuffer`/`Buffer` pasados a
-  `saveTempAttachment`/`saveVoiceNote` se pierden (Tauri v2 requiere cuerpo raw
-  para eso). Lo resuelve T4.
-- `conduit:flashFrame` no tiene equivalente directo (ver L4 del plan); el shim
-  conserva el método y responde `unimplemented_channel`.
+- **Transporte binario:** resuelto en T4 con el envoltorio
+  `{ __conduit_binary__: <base64> }` del shim + `io::decode_binary_value`
+  (`saveTempAttachment`). `saveVoiceNote` todavía no está implementado como
+  canal.
 - `local-media://` responde archivos completos sin `Range`/streaming: el cuerpo
   completo se lee en memoria con cota de `MAX_MEDIA_BYTES` (64 MiB) y lo que
   exceda la cota responde 404. Sin `Range` no hay seeking en audio/video largos
   (se valida en T5).
-- `local-media://` solo sirve desde `$HOME/.local/share/conduit/media` y los
-  staging `conduit-paste-*`/`conduit-voice-*` del directorio temporal. Los
-  adjuntos elegidos por el usuario con `conduit:pickFiles` (paths arbitrarios)
-  quedan fuera de la allowlist y responden 404 hasta que T4 los copie a un
-  directorio permitido o amplíe la política con consentimiento explícito.
-- **Gap de URL de `local-media://` (T4):** `http::Uri` (el parser que usa wry
-  para construir el `Request`) exige authority no vacía y rechaza `%2F` en ella,
-  así que `local-media://<encodeURIComponent(absPath)>` —la forma que emite
-  `gui/src/app.js:5742-5745,5778`— no puede parsearse como `Request` y el
-  protocolo no puede servirla en Tauri aunque `local_media_url_to_path` la
-  entienda. El handler ya acepta `local-media://localhost/<path>` (forma
-  válida para `http::Uri`); T4 debe cambiar la URL que emite el renderer (o
-  reescribirla en el shell) y verificar mayúsculas/normalización de host.
+- `local-media://` sirve desde `$HOME/.local/share/conduit/media`, los staging
+  `conduit-paste-*`/`conduit-voice-*` del directorio temporal y los grants por
+  archivo de `conduit:pickFiles` (T4). Cualquier otro path sigue respondiendo
+  404.
+- **Gap de URL de `local-media://`: cerrado en T4** (ver «Qué agrega T4»). El
+  handler acepta `local-media://localhost/<path>` (forma válida para
+  `http::Uri`) y el shim reescribe la forma que emite el renderer; las
+  mayúsculas del path se preservan (tests en `local_media.rs`).
 - **Gap residual de R1-003:** el handler `on_permission_request` sigue
   decidiendo solo por la URL top-level (`webview.url()`), porque la API no
   expone el frame. La guardia JS por frame es defensa en profundidad (rechaza

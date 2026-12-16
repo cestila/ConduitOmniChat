@@ -8,7 +8,13 @@
 //! - `t3-daemon`: ciclo de vida del daemon (`daemon-manager.js` → sidecar), en
 //!   `src/daemon.rs`; T3 implementa `conduit:getDaemonInfo`,
 //!   `conduit:restartDaemon` y `conduit:restartApp`.
-//! - `t4-io`: cliente gRPC (`conduit-client.js`), fs, diálogo y updater.
+//! - `t4-io`: cliente gRPC (`conduit-client.js`), fs, diálogo y updater. T4
+//!   implementa los canales de shell sin gRPC (`conduit:pickFiles`,
+//!   `conduit:saveTempAttachment`, `conduit:getAppInfo`,
+//!   `conduit:checkAppUpdate`, `conduit:downloadAppUpdate`,
+//!   `conduit:installAppUpdate`); los canales gRPC, notificaciones, opener y
+//!   link preview siguen respondiendo `unimplemented_channel` hasta el port del
+//!   cliente gRPC.
 //!
 //! Un canal desconocido (no listado en `channels.json`) también responde
 //! `unimplemented_channel`, para no inventar comportamiento.
@@ -20,8 +26,11 @@ use serde_json::Value;
 use tauri::{Manager, WebviewWindow};
 
 use crate::daemon;
+use crate::io;
+use crate::updater;
 
 const CHANNELS_JSON: &str = include_str!("../shim/channels.json");
+const LOCAL_MEDIA_URL_JS: &str = include_str!("../shim/local-media-url.js");
 const SHIM_JS: &str = include_str!("../shim/conduit-shim.js");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,6 +56,18 @@ pub enum Action {
     DaemonRestart,
     /// T3 — `conduit:restartApp`.
     DaemonRestartApp,
+    /// T4 — `conduit:pickFiles`.
+    IoPickFiles,
+    /// T4 — `conduit:saveTempAttachment`.
+    IoSaveTempAttachment,
+    /// T4 — `conduit:getAppInfo`.
+    IoGetAppInfo,
+    /// T4 — `conduit:checkAppUpdate`.
+    IoCheckAppUpdate,
+    /// T4 — `conduit:downloadAppUpdate`.
+    IoDownloadAppUpdate,
+    /// T4 — `conduit:installAppUpdate`.
+    IoInstallAppUpdate,
     Unimplemented,
 }
 
@@ -86,6 +107,15 @@ pub fn route(channel: &str) -> Action {
             "conduit:restartApp" => Action::DaemonRestartApp,
             _ => Action::Unimplemented,
         },
+        Some(Owner::Io) => match channel {
+            "conduit:pickFiles" => Action::IoPickFiles,
+            "conduit:saveTempAttachment" => Action::IoSaveTempAttachment,
+            "conduit:getAppInfo" => Action::IoGetAppInfo,
+            "conduit:checkAppUpdate" => Action::IoCheckAppUpdate,
+            "conduit:downloadAppUpdate" => Action::IoDownloadAppUpdate,
+            "conduit:installAppUpdate" => Action::IoInstallAppUpdate,
+            _ => Action::Unimplemented,
+        },
         _ => Action::Unimplemented,
     }
 }
@@ -94,18 +124,20 @@ pub fn unimplemented_message(channel: &str) -> String {
     format!("unimplemented_channel: {}", channel)
 }
 
-/// Script de inicialización de la webview: el mapa de canales versionado más el
-/// shim que instala `window.conduitAPI` antes de que corra `gui/src/app.js`.
+/// Script de inicialización de la webview: el mapa de canales versionado, la
+/// reescritura shell-side de `local-media://` y el shim que instala
+/// `window.conduitAPI` antes de que corra `gui/src/app.js`.
 pub fn initialization_script() -> String {
     format!(
-        "globalThis.__CONDUIT_SHIM_CHANNELS__ = {};\n{}",
+        "globalThis.__CONDUIT_SHIM_CHANNELS__ = {};\n{}\n{}",
         CHANNELS_JSON.trim(),
+        LOCAL_MEDIA_URL_JS,
         SHIM_JS
     )
 }
 
 /// Despacha un canal del comando genérico `conduit`.
-pub fn dispatch(window: &WebviewWindow, channel: &str, _args: &Value) -> Result<Value, String> {
+pub fn dispatch(window: &WebviewWindow, channel: &str, args: &Value) -> Result<Value, String> {
     match route(channel) {
         Action::WindowMinimize => window
             .minimize()
@@ -132,6 +164,12 @@ pub fn dispatch(window: &WebviewWindow, channel: &str, _args: &Value) -> Result<
         Action::DaemonInfo => daemon::handle_get_daemon_info(window.app_handle()),
         Action::DaemonRestart => daemon::handle_restart_daemon(window.app_handle()),
         Action::DaemonRestartApp => daemon::handle_restart_app(window.app_handle()),
+        Action::IoPickFiles => io::handle_pick_files(window.app_handle()),
+        Action::IoSaveTempAttachment => io::handle_save_temp_attachment(args),
+        Action::IoGetAppInfo => updater::handle_get_app_info(window.app_handle()),
+        Action::IoCheckAppUpdate => updater::handle_check_app_update(window.app_handle()),
+        Action::IoDownloadAppUpdate => updater::handle_download_app_update(window.app_handle()),
+        Action::IoInstallAppUpdate => updater::handle_install_app_update(window.app_handle()),
         Action::Unimplemented => Err(unimplemented_message(channel)),
     }
 }
@@ -155,11 +193,53 @@ mod tests {
     }
 
     #[test]
-    fn io_channels_stay_unimplemented_until_t4() {
+    fn io_shell_channels_route_to_their_actions_in_t4() {
+        assert_eq!(route("conduit:pickFiles"), Action::IoPickFiles);
+        assert_eq!(
+            route("conduit:saveTempAttachment"),
+            Action::IoSaveTempAttachment
+        );
+        assert_eq!(route("conduit:getAppInfo"), Action::IoGetAppInfo);
+        assert_eq!(route("conduit:checkAppUpdate"), Action::IoCheckAppUpdate);
+        assert_eq!(
+            route("conduit:downloadAppUpdate"),
+            Action::IoDownloadAppUpdate
+        );
+        assert_eq!(
+            route("conduit:installAppUpdate"),
+            Action::IoInstallAppUpdate
+        );
+    }
+
+    #[test]
+    fn grpc_and_plugin_io_channels_stay_unimplemented_until_the_grpc_port() {
         assert_eq!(route("conduit:getStatus"), Action::Unimplemented);
-        assert_eq!(route("conduit:pickFiles"), Action::Unimplemented);
-        assert_eq!(route("conduit:checkAppUpdate"), Action::Unimplemented);
+        assert_eq!(route("conduit:listConversations"), Action::Unimplemented);
+        assert_eq!(route("conduit:saveAttachmentAs"), Action::Unimplemented);
+        assert_eq!(route("conduit:openExternal"), Action::Unimplemented);
+        assert_eq!(route("conduit:showNotification"), Action::Unimplemented);
         assert_eq!(route("conduit:event"), Action::Unimplemented);
+    }
+
+    #[test]
+    fn initialization_script_injects_channel_map_then_local_media_rewrite_then_shim() {
+        let script = initialization_script();
+        let channels_at = script
+            .find("__CONDUIT_SHIM_CHANNELS__")
+            .expect("channel map must be in the initialization script");
+        let rewrite_at = script
+            .find("rewriteLocalMediaUrl")
+            .expect("local-media URL rewrite must be injected");
+        let shim_at = script
+            .find("installConduitAPI")
+            .expect("conduit-shim must be injected");
+        assert!(
+            channels_at < rewrite_at && rewrite_at < shim_at,
+            "channels={} rewrite={} shim={}",
+            channels_at,
+            rewrite_at,
+            shim_at
+        );
     }
 
     #[test]

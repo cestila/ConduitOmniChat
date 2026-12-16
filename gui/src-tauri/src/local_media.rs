@@ -5,8 +5,10 @@
 //! path. En Tauri se registra como URI scheme protocol nativo; la conversión
 //! URL→path vive en una función pura testeable.
 
+use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
+use std::sync::Mutex;
 
 use tauri::http::{header, Request, Response, StatusCode};
 
@@ -137,11 +139,69 @@ pub fn content_type_for_path(path: &Path) -> &'static str {
 ///
 /// Cualquier otro path (adjuntos elegidos por el usuario en `pickFiles`, docs,
 /// etc.) queda fuera hasta que T4 los cope a un directorio permitido.
+/// Paths autorizados explícitamente por el usuario en `conduit:pickFiles`
+/// (consentimiento explícito vía diálogo nativo). Se guardan canónicos.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MediaGrants {
+    paths: BTreeSet<PathBuf>,
+}
+
+impl MediaGrants {
+    pub fn allows(&self, path: &Path) -> bool {
+        self.paths.contains(path)
+    }
+
+    pub fn insert(&mut self, path: PathBuf) {
+        self.paths.insert(path);
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.paths.is_empty()
+    }
+
+    fn canonicalized(&self) -> MediaGrants {
+        let mut canonical = MediaGrants::default();
+        for path in &self.paths {
+            canonical.insert(std::fs::canonicalize(path).unwrap_or_else(|_| path.clone()));
+        }
+        canonical
+    }
+}
+
+/// Estado gestionado por Tauri con los grants de la sesión (los agrega
+/// `conduit:pickFiles`, los consume el protocolo `local-media://`).
+#[derive(Default)]
+pub struct MediaGrantState(Mutex<MediaGrants>);
+
+impl MediaGrantState {
+    /// Autoriza un path elegido por el usuario: exige archivo regular y guarda
+    /// su forma canónica.
+    pub fn grant(&self, path: &Path) -> Result<PathBuf, LocalMediaError> {
+        let link_meta = std::fs::symlink_metadata(path).map_err(|_| LocalMediaError::NotFound)?;
+        if link_meta.file_type().is_symlink() {
+            return Err(LocalMediaError::NotAllowed);
+        }
+        if !link_meta.is_file() {
+            return Err(LocalMediaError::NotRegularFile);
+        }
+        let canonical = std::fs::canonicalize(path).map_err(|_| LocalMediaError::NotFound)?;
+        if let Ok(mut grants) = self.0.lock() {
+            grants.insert(canonical.clone());
+        }
+        Ok(canonical)
+    }
+
+    pub fn snapshot(&self) -> MediaGrants {
+        self.0.lock().map(|grants| grants.clone()).unwrap_or_default()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MediaPolicy {
     pub media_root: Option<PathBuf>,
     pub temp_root: PathBuf,
     pub max_bytes: u64,
+    pub grants: MediaGrants,
 }
 
 impl MediaPolicy {
@@ -150,6 +210,7 @@ impl MediaPolicy {
             media_root: home.map(|home| home.join(".local").join("share").join("conduit").join("media")),
             temp_root: temp_root.to_path_buf(),
             max_bytes: MAX_MEDIA_BYTES,
+            grants: MediaGrants::default(),
         }
     }
 }
@@ -162,6 +223,9 @@ pub fn default_media_policy() -> MediaPolicy {
 
 /// Política pura (sin filesystem): decide si un path ya canónico puede servirse.
 pub fn path_within_media_policy(path: &Path, policy: &MediaPolicy) -> bool {
+    if !policy.grants.is_empty() && policy.grants.allows(path) {
+        return true;
+    }
     if let Some(root) = &policy.media_root {
         if path.starts_with(root) && path != root.as_path() {
             return true;
@@ -191,6 +255,7 @@ fn canonicalize_roots(policy: &MediaPolicy) -> MediaPolicy {
         temp_root: std::fs::canonicalize(&policy.temp_root)
             .unwrap_or_else(|_| policy.temp_root.clone()),
         max_bytes: policy.max_bytes,
+        grants: policy.grants.canonicalized(),
     }
 }
 
@@ -226,11 +291,27 @@ fn not_found() -> Response<Vec<u8>> {
 
 /// Responde un request del protocolo `local-media://`: mismo decode/rechazo que
 /// el handler de Electron (`FILE_NOT_FOUND` si el path es inválido, no existe o
-/// queda fuera de la allowlist).
+/// queda fuera de la allowlist). Helper de tests; la app usa
+/// `handle_request_with_grants`.
+#[cfg(test)]
 pub fn handle_request(request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     local_media_response(&request.uri().to_string())
 }
 
+/// Handler del protocolo en la app real: aplica la allowlist por defecto más los
+/// grants de la sesión (`conduit:pickFiles`).
+pub fn handle_request_with_grants(
+    request: &Request<Vec<u8>>,
+    grants: MediaGrants,
+) -> Response<Vec<u8>> {
+    let policy = MediaPolicy {
+        grants,
+        ..default_media_policy()
+    };
+    local_media_response_with(&request.uri().to_string(), &policy)
+}
+
+#[cfg(test)]
 pub fn local_media_response(url: &str) -> Response<Vec<u8>> {
     local_media_response_with(url, &default_media_policy())
 }
@@ -439,6 +520,7 @@ mod tests {
             media_root: Some(media_root.to_path_buf()),
             temp_root: temp_root.to_path_buf(),
             max_bytes: MAX_MEDIA_BYTES,
+            grants: MediaGrants::default(),
         }
     }
 
@@ -448,6 +530,7 @@ mod tests {
             media_root: Some(PathBuf::from("/home/user/.local/share/conduit/media")),
             temp_root: PathBuf::from("/tmp"),
             max_bytes: MAX_MEDIA_BYTES,
+            grants: MediaGrants::default(),
         };
         assert!(path_within_media_policy(
             Path::new("/home/user/.local/share/conduit/media/a/b.webm"),
@@ -485,6 +568,7 @@ mod tests {
             media_root: None,
             temp_root: PathBuf::from("/tmp"),
             max_bytes: MAX_MEDIA_BYTES,
+            grants: MediaGrants::default(),
         };
         assert!(!path_within_media_policy(
             Path::new("/home/user/.local/share/conduit/media/a.webm"),
@@ -652,5 +736,122 @@ mod tests {
             local_media_response_with(&url_for(&linked.join("victim.png")), &policy).status(),
             StatusCode::NOT_FOUND
         );
+    }
+
+    // --- T4: forma localhost, mayúsculas y grants de pickFiles ---
+
+    #[test]
+    fn localhost_url_parses_as_http_uri_and_preserves_uppercase_path_case() {
+        let url = "local-media://localhost/Home/User/Photos/Photo.PNG";
+        let request = Request::builder()
+            .uri(url)
+            .body(Vec::<u8>::new())
+            .unwrap_or_else(|err| panic!("uri={} debe parsear: {}", url, err));
+        // http::Uri normaliza el host a minúsculas pero el path conserva su case.
+        assert_eq!(request.uri().to_string(), url);
+        assert_eq!(
+            request.uri().host(),
+            Some("localhost"),
+            "el host reescrito es localhost en minúsculas"
+        );
+        assert_eq!(
+            local_media_url_to_path(&request.uri().to_string()).unwrap(),
+            PathBuf::from("/Home/User/Photos/Photo.PNG")
+        );
+
+        let encoded = "local-media://localhost/Home/User/A%20B%28c%29.PNG";
+        assert_eq!(
+            local_media_url_to_path(encoded).unwrap(),
+            PathBuf::from("/Home/User/A B(c).PNG")
+        );
+    }
+
+    #[test]
+    fn renderer_percent_encoded_form_is_not_an_http_uri() {
+        // Por esto el shim reescribe la URL antes de que la webview la pida.
+        let renderer_url = "local-media://%2FHome%2FUser%2FPhoto.PNG";
+        let built = Request::builder()
+            .uri(renderer_url)
+            .body(Vec::<u8>::new());
+        assert!(
+            built.is_err(),
+            "la forma del renderer no debe llegar al handler: {:?}",
+            built.map(|request| request.uri().to_string())
+        );
+        // El mapeo puro sí la entiende (compatibilidad con el handler Electron).
+        assert_eq!(
+            local_media_url_to_path(renderer_url).unwrap(),
+            PathBuf::from("/Home/User/Photo.PNG")
+        );
+    }
+
+    #[test]
+    fn granted_picked_path_is_served_and_its_siblings_stay_404() {
+        let temp = TempDir::new("conduit-tmp-");
+        let picked_dir = TempDir::new("conduit-picked-");
+        let picked = picked_dir.path().join("Photo.PNG");
+        let sibling = picked_dir.path().join("Sibling.PNG");
+        std::fs::write(&picked, b"picked-bytes").unwrap();
+        std::fs::write(&sibling, b"sibling-bytes").unwrap();
+
+        let state = MediaGrantState::default();
+        let base_policy = MediaPolicy {
+            media_root: None,
+            temp_root: temp.path().to_path_buf(),
+            max_bytes: MAX_MEDIA_BYTES,
+            grants: state.snapshot(),
+        };
+        let picked_url = format!("local-media://localhost{}", picked.to_str().unwrap());
+        let sibling_url = format!("local-media://localhost{}", sibling.to_str().unwrap());
+
+        assert_eq!(
+            local_media_response_with(&picked_url, &base_policy).status(),
+            StatusCode::NOT_FOUND,
+            "sin grant, un path elegido por el usuario no se sirve"
+        );
+
+        let canonical = state.grant(&picked).expect("grant de archivo regular");
+        assert_eq!(canonical, std::fs::canonicalize(&picked).unwrap());
+
+        let granted_policy = MediaPolicy {
+            grants: state.snapshot(),
+            ..base_policy
+        };
+        let response = local_media_response_with(&picked_url, &granted_policy);
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.body(), b"picked-bytes");
+        assert_eq!(
+            response
+                .headers()
+                .get(header::CONTENT_TYPE)
+                .and_then(|value| value.to_str().ok()),
+            Some("image/png")
+        );
+        assert_eq!(
+            local_media_response_with(&sibling_url, &granted_policy).status(),
+            StatusCode::NOT_FOUND,
+            "el grant es por archivo, no por directorio"
+        );
+    }
+
+    #[test]
+    fn grant_state_rejects_missing_paths_directories_and_symlinks() {
+        let dir = TempDir::new("conduit-picked-");
+        let state = MediaGrantState::default();
+        assert_eq!(
+            state.grant(&dir.path().join("missing.png")),
+            Err(LocalMediaError::NotFound)
+        );
+        assert_eq!(state.grant(dir.path()), Err(LocalMediaError::NotRegularFile));
+
+        #[cfg(unix)]
+        {
+            let target = dir.path().join("target.png");
+            std::fs::write(&target, b"x").unwrap();
+            let link = dir.path().join("link.png");
+            std::os::unix::fs::symlink(&target, &link).unwrap();
+            assert_eq!(state.grant(&link), Err(LocalMediaError::NotAllowed));
+        }
+        assert!(state.snapshot().is_empty());
     }
 }

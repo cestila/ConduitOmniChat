@@ -2,9 +2,15 @@
 
 mod daemon;
 mod dispatcher;
+mod io;
 mod local_media;
 mod permissions;
+mod save_attachment;
 mod smoke;
+mod updater;
+
+#[cfg(test)]
+mod test_support;
 
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -53,8 +59,18 @@ fn main() {
     smoke::set_smoke_mode(smoke_mode);
 
     tauri::Builder::default()
-        .register_uri_scheme_protocol("local-media", |_ctx, request| {
-            local_media::handle_request(&request)
+        // Diálogo nativo para `conduit:pickFiles` (T4); el resto de los plugins
+        // de I/O llega con el port del cliente gRPC.
+        .plugin(tauri_plugin_dialog::init())
+        .register_uri_scheme_protocol("local-media", |ctx, request| {
+            // Allowlist por defecto + paths autorizados por el usuario en
+            // `conduit:pickFiles` (T4, gap (b)).
+            let grants = ctx
+                .app_handle()
+                .try_state::<local_media::MediaGrantState>()
+                .map(|state| state.snapshot())
+                .unwrap_or_default();
+            local_media::handle_request_with_grants(&request, grants)
         })
         .invoke_handler(tauri::generate_handler![conduit, smoke_report])
         .setup(move |app| {
@@ -105,6 +121,7 @@ fn main() {
                 })),
             ));
             app.manage(daemon::DaemonState(manager.clone()));
+            app.manage(local_media::MediaGrantState::default());
             if !smoke_mode {
                 std::thread::spawn(move || match manager.start() {
                     Ok(result) => {

@@ -30,6 +30,48 @@
     return defaultChannels;
   }
 
+  // El IPC JSON de Tauri no transporta binarios: los `ArrayBuffer`/vistas
+  // tipadas (p. ej. el buffer de `saveTempAttachment`/`saveVoiceNote`,
+  // `gui/src/app.js:5170,2210`) viajan como `{ __conduit_binary__: <base64> }`
+  // y `src/io.rs` los decodifica con la misma clave.
+  var BINARY_ENVELOPE_KEY = '__conduit_binary__';
+  var B64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+  function bytesToBase64(bytes) {
+    var out = '';
+    for (var i = 0; i < bytes.length; i += 3) {
+      var b0 = bytes[i];
+      var has1 = i + 1 < bytes.length;
+      var has2 = i + 2 < bytes.length;
+      var b1 = has1 ? bytes[i + 1] : 0;
+      var b2 = has2 ? bytes[i + 2] : 0;
+      out += B64_ALPHABET.charAt(b0 >> 2);
+      out += B64_ALPHABET.charAt(((b0 & 3) << 4) | (b1 >> 4));
+      out += has1 ? B64_ALPHABET.charAt(((b1 & 15) << 2) | (b2 >> 6)) : '=';
+      out += has2 ? B64_ALPHABET.charAt(b2 & 63) : '=';
+    }
+    return out;
+  }
+
+  function encodeBinaryValue(value) {
+    if (typeof ArrayBuffer === 'undefined' || value === null || value === undefined) {
+      return null;
+    }
+    if (value instanceof ArrayBuffer) {
+      var envelope = {};
+      envelope[BINARY_ENVELOPE_KEY] = bytesToBase64(new Uint8Array(value));
+      return envelope;
+    }
+    if (typeof ArrayBuffer.isView === 'function' && ArrayBuffer.isView(value)) {
+      var viewEnvelope = {};
+      viewEnvelope[BINARY_ENVELOPE_KEY] = bytesToBase64(
+        new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
+      );
+      return viewEnvelope;
+    }
+    return null;
+  }
+
   // Los args viajan como array JSON posicional: se rellenan hasta la aridad
   // declarada con null (JSON no tiene undefined), igual que el IPC posicional de
   // Electron cuando el llamador omite argumentos finales.
@@ -38,8 +80,10 @@
     var length = Math.max(declared, argsLike.length);
     var out = [];
     for (var i = 0; i < length; i++) {
-      var value = argsLike[i];
-      out.push(value === undefined ? null : value);
+      var raw = argsLike[i];
+      var value = raw === undefined ? null : raw;
+      var binary = encodeBinaryValue(value);
+      out.push(binary !== null ? binary : value);
     }
     return out;
   }
@@ -190,6 +234,7 @@
       installConduitAPI: installConduitAPI,
       resolveTransport: resolveTransport,
       loadChannels: loadChannels,
+      encodeBinaryValue: encodeBinaryValue,
       CHANNELS: require('./channels.json'),
     };
   } else if (root) {
