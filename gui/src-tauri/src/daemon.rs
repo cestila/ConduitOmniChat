@@ -501,6 +501,10 @@ enum StartClaim {
 struct Inner {
     lifecycle: Lifecycle,
     child: Option<Child>,
+    /// `Some(owned)`: un `restart()` está en el hueco de espera de cierre del
+    /// puerto (sin `op_lock`) y `owned` dice si había detenido un hijo propio;
+    /// un `stop()` que llegue ahí lo cancela antes de que spawnee (R4-001).
+    restart_gap: Option<bool>,
 }
 
 struct State {
@@ -532,6 +536,7 @@ impl DaemonManager {
                 inner: Mutex::new(Inner {
                     lifecycle: Lifecycle::IDLE,
                     child: None,
+                    restart_gap: None,
                 }),
                 condvar: Condvar::new(),
                 op_lock: Mutex::new(()),
@@ -740,7 +745,15 @@ impl DaemonManager {
     pub fn stop(&self) -> Value {
         let _guard = self.state.op_lock.lock().unwrap();
         let timeout = self.state.config.stop_kill_timeout;
-        self.stop_locked(timeout)
+        let result = self.stop_locked(timeout);
+        // Un `stop()` cancela el reinicio que esté en el hueco de espera del
+        // puerto (R4-001): si ese reinicio había detenido un hijo propio, este
+        // stop efectivamente lo detuvo y no debe spawnearse otro.
+        let cancelled = self.state.inner.lock().unwrap().restart_gap.take();
+        if result == stop_done_response() || cancelled == Some(true) {
+            return stop_done_response();
+        }
+        result
     }
 
     fn stop_locked(&self, timeout: Duration) -> Value {
@@ -795,7 +808,11 @@ impl DaemonManager {
     pub fn restart(&self) -> Result<Value, String> {
         {
             let _guard = self.state.op_lock.lock().unwrap();
-            self.stop_locked(self.state.config.stop_kill_timeout);
+            let stopped = self.stop_locked(self.state.config.stop_kill_timeout);
+            // Marca el reinicio en curso bajo el lock: un `stop()` en el hueco
+            // de espera del puerto lo cancela (R4-001).
+            let owned = stopped == stop_done_response();
+            self.state.inner.lock().unwrap().restart_gap = Some(owned);
         }
         // Esperar a que el puerto realmente cierre, también sin `op_lock` para
         // no bloquear a `stop()`/`start()` (misma razón que en `start`).
@@ -806,6 +823,11 @@ impl DaemonManager {
         );
         let claim = {
             let _guard = self.state.op_lock.lock().unwrap();
+            // `None`: un `stop()` llegó en el hueco y canceló este reinicio, así
+            // que no se spawnea nada y se informa el stop ya hecho (R4-001).
+            if self.state.inner.lock().unwrap().restart_gap.take().is_none() {
+                return Ok(stop_done_response());
+            }
             self.claim_start()?
         };
         self.finish_start(claim)
@@ -1774,6 +1796,37 @@ mod tests {
                 port
             )
         );
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn stop_during_the_restart_port_close_gap_cancels_the_pending_spawn() {
+        let dir = TempDir::new("stopduringrestart");
+        let mut ports = TestPort::reserve();
+        let port = ports.release();
+        let mut config = test_config(port, dir.path());
+        fake_command(&mut config, "exec sleep 10");
+        let mgr = Arc::new(DaemonManager::new(config));
+        let opener_mgr = Arc::clone(&mgr);
+        let opener = std::thread::spawn(move || {
+            wait_until_spawned(&opener_mgr, None);
+            std::net::TcpListener::bind(("127.0.0.1", port)).unwrap()
+        });
+        let first_pid = mgr.start().unwrap()["pid"].as_u64().expect("pid") as u32;
+        let listener = opener.join().unwrap();
+        // `restart()` mata al hijo y espera el cierre del puerto sin `op_lock`
+        // (R3-004); el `stop()` llega en ese hueco y debe cancelar el spawn en
+        // vez de responder `not_owned_or_running` y dejar un hijo vivo (R4-001).
+        let restarter = {
+            let mgr = Arc::clone(&mgr);
+            std::thread::spawn(move || mgr.restart())
+        };
+        assert!(wait_until_dead(first_pid, Duration::from_secs(2)));
+        assert_eq!(mgr.stop(), stop_done_response());
+        drop(listener); // el puerto cierra: sin cancelar, `restart()` spawnea
+        assert_eq!(restarter.join().unwrap(), Ok(stop_done_response()));
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(mgr.lifecycle(), Lifecycle::IDLE);
     }
 
     #[test]

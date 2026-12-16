@@ -165,6 +165,8 @@ mensajes visibles para el usuario.
   que no se inventó ningún backoff. Un crash solo registra
   `[DaemonManager] conduitd finalizó inesperadamente con código <code>, señal <signal>`
   y avisa al renderer.
+  Un `stop()` durante la espera de cierre del puerto cancela el reinicio
+  pendiente (`{ stopped: true }` en `stop`/`restart`, sin spawnear nada, R4-001).
 
 ## Qué agrega T3b (estabilidad de los tests del daemon)
 
