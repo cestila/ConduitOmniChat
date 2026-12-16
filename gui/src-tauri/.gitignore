@@ -1,0 +1,3 @@
+# Artefactos de compilación de cargo y esquemas generados por tauri-build
+/target
+/gen
