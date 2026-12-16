@@ -22,6 +22,18 @@ let
     pkgs.glib
     pkgs.openssl
   ];
+
+  # GStreamer plugins que WebKitGTK necesita para MediaRecorder en el smoke de
+  # T2b (uritranscodebin vive en gst-plugins-bad; opus/vpx en base/good y
+  # libav/ugly completan códecs). El empaquetado final es T5.
+  gstPlugins = with pkgs.gst_all_1; [
+    gst-plugins-base
+    gst-plugins-good
+    gst-plugins-bad
+    gst-plugins-ugly
+    gst-libav
+  ];
+  gstAll = [ pkgs.gst_all_1.gstreamer ] ++ gstPlugins;
 in
 pkgs.mkShell {
   name = "conduit-tauri-shell";
@@ -32,13 +44,17 @@ pkgs.mkShell {
     pkg-config
   ];
 
-  buildInputs = nativeLibs;
+  buildInputs = nativeLibs ++ gstPlugins;
 
   # pkg-config de webkit2gtk/gtk3/libsoup vive en la salida `dev` de cada paquete.
   PKG_CONFIG_PATH = pkgs.lib.makeSearchPathOutput "dev" "lib/pkgconfig" nativeLibs;
 
   # En NixOS no hay FHS: el binario necesita las rutas de las libs en runtime.
   LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath nativeLibs;
+
+  # WebKitGTK descubre los plugins de MediaRecorder vía esta variable; se arma
+  # explícita porque el setup hook de webkit2gtk solo aporta base/good.
+  GST_PLUGIN_SYSTEM_PATH_1_0 = pkgs.lib.makeSearchPath "lib/gstreamer-1.0" gstAll;
 
   shellHook = ''
     echo "conduit-tauri-shell listo: $(cargo --version 2>/dev/null || echo 'cargo no disponible')"

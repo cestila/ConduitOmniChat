@@ -32,19 +32,49 @@ scripts `build:*`, que no se tocan.
     updater) más cualquier canal desconocido: `Err("unimplemented_channel: <channel>")`.
   - Ningún canal inventa comportamiento en T2.
 
+## Qué agrega T2b (smoke de micrófono en WebKitGTK)
+
+- **Permiso de micrófono en Rust.** La ventana registra
+  `WebviewWindowBuilder::on_permission_request` y decide con funciones puras
+  (`src/permissions.rs`): `media_permission_allowed(origin)` acepta solo el
+  origen propio de la app (`tauri://localhost`, `http://tauri.localhost`,
+  `https://tauri.localhost`) y `permission_response_for(origin, kind)` concede
+  únicamente `PermissionKind::Microphone`; todo lo demás (cámara, geolocalización,
+  display capture, otros orígenes) se deniega. En Linux se activa
+  `WebKitSettings::enable_media_stream` vía `with_webview` (`webkit2gtk`).
+- **Protocolo `local-media://`.** Se registra con
+  `Builder::register_uri_scheme_protocol("local-media", ...)` y replica el mismo
+  esquema que Electron (`gui/main.js:856-865`): `local-media://<encodeURIComponent(path)>`
+  → decode percent-encoding → path absoluto. `src/local_media.rs` rechaza
+  esquema incorrecto, percent-encoding inválido, UTF-8 inválido, paths relativos,
+  `..` (traversal) y bytes NUL; cualquier rechazo o archivo inexistente responde
+  `404 FILE_NOT_FOUND`.
+- **Harness de smoke.** `gui/src/smoke-tauri.html` corre solo al cargar: prueba
+  `MediaRecorder.isTypeSupported` con la misma lista y orden que
+  `gui/src/app.js` (`getSupportedAudioMimeType`), pide
+  `navigator.mediaDevices.getUserMedia({ audio: true })`, graba ~2 s, detiene y
+  llama al comando Rust `smoke_report` con
+  `{ ok, chosenMime, supportedMimes, bytes, error }`. Rust escribe ese JSON en
+  `CONDUIT_SMOKE_OUT` (default `/tmp/conduit-smoke.json`) y cierra la app. El
+  harness nunca guarda ni envía los bytes de audio: solo suma `chunk.size`.
+
 ## Archivos
 
 | Ruta | Qué es |
 | --- | --- |
-| `Cargo.toml` / `build.rs` | Crate `conduit-shell` (binario) con `tauri` y `tauri-build` v2. |
-| `src/main.rs` | Arranque: registra el comando `conduit` y construye la ventana `main` con el initialization script del shim. |
+| `Cargo.toml` / `build.rs` | Crate `conduit-shell` (binario) con `tauri`, `tauri-build` v2 y `webkit2gtk` (Linux, `enable-media-stream`). |
+| `src/main.rs` | Arranque: registra `conduit` y `smoke_report`, el protocolo `local-media://`, el handler de permisos y construye la ventana `main` con el initialization script del shim (o `smoke-tauri.html` en modo smoke). |
 | `src/dispatcher.rs` | Tabla de ruteo por canal (dueños `t2-window` / `t3-daemon` / `t4-io`) y script de inicialización. |
+| `src/permissions.rs` | Política pura de permisos de webview (`media_permission_allowed`, `origin_from_url`, `permission_response_for`) y tests. |
+| `src/local_media.rs` | Mapping puro URL→path de `local-media://`, rechazo de traversal/encoding inválido y respuesta del protocolo. |
+| `src/smoke.rs` | Detección de modo smoke, path de salida (`CONDUIT_SMOKE_OUT`) y escritura del reporte JSON. |
+| `../src/smoke-tauri.html` | Harness de smoke que prueba MIME, `getUserMedia`, graba ~2 s y llama `smoke_report`. |
 | `shim/channels.json` | **Fuente única versionada** del mapa método→canal→aridad→dueño. La consumen el shim JS y el dispatcher Rust (`include_str!`). |
 | `shim/conduit-shim.js` | Shim de `window.conduitAPI`; cargable en Node (`require`) y autoinstalable en la webview. |
 | `tauri.conf.json` | Config v2: ventana `main` con `create: false` (la crea Rust para poder inyectar el initialization script), `withGlobalTauri: true`, `frontendDist: "../src"`, `dragDropEnabled: false`. |
 | `capabilities/default.json` | Permisos de la ventana `main`: `core:default` (eventos del núcleo). |
 | `icons/icon.png` | Icono placeholder de 128×128 (tauri-codegen exige `icons/icon.png`; el branding final es T5). |
-| `shell.nix` | Entorno de desarrollo (cargo, rustc, pkg-config, webkit2gtk-4_1, gtk3, libsoup_3, librsvg, glib, openssl). |
+| `shell.nix` | Entorno de desarrollo (cargo, rustc, pkg-config, webkit2gtk-4_1, gtk3, libsoup_3, librsvg, glib, openssl y plugins GStreamer bad/ugly/libav para `MediaRecorder`). |
 
 `build.frontendDist = "../src"` hace que `tauri-build` embeba `gui/src` en el
 binario durante la compilación (`gui/src-tauri/target/`, ignorado por git); el
@@ -85,6 +115,60 @@ nix-shell gui/src-tauri/shell.nix --run 'cargo test --manifest-path gui/src-taur
 nix-shell gui/src-tauri/shell.nix --run 'cargo run --manifest-path gui/src-tauri/Cargo.toml'
 ```
 
+## Smoke test de micrófono (procedimiento manual)
+
+El smoke test **abre una ventana real en WebKitGTK**, pide permiso de micrófono,
+graba ~2 s y se cierra solo al escribir el resultado. No persiste audio.
+`shell.nix` incluye los plugins GStreamer (`gst-plugins-bad`, `gst-plugins-ugly`,
+`gst-libav`) que WebKitGTK necesita para `MediaRecorder`; sin
+`gst-plugins-bad` (`uritranscodebin`) el constructor falla con
+`NotSupportedError: The MediaRecorder is unsupported on this platform`.
+
+1. Comprobar que hay sesión gráfica y micrófono (en Hyprland/Wayland alcanza con
+   `WAYLAND_DISPLAY` o `DISPLAY`; opcional `wpctl status` para ver el micro):
+
+   ```sh
+   echo "WAYLAND_DISPLAY=$WAYLAND_DISPLAY DISPLAY=$DISPLAY"
+   ```
+
+2. Correr el smoke con timeout (la primera compilación puede tardar; el binario
+   ya compilado abre la ventana en segundos). `--smoke` y `CONDUIT_SMOKE=1` son
+   equivalentes:
+
+   ```sh
+   # desde la raíz del repo
+   rm -f /tmp/conduit-smoke.json
+   timeout 120 nix-shell gui/src-tauri/shell.nix --run \
+     'cargo run --manifest-path gui/src-tauri/Cargo.toml -- --smoke'
+
+   # alternativa por entorno
+   timeout 120 nix-shell gui/src-tauri/shell.nix --run \
+     'CONDUIT_SMOKE=1 cargo run --manifest-path gui/src-tauri/Cargo.toml'
+
+   # path de salida alternativo
+   timeout 120 nix-shell gui/src-tauri/shell.nix --run \
+     'CONDUIT_SMOKE_OUT=/tmp/mi-smoke.json cargo run --manifest-path gui/src-tauri/Cargo.toml -- --smoke'
+   ```
+
+3. Leer el resultado (y cerrar/verificar que la ventana se cerró):
+
+   ```sh
+   cat /tmp/conduit-smoke.json
+   ```
+
+   El JSON tiene `{ "ok": bool, "chosenMime": string, "supportedMimes": [...],
+   "bytes": number, "error": string|null }`. `ok: true` y `bytes > 0` significan
+   que el webview abrió, `getUserMedia({audio:true})` fue concedido,
+   `MediaRecorder` grabó con el MIME elegido y el reporte llegó a Rust. Si
+   `ok: false`, `error` trae el nombre/mensaje exacto (por ejemplo
+   `NotAllowedError: Permission denied`, `MediaRecorder_unavailable`,
+   `empty_recording` o un error de GStreamer/portal).
+
+4. Si la ventana queda colgada (sin JSON tras el timeout), el smoke falló:
+   registrar la salida exacta de stderr/stdout y cerrar la ventana a mano. El
+   modo normal (sin `--smoke` ni `CONDUIT_SMOKE=1`) sigue cargando
+   `gui/src/index.html` sin cambios.
+
 ## Tests
 
 El contrato JS se verifica sin tocar Rust:
@@ -93,8 +177,14 @@ El contrato JS se verifica sin tocar Rust:
 cd gui && node test/tauri-shim-contract.test.js
 ```
 
-También corre al final de `cd gui && npm test`. El test comprueba, a través del
-módulo `shim/conduit-shim.js`:
+También corre al final de `cd gui && npm test`. El contrato del harness de smoke
+se verifica con `node test/tauri-smoke-contract.test.js` (incluido en
+`cd gui && npm test`): evalúa el script inline de `smoke-tauri.html` en un
+contexto `vm` y comprueba la lista de MIME idéntica al renderer,
+`getUserMedia({audio:true})`, la grabación de ~2 s, el payload exacto de
+`smoke_report` y los caminos de error.
+
+El test del shim comprueba, a través del módulo `shim/conduit-shim.js`:
 
 - todo `window.conduitAPI.<m>` usado en `gui/src/app.js` existe en el shim;
 - cada método del shim mapea a un canal presente en `gui/preload.js` (o está
@@ -133,10 +223,12 @@ módulo `shim/conduit-shim.js`:
   para eso). Lo resuelve T4.
 - `conduit:flashFrame` no tiene equivalente directo (ver L4 del plan); el shim
   conserva el método y responde `unimplemented_channel`.
-- `local-media://` (`gui/src/app.js:5776`) queda sin handler hasta T4 (asset
-  protocol).
-- `MediaRecorder`/`getUserMedia` (permiso en Rust + `enable-media-stream`) y la
-  validación de MIME en WebKitGTK son T2b.
+- `local-media://` responde archivos completos sin `Range`/streaming (suficiente
+  para el smoke; el playback largo de audio/video se valida en T5).
+- `MediaRecorder`/`getUserMedia`: permiso en Rust y `enable-media-stream` están
+  implementados en T2b; el MIME real y la disponibilidad de códecs dependen de
+  WebKitGTK/GStreamer en la máquina (se validan con el smoke y se empaquetan en
+  T5).
 - `dragDropEnabled: false` reproduce el drag&drop HTML5 de Electron; el pegado de
   archivos y el drop se validan en T2b.
 - `bundle.active: false`: el empaquetado (flake, `binaries.nix`, release) es T5.

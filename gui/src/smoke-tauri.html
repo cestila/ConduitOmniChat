@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Conduit Tauri smoke</title>
+<style>
+  html, body { margin: 0; background: #1e1f29; color: #e6e8f0; font: 14px/1.5 monospace; }
+  #status { padding: 24px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<pre id="status">Conduit Tauri smoke: ejecutando…</pre>
+<script>
+(function () {
+  'use strict';
+
+  // Misma lista y orden que getSupportedAudioMimeType() en gui/src/app.js.
+  var AUDIO_MIME_CANDIDATES = [
+    'audio/webm;codecs=opus',
+    'audio/webm',
+    'audio/ogg;codecs=opus',
+    'audio/ogg'
+  ];
+  var RECORD_MS = 2000;
+
+  var report = {
+    ok: false,
+    chosenMime: '',
+    supportedMimes: [],
+    bytes: 0,
+    error: null
+  };
+
+  function setStatus(text) {
+    var el = typeof document !== 'undefined' ? document.getElementById('status') : null;
+    if (el) el.textContent = text;
+    if (typeof console !== 'undefined' && console && typeof console.log === 'function') console.log(text);
+  }
+
+  function invokeSmokeReport(payload) {
+    var win = typeof window !== 'undefined' ? window : null;
+    var internals = win ? win.__TAURI_INTERNALS__ : null;
+    if (internals && typeof internals.invoke === 'function') {
+      return internals.invoke('smoke_report', payload);
+    }
+    var tauri = win ? win.__TAURI__ : null;
+    if (tauri && tauri.core && typeof tauri.core.invoke === 'function') {
+      return tauri.core.invoke('smoke_report', payload);
+    }
+    if (tauri && typeof tauri.invoke === 'function') {
+      return tauri.invoke('smoke_report', payload);
+    }
+    return Promise.reject(new Error('tauri_invoke_unavailable'));
+  }
+
+  function errorMessage(err) {
+    if (!err) return 'unknown_error';
+    if (typeof err === 'string') return err;
+    if (err.name && err.message) return err.name + ': ' + err.message;
+    if (err.message) return String(err.message);
+    return String(err);
+  }
+
+  async function runSmoke() {
+    try {
+      if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+        throw new Error('MediaRecorder_unavailable');
+      }
+
+      report.supportedMimes = AUDIO_MIME_CANDIDATES.filter(function (mime) {
+        try { return MediaRecorder.isTypeSupported(mime); } catch (_) { return false; }
+      });
+      report.chosenMime = report.supportedMimes.length > 0 ? report.supportedMimes[0] : '';
+
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices ||
+          typeof navigator.mediaDevices.getUserMedia !== 'function') {
+        throw new Error('getUserMedia_unavailable');
+      }
+
+      var stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      try {
+        var options = report.chosenMime ? { mimeType: report.chosenMime } : undefined;
+        var recorder = new MediaRecorder(stream, options);
+        var bytes = 0;
+
+        // Solo se acumula el tamaño de los chunks: los bytes de audio nunca se
+        // guardan ni se envían a Rust.
+        await new Promise(function (resolve, reject) {
+          recorder.ondataavailable = function (event) {
+            if (event && event.data && typeof event.data.size === 'number' && event.data.size > 0) {
+              bytes += event.data.size;
+            }
+          };
+          recorder.onerror = function (event) {
+            reject((event && event.error) || new Error('media_recorder_error'));
+          };
+          recorder.onstop = function () { resolve(); };
+          recorder.start(100);
+          setTimeout(function () {
+            try {
+              if (recorder.state !== 'inactive') recorder.stop();
+              else reject(new Error('recorder_inactive_before_stop'));
+            } catch (err) { reject(err); }
+          }, RECORD_MS);
+        });
+
+        report.bytes = bytes;
+        if (bytes > 0) {
+          report.ok = true;
+        } else {
+          report.error = 'empty_recording';
+        }
+      } finally {
+        try {
+          stream.getTracks().forEach(function (track) { track.stop(); });
+        } catch (_) {}
+      }
+
+      setStatus('smoke: ok=' + report.ok + ' mime=' + report.chosenMime +
+        ' bytes=' + report.bytes + (report.error ? ' error=' + report.error : ''));
+    } catch (err) {
+      report.ok = false;
+      report.error = errorMessage(err);
+      setStatus('smoke: error=' + report.error);
+    }
+
+    try {
+      await invokeSmokeReport({
+        ok: report.ok,
+        chosenMime: report.chosenMime,
+        supportedMimes: report.supportedMimes,
+        bytes: report.bytes,
+        error: report.error
+      });
+    } catch (err) {
+      setStatus('smoke: no se pudo reportar a Rust: ' + errorMessage(err));
+    }
+  }
+
+  runSmoke();
+})();
+</script>
+</body>
+</html>
