@@ -377,18 +377,115 @@ Port de `gui/conduit-client.js` (496 líneas) a `src/grpc.rs`:
   `fetchLinkPreview`, `showNotification`, `flashFrame`) siguen respondiendo
   `unimplemented_channel: <channel>` hasta T4c.
 
+## Qué agrega T4c (canales no-gRPC restantes)
+
+Cierra la paridad de canales del contrato: ningún método de
+`window.conduitAPI` (57 métodos → 57 canales, más 3 eventos y `getPathForFile`)
+responde ya `unimplemented_channel`. Un canal desconocido (fuera de
+`shim/channels.json`) sigue respondiendo `unimplemented_channel: <channel>` y los
+canales de método sin port caen al fallback `Action::Unimplemented` (hoy no queda
+ninguno).
+
+- **`conduit:saveAttachmentAs`** (`src/save_attachment.rs` + helpers bloqueantes
+  en `src/grpc.rs`). Mismo flujo que `gui/save-attachment.js`:
+  1. si el adjunto no trae `download_status: "cached"` con `local_path`, llama
+     `conduit:downloadAttachment` (gRPC, `wait: true`) con
+     `grpc::download_attachment_blocking`;
+  2. `grpc::get_settings_blocking()` lee `download_directory` (a diferencia del
+     canal `conduit:getSettings`, que cae a `{}`, acá el error se propaga como
+     en `conduit-client.js`);
+  3. `expand_home` + `file_name`/basename arman el `defaultPath` del diálogo
+     (`tauri-plugin-dialog`, `set_directory` + `set_file_name`);
+  4. cancelar → `{ canceled: true }`; copiar con `fs::copy` →
+     `{ canceled: false, path }`; cualquier error → `{ error }` y la descarga no
+     cacheada → `{ error: "No se pudo descargar el archivo" }` (string exacto).
+- **`conduit:saveVoiceNote`** (`src/io.rs`). Mismo staging que
+  `saveTempAttachment` (`conduit-voice-*`, ya permitido por `local-media://`):
+  escribe `voice-raw-<ts>.webm`, intenta `ffmpeg -y -i raw -vn -c:a copy ogg` y
+  si falla `-c:a libopus -b:a 64k`; si el Ogg queda no vacío borra el crudo y
+  devuelve `{ path, name: "voice-note-<ts>.ogg", mimeType: "audio/ogg; codecs=opus", size }`,
+  si no devuelve el crudo `{ path, name: "voice-note-<ts>.webm", mimeType: <mime o audio/webm>, size }`;
+  error → `null`. Igual que Electron, **`ffmpeg` debe estar en el `PATH`** al
+  ejecutar la app (no se empaqueta en `shell.nix`).
+- **`conduit:openPath` y `conduit:openExternal`** (`src/opener.rs`,
+  `tauri-plugin-opener`). Allowlist de `gui/main.js`: `http://`, `https://` y
+  `mailto:` (unión del regex `^https?://` de `openExternal` y del
+  `setWindowOpenHandler`), case-insensitive; `ftp:`, `file:`, `javascript:`,
+  `data:`, `smb:` y cualquier otro esquema se rechazan con `false` sin invocar al
+  opener. `openPath` clasifica el argumento: sin esquema (o drive de Windows
+  `C:\...`/`C:/...`) → `open_path`; con esquema permitido → `open_url` (los
+  botones URL de `gui/src/app.js:1767,1786` pasan URLs a `openPath`); esquema
+  fuera de la allowlist → `false`. **Diferencia documentada:** Electron
+  `openExternal` aceptaba sólo `http(s)` (un `mailto:` devolvía `false`) y
+  `openPath` con URL fallaba; acá ambos usan la allowlist combinada.
+- **`conduit:fetchLinkPreview`** (`src/link_preview.rs`, `reqwest` con
+  `native-tls` sobre el openssl de `shell.nix`). Mismos límites que
+  `gui/main.js:698-793`: sólo `http`/`https`, rechazo de hosts privados/locales
+  (lista exacta de `isPrivateOrLocalHost` + `::1`/`[::1]`/`0.0.0.0` y
+  loopback/unspecified de IPv6), timeout 4000 ms, `User-Agent`
+  `ConduitOmniChat/1.0 (+link-preview)`, sólo `text/html`/`application/xhtml+xml`
+  con 2xx, parseo de `og:*`/`twitter:*`/`description`/`<title>` con
+  `decodeHtmlEntities`, recortes 160/240/80 y forma
+  `{ url, title, description, image, siteName, domain }`; cualquier fallo es
+  `null` (y no se cachea). Cache FIFO de 200 entradas (leer no refresca el
+  orden). **Diferencia documentada:** cada salto de redirect se revalida contra
+  la allowlist (Electron seguía redirects sin revalidar) y el body se lee
+  acotado a 131072×4 bytes (antes de recortar a 131072 caracteres) en vez de
+  descargarlo entero.
+- **`conduit:showNotification`** (`src/notifications.rs`,
+  `tauri-plugin-notification`). Mismos defaults (`title` o `OmniChat`, `body` o
+  `""`, `silent` sólo si es truthy en JS). Respuesta `{ supported: true, shown: true }`
+  o `{ supported: false, error }`. El click (`tap`) se registra con
+  `Notification::on_action` y replica `gui/main.js:166-176`: enfoca/restaura la
+  ventana `main`, cancela la atención (`request_user_attention(None)`) y emite
+  `conduit:openConversation` con el `conversationId` de la notificación (mapeado
+  por el `id` del builder en `NotificationTargets`). Depende de que el servidor
+  de notificaciones reporte el click (D-Bus `ActionInvoked` en Linux); si no,
+  el handler nunca dispara. **Gap:** el icono `gui/src/assets/icon.png` de
+  Electron no existe en este repo ni en el bundle, así que no se setea icono
+  (en Electron tampoco se aplicaba: `fs.existsSync` daba `false`).
+- **`conduit:flashFrame`** (`src/notifications.rs`). Tauri no tiene un
+  `flashFrame` directo: se usa la API de atención de ventana más cercana,
+  `WebviewWindow::request_user_attention`; `true` →
+  `Some(UserAttentionType::Informational)` (urgencia/parpadeo del WM) y `false`
+  → `None` (cancelar). Devuelve `true` si la ventana aceptó el pedido, `false`
+  si no. Al recuperar foco (`WindowEvent::Focused(true)`) se llama
+  `request_user_attention(None)`, equivalente a `mainWindow.on('focus', () =>
+  flashFrame(false))` (`gui/main.js:129-133`).
+- **`getPathForFile`** (`shim/conduit-shim.js`, `channels.json`). Límite de
+  Tauri: el webview no expone el path de un `File` del DOM (no hay
+  `webUtils.getPathForFile`), y `dragDropEnabled: false` hace que el drop sea
+  HTML5 (`dataTransfer.files`). El shim devuelve `""` sin lanzar y sin inventar
+  un canal IPC; `resolveFilePath` (`gui/src/app.js:2193-2206`) cae a
+  `file.path || ''` y luego `addFilesFromFileList` → `addFileWithoutPath` →
+  `conduit:saveTempAttachment`, así que el renderer sigue funcionando para
+  pegar/soltar archivos. Los paths reales vienen de `conduit:pickFiles` (diálogo
+  nativo) o de un drag-drop nativo de Tauri (no cableado: el renderer espera
+  `File` del DOM).
+- **Dependencias nuevas:** `tauri-plugin-opener`, `tauri-plugin-notification`,
+  `reqwest` (sin default features, `native-tls`), `url` y `regex`.
+- **Rutas nuevas del dispatcher:** `conduit:openPath` (`IoOpenPath`),
+  `conduit:openExternal` (`IoOpenExternal`), `conduit:fetchLinkPreview`
+  (`IoFetchLinkPreview`), `conduit:saveAttachmentAs` (`IoSaveAttachmentAs`),
+  `conduit:saveVoiceNote` (`IoSaveVoiceNote`), `conduit:showNotification`
+  (`IoShowNotification`) y `conduit:flashFrame` (`IoFlashFrame`). Todas por el
+  mismo `dispatch`.
+
 ## Archivos
 
 | Ruta | Qué es |
 | --- | --- |
-| `Cargo.toml` / `build.rs` | Crate `conduit-shell` (binario) con `tauri`, `tauri-build` v2, `tauri-plugin-dialog` v2 (diálogo de `pickFiles`), `base64` (envoltorio binario), `libc` (Unix, `access(W_OK)` del updater), `webkit2gtk` (Linux, `enable-media-stream`), y el cliente gRPC de T4b: `tonic`/`prost`/`prost-reflect` (con `serde`), `tokio` (runtime propio, backoff del stream) y `qrcode` (SVG de `qr_data_url`). `build.rs` genera mensajes y descriptor set desde `../../sdk/proto/conduit.proto`. |
-| `src/main.rs` | Arranque: registra el plugin de diálogo, `conduit` (en el pool de bloqueo) y `smoke_report`, el protocolo `local-media://` (con los grants de `MediaGrantState`), el handler de permisos, construye la ventana `main` con el initialization script del shim (o `smoke-tauri.html` en modo smoke), arranca el daemon en un hilo y, al terminar ese arranque, abre el stream gRPC (`EventStreamState`); reabre el stream en `conduit:daemon-exit` y lo corta en `RunEvent::Exit`. |
-| `src/dispatcher.rs` | Tabla de ruteo por canal (dueños `t2-window` / `t3-daemon` / `t4-io`), `Action::Grpc` para los canales gRPC (T4b) y script de inicialización (mapa de canales → reescritura de `local-media://` → shim). |
-| `src/grpc.rs` | T4b: cliente gRPC (`tonic`), mapeo JSON tipo proto-loader (`prost-reflect`), errores con formato grpc-js, args por defecto, `qr_data_url`, stream `conduit:event` con `ReconnectSchedule` y `grpc::dispatch` de los 38 canales gRPC. |
+| `Cargo.toml` / `build.rs` | Crate `conduit-shell` (binario) con `tauri`, `tauri-build` v2, `tauri-plugin-dialog` v2 (diálogo de `pickFiles` y `saveAttachmentAs`), `tauri-plugin-opener` y `tauri-plugin-notification` (T4c), `reqwest` (`native-tls`), `url` y `regex` (T4c), `base64` (envoltorio binario), `libc` (Unix, `access(W_OK)` del updater), `webkit2gtk` (Linux, `enable-media-stream`), y el cliente gRPC de T4b: `tonic`/`prost`/`prost-reflect` (con `serde`), `tokio` (runtime propio, backoff del stream) y `qrcode` (SVG de `qr_data_url`). `build.rs` genera mensajes y descriptor set desde `../../sdk/proto/conduit.proto`. |
+| `src/main.rs` | Arranque: registra los plugins de diálogo, opener y notificaciones, `conduit` (en el pool de bloqueo) y `smoke_report`, el protocolo `local-media://` (con los grants de `MediaGrantState`), el handler de permisos, construye la ventana `main` con el initialization script del shim (o `smoke-tauri.html` en modo smoke), administra `LinkPreviewState`/`NotificationTargets`/`DaemonState`/`EventStreamState`, registra el handler de click de notificaciones, cancela la atención de ventana al recuperar foco, arranca el daemon en un hilo y, al terminar ese arranque, abre el stream gRPC; reabre el stream en `conduit:daemon-exit` y lo corta en `RunEvent::Exit`. |
+| `src/dispatcher.rs` | Tabla de ruteo por canal (dueños `t2-window` / `t3-daemon` / `t4-io`), `Action::Grpc` para los canales gRPC (T4b), `Action::Io*` para todos los canales no-gRPC (T4/T4c) y script de inicialización (mapa de canales → reescritura de `local-media://` → shim). |
+| `src/grpc.rs` | T4b: cliente gRPC (`tonic`), mapeo JSON tipo proto-loader (`prost-reflect`), errores con formato grpc-js, args por defecto, `qr_data_url`, stream `conduit:event` con `ReconnectSchedule` y `grpc::dispatch` de los 38 canales gRPC. T4c agrega `download_attachment_blocking`/`get_settings_blocking` para `saveAttachmentAs` y expone `run_blocking` a `link_preview`. |
 | `src/daemon.rs` | Sidecar `conduitd` (T3): resolución del binario, schedule de probes, máquina de estados, mensajes exactos, `DaemonManager` (spawn/log/monitor/stop) y handlers de los canales `t3-daemon`. |
-| `src/io.rs` | T4: `conduit:pickFiles` (diálogo nativo + grants de `local-media`), `conduit:saveTempAttachment` (staging `conduit-paste-*`), decodificación del envoltorio binario base64 y payload `{ path, name, size }`. |
+| `src/io.rs` | T4: `conduit:pickFiles` (diálogo nativo + grants de `local-media`), `conduit:saveTempAttachment` (staging `conduit-paste-*`), decodificación del envoltorio binario base64 y payload `{ path, name, size }`. T4c: `conduit:saveVoiceNote` (staging `conduit-voice-*`, `ffmpeg` copy → libopus 64k y fallback `audio/webm`). |
+| `src/opener.rs` | T4c: `conduit:openPath`/`conduit:openExternal` con `tauri-plugin-opener` y la allowlist `http`/`https`/`mailto` de `gui/main.js`. |
+| `src/notifications.rs` | T4c: `conduit:showNotification` (`tauri-plugin-notification`, click `tap` → `conduit:openConversation`) y `conduit:flashFrame` (`request_user_attention`). |
+| `src/link_preview.rs` | T4c: `conduit:fetchLinkPreview` (`reqwest` + `url` + `regex`): validación de URL/host, meta tags, cache FIFO de 200 y timeout de 4 s. |
 | `src/updater.rs` | T4: port de `updater-guard.js` (`detect_packaging_mode`, `is_path_writable`, `platform_name`), `app_info` y las respuestas de `getAppInfo`/`checkAppUpdate`/`downloadAppUpdate`/`installAppUpdate`. |
-| `src/save_attachment.rs` | T4: lógica pura de `save-attachment.js` (`expand_home`, `default_save_path`, respuestas `canceled`/`path`/`error` y el mensaje `No se pudo descargar el archivo`). |
+| `src/save_attachment.rs` | T4: lógica pura de `save-attachment.js` (`expand_home`, `default_save_path`, respuestas `canceled`/`path`/`error` y el mensaje `No se pudo descargar el archivo`). T4c: flujo completo de `conduit:saveAttachmentAs` (gRPC + diálogo + copia) con dependencias inyectadas para tests. |
 | `src/permissions.rs` | Política pura de permisos de webview (`media_permission_allowed`, `origin_from_url`, `permission_response_for`) y tests. |
 | `src/local_media.rs` | Mapping puro URL→path de `local-media://` (forma del renderer y `localhost`), allowlist de directorios (`MediaPolicy`), grants por archivo de `pickFiles` (`MediaGrants`/`MediaGrantState`), rechazo de symlinks/no-regulares/cota y respuesta del protocolo. |
 | `src/smoke.rs` | Detección de modo smoke, path de salida (`CONDUIT_SMOKE_OUT`) y escritura del reporte JSON. |
@@ -532,10 +629,11 @@ El contrato del sidecar (T3) se verifica en dos capas:
   `DaemonRestartApp` en el mismo `dispatch`, que ningún canal `t4-io` rutea a una
   acción que no sea `Action::Io*` o `Unimplemented` y que `main.rs` registra
   `DaemonState` y detiene el daemon en `RunEvent::Exit`.
-- `cargo test` (**95 tests**: 25 en `daemon::tests`, 19 en `local_media::tests`,
-  17 en `grpc::tests`, 8 en `dispatcher::tests`, 7 en `updater::tests`, 6 en
-  `permissions::tests`, 5 en `smoke::tests`, 5 en `io::tests` y 3 en
-  `save_attachment::tests`):
+- `cargo test` (**130 tests**: 25 en `daemon::tests`, 19 en `local_media::tests`,
+  17 en `grpc::tests`, 12 en `link_preview::tests`, 12 en
+  `save_attachment::tests`, 11 en `io::tests`, 9 en `dispatcher::tests`, 7 en
+  `updater::tests`, 6 en `permissions::tests`, 5 en `smoke::tests`, 4 en
+  `notifications::tests` y 3 en `opener::tests`):
   defaults, mensajes exactos, candidatos/resolución del binario, schedule de
   probes, máquina de estados, formas JSON de los canales y comportamiento con un
   **binario falso** (`/bin/sh -c <script>`, nunca el `conduitd` real): puerto
@@ -557,8 +655,16 @@ El contrato del sidecar (T3) se verifica en dos capas:
   reconexión (secuencia, tope, reset) y `CANCELLED` sin reconexión, defaults de
   args, fallbacks de adjuntos, `Provider` por nombre/número, round-trip
   JSON→prost de `AppSettings`/`ProviderCredentials`, `qr_data_url` SVG y el
-  ruteo `Action::Grpc` de los 38 canales gRPC. Ningún test de `grpc.rs` abre
-  conexiones ni habla con un daemon real.
+  ruteo `Action::Grpc` de los 38 canales gRPC. T4c suma: allowlist de esquemas
+  (`http`/`https`/`mailto`) y clasificación path/URL de `openPath`; plan de
+  notificación con defaults de `main.js`, coerción truthy de JS y mapa
+  id→conversación acotado; validación de URL/host privado del preview, meta tags
+  en ambos órdenes de atributos, entidades HTML secuenciales, recortes
+  160/240/80, cache FIFO con expulsión y no-cacheo de fallos; flujo completo de
+  `saveAttachmentAs` con gRPC/diálogo/copia inyectados (incluido el mensaje
+  exacto `No se pudo descargar el archivo`) y el staging `conduit-voice-*` con
+  Ogg válido, fallback a WebM crudo y Ogg vacío como fallo. Ningún test de
+  `grpc.rs` ni de `link_preview.rs` abre conexiones ni habla con un daemon real.
 
 El test del shim comprueba, a través del módulo `shim/conduit-shim.js`:
 
@@ -591,11 +697,9 @@ El contrato de T4 tiene dos tests JS nuevos (también al final de
   `conduit-paste-`, `pasted-file` y la forma `{ path, name, size }`; que
   `main.rs` registra `MediaGrantState` y el plugin de diálogo y pasa los grants
   al handler de `local-media://`; que el dispatcher rutea los seis canales
-  implementados y deja los pendientes en `Unimplemented`; y que el shim envuelve
-  `ArrayBuffer`/vistas como `{ __conduit_binary__: base64 }` con la misma clave
-  que `io.rs`. T4b actualiza la sección de canales: los 38 canales gRPC rutean a
-  `Action::Grpc` y sólo los siete canales no-gRPC de T4c quedan en
-  `Unimplemented`.
+  implementados en T4, los 38 gRPC de T4b y los siete no-gRPC de T4c; y que el
+  shim envuelve `ArrayBuffer`/vistas como `{ __conduit_binary__: base64 }` con
+  la misma clave que `io.rs`.
 
 El contrato de T4b suma `node test/tauri-grpc-contract.test.js` (también al final
 de `cd gui && npm test`, con script propio `test:tauri-grpc`): comprueba que
@@ -605,21 +709,36 @@ en `grpc.rs`, que los mensajes exactos de `main.js` y los rellenos por canal
 están en el port, que las respuestas se desenvuelven como el cliente JS, que
 `StreamEvents` emite `conduit:event` (el evento que ya escucha el shim), que
 `restartDaemon`/`daemon-exit` reabren el stream con backoff acotado y que los
-canales de T4c siguen sin ruta.
+canales no-gRPC de T4c rutean a su `Action::Io*` (no a `Action::Grpc`).
+
+El contrato de T4c suma `node test/tauri-final-channels-contract.test.js` (también
+al final de `cd gui && npm test`, con script propio `test:tauri-final`): comprueba
+que los 57 canales de método del mapa tienen ruta propia en `dispatcher.rs`
+(ninguno cae a `unimplemented_channel`), que cada canal de T4c rutea a su acción
+y su handler, las dependencias nuevas (`tauri-plugin-opener`,
+`tauri-plugin-notification`, `reqwest` con `native-tls`, `url`, `regex`), que
+`main.rs` registra los plugins, administra `LinkPreviewState` y cancela la
+atención al recuperar foco, los strings exactos de `gui/main.js` en cada port,
+que `getPathForFile` devuelve `""` sin despachar IPC y que el README documenta
+los límites (`request_user_attention`, `getPathForFile`, `ffmpeg`,
+`conduit:openConversation`).
+
+`cd gui && npm test` corre **41 archivos** (`40` previos + el contrato de T4c).
 
 ## Exclusiones y métodos no-IPC
 
 - `nonIpcMethods.getPathForFile`: en Electron es
   `require('electron').webUtils.getPathForFile(file)` (sin canal IPC en
-  `preload.js`). En el shim lanza
-  `Error("unimplemented_method: getPathForFile ...")`; queda pendiente para T4b
-  (lectura de archivos por path en Tauri).
-  `gui/src/app.js:2196` ya lo envuelve en `try/catch`, así que degrada a `file.path`.
-  Queda para T4c (no es un canal gRPC).
+  `preload.js`). **Límite de Tauri (T4c):** el webview no expone el path de un
+  `File` del DOM; el shim devuelve `""` sin lanzar ni despachar IPC y
+  `gui/src/app.js:2193-2206` degrada a `file.path || ''` →
+  `addFilesFromFileList` → `addFileWithoutPath` → `conduit:saveTempAttachment`,
+  así que pegar/soltar archivos sigue funcionando (se stagea el buffer). Los
+  paths reales vienen de `conduit:pickFiles`.
 - `excludedChannels`: vacío. Si en el futuro un canal de `preload.js` no tiene
   equivalente Tauri, se lista ahí con `{ "channel": "...", "reason": "..." }`.
 
-## Límites conocidos (gaps para T4c/T5)
+## Límites conocidos (gaps para T5)
 
 - **Cliente gRPC portado en T4b.** Los 38 canales gRPC y el stream
   `conduit:event` están implementados en `src/grpc.rs`; el slice no se exercitó
@@ -642,16 +761,36 @@ canales de T4c siguen sin ruta.
   el fallback a `<pre>` con `qr_code`.
 - **`conduit:daemon-exit`:** el shell reabre el stream al recibirlo, pero el
   evento sigue sin consumidor en el renderer (`preload.js` nunca lo expuso).
-- **Canales de plugins sin portar (T4c):** `conduit:openPath`,
-  `conduit:openExternal` (opener), `conduit:fetchLinkPreview` (http + caché LRU
-  de 200 + bloqueo de hosts privados), `conduit:showNotification`
-  (notificación + click → `conduit:openConversation`), `conduit:flashFrame`
-  (sin equivalente directo, ver L4), `conduit:saveVoiceNote` (transcodificación
-  con `ffmpeg`; el envoltorio binario del shim ya está listo) y
-  `getPathForFile` (que no es canal).
-- **`conduit:saveAttachmentAs`:** la lógica pura está portada en
-  `src/save_attachment.rs` y su dependencia gRPC (`downloadAttachment`,
-  `getSettings`) ya existe en T4b, pero el cableado del canal queda para T4c.
+- **T4c — `conduit:openExternal`/`conduit:openPath` con allowlist combinada:**
+  Electron aceptaba sólo `http(s)://` en `openExternal` (un `mailto:` devolvía
+  `false`) y `openPath` con una URL fallaba; el port aplica la unión
+  `http`/`https`/`mailto` a las dos superficies para que los botones URL de
+  `gui/src/app.js:1767,1786` funcionen. Cualquier otro esquema se rechaza.
+- **T4c — `conduit:flashFrame`:** Tauri no tiene `flashFrame`; se usa
+  `request_user_attention(Some(Informational))` / `None` (atención de ventana,
+  urgencia del WM). El efecto visual depende del window manager y no es idéntico
+  al parpadeo de la barra de tareas de Electron.
+- **T4c — `conduit:saveVoiceNote`:** requiere `ffmpeg` en el `PATH` (igual que
+  Electron; no se agregó a `shell.nix` ni al bundle). Si falta, el canal cae al
+  WebM crudo sin convertir, como el JS.
+- **T4c — `conduit:fetchLinkPreview`:** no se exercitó contra la red real en
+  tests (sólo lógica pura: validación, parseo, cache y límites); el redirect se
+  revalida contra la allowlist de hosts y el body se lee acotado a 131072×4
+  bytes.
+- **T4c — click de notificación:** se apoya en `Notification::on_action`
+  (`tap`) y en el `id` del builder para mapear a `conversationId`; depende de que
+  el servidor de notificaciones del SO reporte el click (en Linux, señal D-Bus
+  `ActionInvoked`). Si no lo reporta, la notificación se muestra pero
+  `conduit:openConversation` no se emite. El icono `gui/src/assets/icon.png` no
+  existe en el repo (en Electron tampoco se usaba).
+- **T4c — `getPathForFile`:** el webview de Tauri no puede resolver el path de un
+  `File` del DOM; el shim devuelve `""` y el renderer stagea el buffer con
+  `saveTempAttachment`. Un drag-drop nativo de Tauri (que sí trae paths) no está
+  cableado porque el renderer espera `File` HTML5 (`dragDropEnabled: false`).
+- **T4c — canales no exercitados end-to-end:** `openPath`/`openExternal`
+  (opener real), `showNotification`/`flashFrame` (notificación/atención real),
+  `saveAttachmentAs` (diálogo real) y `saveVoiceNote` (ffmpeg real) se testean a
+  nivel de lógica pura y contrato; no se abrió una ventana Tauri en este slice.
 - **Self-update real:** los canales del updater devuelven las formas de
   Electron; con un empaquetado que soporte self-update (`win32-nsis`, `darwin`,
   `appimage`) responden error porque el backend firmado de Tauri (plugin updater
@@ -676,10 +815,9 @@ canales de T4c siguen sin ruta.
   renderer no las usa hoy (todas las emisiones son atributos `src` en
   `innerHTML`).
 - **Pegado de archivos por `clipboard`/drag&drop:** el pegado sin path usa
-  `saveTempAttachment` (ya soportado vía envoltorio binario); `getPathForFile`
-  sigue lanzando `unimplemented_method: getPathForFile` y el renderer degrada a
-  `file.path` (que en Tauri no existe), así que el drop de archivos con path
-  queda pendiente del port de diálogo/fs de Tauri (T4c).
+  `saveTempAttachment` (vía envoltorio binario) y el drop HTML5 sin path también
+  (`getPathForFile` devuelve `""`); el drop nativo con path queda pendiente de
+  cablear eventos de drag-drop de Tauri si se quiere conservar el path original.
 - `conduit:getDaemonInfo`, `conduit:restartDaemon` y `conduit:restartApp` son T3
   y están implementados (sidecar en `src/daemon.rs`). `conduit:getStatus` es
   T4b (respuesta gRPC) y está implementado en `src/grpc.rs`.

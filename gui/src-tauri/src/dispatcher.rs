@@ -13,10 +13,9 @@
 //!   `conduit:saveTempAttachment`, `conduit:getAppInfo`,
 //!   `conduit:checkAppUpdate`, `conduit:downloadAppUpdate`,
 //!   `conduit:installAppUpdate`); **T4b implementa los canales gRPC**
-//!   (`Action::Grpc` → `src/grpc.rs`); los canales no-gRPC restantes
-//!   (`saveAttachmentAs`, `saveVoiceNote`, `openPath`, `openExternal`,
-//!   `fetchLinkPreview`, `showNotification`, `flashFrame`) siguen respondiendo
-//!   `unimplemented_channel` hasta T4c.
+//!   (`Action::Grpc` → `src/grpc.rs`); **T4c cierra los canales no-gRPC
+//!   restantes**: `saveAttachmentAs`, `saveVoiceNote`, `openPath`,
+//!   `openExternal`, `fetchLinkPreview`, `showNotification` y `flashFrame`.
 //!
 //! Un canal desconocido (no listado en `channels.json`) también responde
 //! `unimplemented_channel`, para no inventar comportamiento.
@@ -30,6 +29,10 @@ use tauri::{Manager, WebviewWindow};
 use crate::daemon;
 use crate::grpc;
 use crate::io;
+use crate::link_preview;
+use crate::notifications;
+use crate::opener;
+use crate::save_attachment;
 use crate::updater;
 
 const CHANNELS_JSON: &str = include_str!("../shim/channels.json");
@@ -74,6 +77,20 @@ pub enum Action {
     /// T4b — canales gRPC del cliente (`conduit-client.js`), despachados a
     /// `grpc::dispatch` por nombre de canal.
     Grpc,
+    /// T4c — `conduit:openPath`.
+    IoOpenPath,
+    /// T4c — `conduit:openExternal`.
+    IoOpenExternal,
+    /// T4c — `conduit:fetchLinkPreview`.
+    IoFetchLinkPreview,
+    /// T4c — `conduit:saveAttachmentAs`.
+    IoSaveAttachmentAs,
+    /// T4c — `conduit:saveVoiceNote`.
+    IoSaveVoiceNote,
+    /// T4c — `conduit:showNotification`.
+    IoShowNotification,
+    /// T4c — `conduit:flashFrame`.
+    IoFlashFrame,
     Unimplemented,
 }
 
@@ -160,6 +177,13 @@ pub fn route(channel: &str) -> Action {
             "conduit:updateSettings" => Action::Grpc,
             "conduit:downloadAttachment" => Action::Grpc,
             // T4c: canales no-gRPC (notificaciones, opener, fs, etc.).
+            "conduit:openPath" => Action::IoOpenPath,
+            "conduit:openExternal" => Action::IoOpenExternal,
+            "conduit:fetchLinkPreview" => Action::IoFetchLinkPreview,
+            "conduit:saveAttachmentAs" => Action::IoSaveAttachmentAs,
+            "conduit:saveVoiceNote" => Action::IoSaveVoiceNote,
+            "conduit:showNotification" => Action::IoShowNotification,
+            "conduit:flashFrame" => Action::IoFlashFrame,
             _ => Action::Unimplemented,
         },
         _ => Action::Unimplemented,
@@ -225,6 +249,13 @@ pub fn dispatch(window: &WebviewWindow, channel: &str, args: &Value) -> Result<V
         Action::IoDownloadAppUpdate => updater::handle_download_app_update(window.app_handle()),
         Action::IoInstallAppUpdate => updater::handle_install_app_update(window.app_handle()),
         Action::Grpc => grpc::dispatch(window.app_handle(), channel, args),
+        Action::IoOpenPath => opener::handle_open_path(window.app_handle(), args),
+        Action::IoOpenExternal => opener::handle_open_external(window.app_handle(), args),
+        Action::IoFetchLinkPreview => link_preview::handle_fetch_link_preview(window.app_handle(), args),
+        Action::IoSaveAttachmentAs => save_attachment::handle_save_attachment_as(window.app_handle(), args),
+        Action::IoSaveVoiceNote => io::handle_save_voice_note(args),
+        Action::IoShowNotification => notifications::handle_show_notification(window.app_handle(), args),
+        Action::IoFlashFrame => notifications::handle_flash_frame(window, args),
         Action::Unimplemented => Err(unimplemented_message(channel)),
     }
 }
@@ -313,17 +344,52 @@ mod tests {
     }
 
     #[test]
-    fn non_grpc_io_channels_stay_unimplemented_until_t4c() {
-        assert_eq!(route("conduit:saveAttachmentAs"), Action::Unimplemented);
-        assert_eq!(route("conduit:saveVoiceNote"), Action::Unimplemented);
-        assert_eq!(route("conduit:openPath"), Action::Unimplemented);
-        assert_eq!(route("conduit:openExternal"), Action::Unimplemented);
-        assert_eq!(route("conduit:fetchLinkPreview"), Action::Unimplemented);
-        assert_eq!(route("conduit:showNotification"), Action::Unimplemented);
-        assert_eq!(route("conduit:flashFrame"), Action::Unimplemented);
+    fn non_grpc_io_channels_route_to_their_actions_in_t4c() {
+        assert_eq!(route("conduit:openPath"), Action::IoOpenPath);
+        assert_eq!(route("conduit:openExternal"), Action::IoOpenExternal);
+        assert_eq!(
+            route("conduit:fetchLinkPreview"),
+            Action::IoFetchLinkPreview
+        );
+        assert_eq!(
+            route("conduit:saveAttachmentAs"),
+            Action::IoSaveAttachmentAs
+        );
+        assert_eq!(route("conduit:saveVoiceNote"), Action::IoSaveVoiceNote);
+        assert_eq!(
+            route("conduit:showNotification"),
+            Action::IoShowNotification
+        );
+        assert_eq!(route("conduit:flashFrame"), Action::IoFlashFrame);
         // Los eventos (`conduit:event`, `conduit:appUpdateEvent`,
         // `conduit:openConversation`) no son canales de método.
         assert_eq!(route("conduit:event"), Action::Unimplemented);
+    }
+
+    #[test]
+    fn every_method_channel_of_the_contract_has_a_route() {
+        let parsed: Value =
+            serde_json::from_str(CHANNELS_JSON).expect("shim/channels.json must be valid JSON");
+        let methods = parsed
+            .get("methods")
+            .and_then(Value::as_object)
+            .expect("methods");
+        let mut unimplemented: Vec<String> = Vec::new();
+        for entry in methods.values() {
+            let channel = entry
+                .get("channel")
+                .and_then(Value::as_str)
+                .expect("channel");
+            if route(channel) == Action::Unimplemented {
+                unimplemented.push(channel.to_string());
+            }
+        }
+        unimplemented.sort();
+        assert!(
+            unimplemented.is_empty(),
+            "canales sin port: {:?}",
+            unimplemented
+        );
     }
 
     #[test]

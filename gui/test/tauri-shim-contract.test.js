@@ -230,14 +230,35 @@ async function run() {
   }
   check('cada método de evento se suscribe a su evento declarado', wrongEvents.length === 0, wrongEvents.join(','));
 
-  // 8. Método no-IPC (getPathForFile): falla explícito, no inventa canal.
+  // 8. Método no-IPC (getPathForFile): límite documentado, sin canal inventado.
+  //    Tauri no expone `webUtils.getPathForFile`: un `File` del DOM nunca revela
+  //    su path, así que el shim devuelve '' y el renderer cae a
+  //    `saveTempAttachment` (gui/src/app.js:2196-2205,2236).
+  let nonIpcResult = null;
   let nonIpcError = null;
   try {
-    api.getPathForFile({ name: 'foto.png' });
+    nonIpcResult = api.getPathForFile({ name: 'foto.png' });
   } catch (err) {
     nonIpcError = err;
   }
-  check('getPathForFile falla explícitamente como no implementado (T4)', !!nonIpcError && /unimplemented_method: getPathForFile/.test(nonIpcError.message), nonIpcError && nonIpcError.message);
+  check(
+    'getPathForFile no lanza y devuelve s\u00f3lo el string vac\u00edo (l\u00edmite documentado)',
+    !nonIpcError && nonIpcResult === '',
+    nonIpcError ? nonIpcError.message : JSON.stringify(nonIpcResult)
+  );
+  const nonIpcTransport = makeTransport();
+  const nonIpcApi = shim.createConduitAPI(nonIpcTransport);
+  nonIpcApi.getPathForFile({ name: 'foto.png' });
+  check(
+    'getPathForFile no despacha ningún canal IPC',
+    nonIpcTransport.calls.length === 0,
+    JSON.stringify(nonIpcTransport.calls)
+  );
+  check(
+    'channels.json documenta el límite de getPathForFile',
+    /l.mite|limit/i.test(String((nonIpc.getPathForFile || {}).reason || '')),
+    String((nonIpc.getPathForFile || {}).reason || '')
+  );
 
   // 9. Validación del transporte y contexto navegador (script de inicialización).
   let transportError = null;

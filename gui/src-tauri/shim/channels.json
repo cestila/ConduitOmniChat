@@ -240,7 +240,7 @@
   "nonIpcMethods": {
     "getPathForFile": {
       "arity": 1,
-      "reason": "Electron expone webUtils.getPathForFile(file) sin canal IPC (preload.js lo resuelve con require('electron').webUtils). No es un canal; lo porta T4 dentro del alcance fs/diálogo."
+      "reason": "Electron expone webUtils.getPathForFile(file) sin canal IPC (preload.js lo resuelve con require('electron').webUtils). Límite de Tauri (T4c): el webview no expone el path de un File del DOM, así que el shim devuelve '' sin lanzar; el renderer (gui/src/app.js:2196-2205,2236) cae a saveTempAttachment para stagear el buffer. Los paths reales vienen de conduit:pickFiles (diálogo nativo)."
     }
   },
   "excludedChannels": [],

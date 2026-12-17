@@ -26,6 +26,12 @@ use crate::local_media;
 pub const BINARY_ENVELOPE_KEY: &str = "__conduit_binary__";
 /// Prefijo del directorio de staging de adjuntos pegados (`gui/main.js:663`).
 pub const PASTE_STAGING_PREFIX: &str = "conduit-paste-";
+/// Prefijo del directorio de staging de notas de voz (`gui/main.js:677`).
+pub const VOICE_STAGING_PREFIX: &str = "conduit-voice-";
+/// MIME de la nota cruda cuando el llamador no manda uno (`gui/main.js:713`).
+pub const RAW_VOICE_MIME: &str = "audio/webm";
+/// MIME del Ogg Opus convertido (`gui/main.js:694`).
+pub const OGG_VOICE_MIME: &str = "audio/ogg; codecs=opus";
 /// Título del diálogo de adjuntos (`gui/main.js:638`).
 pub const PICK_DIALOG_TITLE: &str = "Attach files";
 /// Nombre por defecto cuando el llamador no manda uno (`gui/main.js:665`).
@@ -162,6 +168,144 @@ pub fn handle_save_temp_attachment(args: &Value) -> Result<Value, String> {
     )))
 }
 
+/// `Date.now()` en milisegundos.
+pub fn now_millis() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis())
+        .unwrap_or(0)
+}
+
+/// Paths crudo y convertido de una nota de voz (`gui/main.js:679-682`).
+pub fn voice_note_paths(dir: &Path, timestamp_ms: u128) -> (PathBuf, PathBuf) {
+    (
+        dir.join(format!("voice-raw-{}.webm", timestamp_ms)),
+        dir.join(format!("voice-note-{}.ogg", timestamp_ms)),
+    )
+}
+
+fn positive_file_size(path: &Path) -> Option<u64> {
+    std::fs::metadata(path)
+        .ok()
+        .map(|meta| meta.len())
+        .filter(|len| *len > 0)
+}
+
+fn any_file_size(path: &Path) -> Option<u64> {
+    std::fs::metadata(path).ok().map(|meta| meta.len())
+}
+
+/// `conduit:saveVoiceNote` (`gui/main.js:674-716`): escribe el buffer en el
+/// staging `conduit-voice-*`, intenta convertirlo a Ogg Opus con `convert` y
+/// devuelve el payload `{ path, name, mimeType, size }` del Ogg si la conversión
+/// dejó un archivo no vacío (borrando el crudo) o del crudo como fallback. `None`
+/// si no se pudo escribir el crudo.
+pub fn produce_voice_note(
+    dir: &Path,
+    timestamp_ms: u128,
+    bytes: &[u8],
+    mime: &str,
+    convert: &dyn Fn(&Path, &Path) -> bool,
+) -> Option<Value> {
+    let (raw_path, ogg_path) = voice_note_paths(dir, timestamp_ms);
+    std::fs::write(&raw_path, bytes).ok()?;
+    let ogg_size = if convert(&raw_path, &ogg_path) {
+        positive_file_size(&ogg_path)
+    } else {
+        None
+    };
+    if let Some(size) = ogg_size {
+        let _ = std::fs::remove_file(&raw_path);
+        return Some(json!({
+            "path": ogg_path.to_string_lossy(),
+            "name": format!("voice-note-{}.ogg", timestamp_ms),
+            "mimeType": OGG_VOICE_MIME,
+            "size": size,
+        }));
+    }
+    let size = any_file_size(&raw_path)?;
+    let resolved_mime = if mime.is_empty() { RAW_VOICE_MIME } else { mime };
+    Some(json!({
+        "path": raw_path.to_string_lossy(),
+        "name": format!("voice-note-{}.webm", timestamp_ms),
+        "mimeType": resolved_mime,
+        "size": size,
+    }))
+}
+
+fn ffmpeg_attempt(arguments: &[&std::ffi::OsStr]) -> bool {
+    std::process::Command::new("ffmpeg")
+        .args(arguments)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false)
+}
+
+/// Conversión real con `ffmpeg`: primero `-vn -c:a copy` y si falla
+/// `-vn -c:a libopus -b:a 64k` (`gui/main.js:683-700`).
+pub fn ffmpeg_convert(raw: &Path, ogg: &Path) -> bool {
+    let copy_args = [
+        std::ffi::OsStr::new("-y"),
+        std::ffi::OsStr::new("-i"),
+        raw.as_os_str(),
+        std::ffi::OsStr::new("-vn"),
+        std::ffi::OsStr::new("-c:a"),
+        std::ffi::OsStr::new("copy"),
+        ogg.as_os_str(),
+    ];
+    if ffmpeg_attempt(&copy_args) && positive_file_size(ogg).is_some() {
+        return true;
+    }
+    let libopus_args = [
+        std::ffi::OsStr::new("-y"),
+        std::ffi::OsStr::new("-i"),
+        raw.as_os_str(),
+        std::ffi::OsStr::new("-vn"),
+        std::ffi::OsStr::new("-c:a"),
+        std::ffi::OsStr::new("libopus"),
+        std::ffi::OsStr::new("-b:a"),
+        std::ffi::OsStr::new("64k"),
+        ogg.as_os_str(),
+    ];
+    ffmpeg_attempt(&libopus_args) && positive_file_size(ogg).is_some()
+}
+
+/// `conduit:saveVoiceNote` sin tocar el filesystem real de staging: devuelve el
+/// payload o `null` en error (`gui/main.js:714-716`). `convert` permite testear
+/// sin invocar `ffmpeg` real; el canal usa `ffmpeg_convert`.
+pub fn save_voice_note_response_with(
+    args: &Value,
+    temp_root: &Path,
+    convert: &dyn Fn(&Path, &Path) -> bool,
+) -> Value {
+    let bytes = match args.get(0).and_then(decode_binary_value) {
+        Some(bytes) => bytes,
+        None => return Value::Null,
+    };
+    let mime = args.get(1).and_then(Value::as_str).unwrap_or("");
+    let dir = match create_staging_dir(temp_root, VOICE_STAGING_PREFIX) {
+        Ok(dir) => dir,
+        Err(_) => return Value::Null,
+    };
+    match produce_voice_note(&dir, now_millis(), &bytes, mime, convert) {
+        Some(payload) => payload,
+        None => Value::Null,
+    }
+}
+
+/// `conduit:saveVoiceNote` sin converter inyectable (usa `ffmpeg_convert`).
+pub fn save_voice_note_response(args: &Value, temp_root: &Path) -> Value {
+    save_voice_note_response_with(args, temp_root, &ffmpeg_convert)
+}
+
+/// `conduit:saveVoiceNote`.
+pub fn handle_save_voice_note(args: &Value) -> Result<Value, String> {
+    Ok(save_voice_note_response(args, &std::env::temp_dir()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -268,5 +412,152 @@ mod tests {
 
         let missing_buffer = json!([null, "note.txt"]);
         assert_eq!(save_temp_attachment_response(&missing_buffer, temp.path()), "");
+    }
+
+    #[test]
+    fn voice_note_paths_follow_the_main_js_naming() {
+        let dir = Path::new("/tmp/conduit-voice-x");
+        let (raw, ogg) = voice_note_paths(dir, 1_700_000_000_000);
+        assert_eq!(raw, dir.join("voice-raw-1700000000000.webm"));
+        assert_eq!(ogg, dir.join("voice-note-1700000000000.ogg"));
+    }
+
+    #[test]
+    fn produce_voice_note_returns_the_ogg_payload_and_removes_the_raw_file() {
+        let temp = TempDir::new("conduit-voice-test-");
+        let dir = create_staging_dir(temp.path(), VOICE_STAGING_PREFIX).unwrap();
+        let convert = |_raw: &Path, ogg: &Path| {
+            std::fs::write(ogg, b"ogg-opus-bytes").unwrap();
+            true
+        };
+        let payload = produce_voice_note(&dir, 1_700_000_000_000, b"raw-bytes", "audio/webm", &convert)
+            .expect("payload");
+        let ogg_path = dir.join("voice-note-1700000000000.ogg");
+        assert_eq!(
+            payload,
+            json!({
+                "path": ogg_path.to_string_lossy(),
+                "name": "voice-note-1700000000000.ogg",
+                "mimeType": "audio/ogg; codecs=opus",
+                "size": 14,
+            })
+        );
+        assert!(ogg_path.exists());
+        assert!(!dir.join("voice-raw-1700000000000.webm").exists(), "el crudo se borra");
+    }
+
+    #[test]
+    fn produce_voice_note_falls_back_to_the_raw_webm_when_conversion_fails() {
+        let temp = TempDir::new("conduit-voice-test-");
+        let dir = create_staging_dir(temp.path(), VOICE_STAGING_PREFIX).unwrap();
+        let payload = produce_voice_note(
+            &dir,
+            1_700_000_000_001,
+            b"raw-bytes",
+            "audio/ogg; codecs=opus",
+            &|_raw, _ogg| false,
+        )
+        .expect("payload");
+        let raw_path = dir.join("voice-raw-1700000000001.webm");
+        assert_eq!(
+            payload,
+            json!({
+                "path": raw_path.to_string_lossy(),
+                "name": "voice-note-1700000000001.webm",
+                "mimeType": "audio/ogg; codecs=opus",
+                "size": 9,
+            })
+        );
+        assert_eq!(std::fs::read(&raw_path).unwrap(), b"raw-bytes");
+
+        // Sin mime del llamador cae a audio/webm.
+        let payload = produce_voice_note(
+            &dir,
+            1_700_000_000_002,
+            b"raw",
+            "",
+            &|_raw, _ogg| false,
+        )
+        .expect("payload");
+        assert_eq!(payload["mimeType"], json!(RAW_VOICE_MIME));
+    }
+
+    #[test]
+    fn produce_voice_note_treats_an_empty_ogg_as_a_failed_conversion() {
+        let temp = TempDir::new("conduit-voice-test-");
+        let dir = create_staging_dir(temp.path(), VOICE_STAGING_PREFIX).unwrap();
+        let payload = produce_voice_note(
+            &dir,
+            1_700_000_000_003,
+            b"raw-bytes",
+            "",
+            &|_raw, ogg| {
+                std::fs::write(ogg, b"").unwrap();
+                true
+            },
+        )
+        .expect("payload");
+        assert_eq!(payload["name"], json!("voice-note-1700000000003.webm"));
+        assert_eq!(payload["mimeType"], json!(RAW_VOICE_MIME));
+    }
+
+    #[test]
+    fn save_voice_note_response_decodes_the_envelope_and_stages_in_conduit_voice() {
+        let temp = TempDir::new("conduit-voice-tmp-");
+        let args = json!([envelope(b"voice-bytes"), "audio/webm;codecs=opus"]);
+        // Convertidor falso (sin `ffmpeg` real): escribe un Ogg no vacío.
+        let payload = save_voice_note_response_with(&args, temp.path(), &|_raw, ogg| {
+            std::fs::write(ogg, b"fake-ogg-opus").unwrap();
+            true
+        });
+        assert!(payload.is_object(), "payload={}", payload);
+        let path = PathBuf::from(payload["path"].as_str().expect("path"));
+        assert!(path.exists(), "path={}", path.display());
+        assert_eq!(payload["name"].as_str().unwrap().ends_with(".ogg"), true);
+        assert_eq!(payload["mimeType"], json!(OGG_VOICE_MIME));
+
+        let dir_name = path
+            .parent()
+            .and_then(|parent| parent.file_name())
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_default();
+        assert!(
+            dir_name.starts_with(VOICE_STAGING_PREFIX),
+            "dir={}",
+            dir_name
+        );
+        assert_eq!(payload["size"], json!(std::fs::metadata(&path).unwrap().len()));
+
+        let policy = local_media::MediaPolicy {
+            media_root: None,
+            temp_root: temp.path().to_path_buf(),
+            max_bytes: local_media::MAX_MEDIA_BYTES,
+            grants: local_media::MediaGrants::default(),
+        };
+        let url = format!("local-media://localhost{}", path.to_str().unwrap());
+        let response = local_media::local_media_response_with(&url, &policy);
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    #[test]
+    fn save_voice_note_response_returns_null_without_a_binary_buffer() {
+        let temp = TempDir::new("conduit-voice-tmp-");
+        let convert = |_raw: &Path, _ogg: &Path| false;
+        assert_eq!(
+            save_voice_note_response_with(&json!([null, "audio/webm"]), temp.path(), &convert),
+            Value::Null
+        );
+        assert_eq!(
+            save_voice_note_response_with(&json!([]), temp.path(), &convert),
+            Value::Null
+        );
+        assert_eq!(
+            save_voice_note_response_with(
+                &json!(["no-es-una-voz", "audio/webm"]),
+                temp.path(),
+                &convert
+            ),
+            Value::Null
+        );
     }
 }

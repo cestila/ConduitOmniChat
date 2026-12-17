@@ -252,23 +252,26 @@ function run() {
       /schedule\.reset\(\)/.test(source.grpcRs)
   );
 
-  // 9. Canales no-gRPC (T4c) siguen sin ruta propia y responden unimplemented_channel.
-  const pendingT4c = [
-    'conduit:saveAttachmentAs',
-    'conduit:saveVoiceNote',
-    'conduit:openPath',
-    'conduit:openExternal',
-    'conduit:fetchLinkPreview',
-    'conduit:showNotification',
-    'conduit:flashFrame',
-  ];
-  const routedT4c = pendingT4c.filter((channel) =>
-    new RegExp(`"${channel}"\\s*=>\\s*Action::(?!Unimplemented)`).test(source.dispatcherRs)
-  );
+  // 9. Los canales no-gRPC de T4c ya tienen ruta propia (no pasan por el cliente
+  //    gRPC) y el dispatcher conserva el fallback `unimplemented_channel`.
+  const t4cActions = {
+    'conduit:saveAttachmentAs': 'IoSaveAttachmentAs',
+    'conduit:saveVoiceNote': 'IoSaveVoiceNote',
+    'conduit:openPath': 'IoOpenPath',
+    'conduit:openExternal': 'IoOpenExternal',
+    'conduit:fetchLinkPreview': 'IoFetchLinkPreview',
+    'conduit:showNotification': 'IoShowNotification',
+    'conduit:flashFrame': 'IoFlashFrame',
+  };
+  const routedT4c = Object.entries(t4cActions).filter(([channel, action]) => {
+    const arm = new RegExp(`"${channel}"\\s*=>\\s*Action::${action}\\b`);
+    const grpcArm = new RegExp(`"${channel}"\\s*=>\\s*Action::Grpc\\b`);
+    return !arm.test(source.dispatcherRs) || grpcArm.test(source.dispatcherRs);
+  });
   check(
-    'los canales no-gRPC de T4c no se rutean y caen a unimplemented_channel',
+    'los canales no-gRPC de T4c rutean a su Action::Io* y no a Action::Grpc',
     routedT4c.length === 0 && source.dispatcherRs.includes('Action::Unimplemented => Err(unimplemented_message(channel))'),
-    routedT4c.join(',')
+    routedT4c.map(([channel]) => channel).join(',')
   );
   check(
     'grpc.rs rechaza canales que no son gRPC con unimplemented_channel',

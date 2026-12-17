@@ -4,7 +4,10 @@ mod daemon;
 mod dispatcher;
 mod grpc;
 mod io;
+mod link_preview;
 mod local_media;
+mod notifications;
+mod opener;
 mod permissions;
 mod save_attachment;
 mod smoke;
@@ -61,9 +64,11 @@ fn main() {
     smoke::set_smoke_mode(smoke_mode);
 
     tauri::Builder::default()
-        // Diálogo nativo para `conduit:pickFiles` (T4); el resto de los plugins
-        // de I/O llega con el port del cliente gRPC.
+        // Diálogo nativo para `conduit:pickFiles`/`conduit:saveAttachmentAs` (T4/T4c),
+        // opener para `openPath`/`openExternal` y notificaciones nativas (T4c).
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .register_uri_scheme_protocol("local-media", |ctx, request| {
             // Allowlist por defecto + paths autorizados por el usuario en
             // `conduit:pickFiles` (T4, gap (b)).
@@ -107,6 +112,15 @@ fn main() {
                 .initialization_script_for_all_frames(permissions::SUBFRAME_MEDIA_GUARD_SCRIPT)
                 .build()?;
 
+            // Mismo `mainWindow.on('focus', () => flashFrame(false))` de
+            // `gui/main.js:129-133`: al recuperar foco se cancela la atención.
+            let focus_window = window.clone();
+            window.on_window_event(move |event| {
+                if let tauri::WindowEvent::Focused(true) = event {
+                    let _ = focus_window.request_user_attention(None);
+                }
+            });
+
             // Ciclo de vida del daemon (T3): mismo arranque que `gui/main.js:870-891`.
             let handle = app.handle().clone();
             let exit_handle = handle.clone();
@@ -129,6 +143,11 @@ fn main() {
             app.manage(daemon::DaemonState(manager.clone()));
             app.manage(local_media::MediaGrantState::default());
             app.manage(grpc::EventStreamState::default());
+            // T4c: cache de `conduit:fetchLinkPreview` y mapa id→conversación
+            // para el click de `conduit:showNotification`.
+            app.manage(link_preview::LinkPreviewState::default());
+            app.manage(notifications::NotificationTargets::default());
+            notifications::register_notification_actions(app.handle());
             if !smoke_mode {
                 let stream_handle = app.handle().clone();
                 std::thread::spawn(move || {

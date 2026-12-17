@@ -480,7 +480,7 @@ fn runtime() -> &'static tokio::runtime::Runtime {
 
 /// Corre un future en el runtime propio y bloquea al llamador (el dispatcher ya
 /// corre en el pool de bloqueo de Tauri). Evita `block_on` anidados.
-fn run_blocking<F, T>(future: F) -> T
+pub(crate) fn run_blocking<F, T>(future: F) -> T
 where
     F: std::future::Future<Output = T> + Send + 'static,
     T: Send + 'static,
@@ -1120,6 +1120,35 @@ pub fn dispatch(app: &AppHandle, channel: &str, args: &Value) -> Result<Value, S
     let channel = channel.to_string();
     let args = args.clone();
     run_blocking(async move { call_channel(&channel, &args, &app_version).await })
+}
+
+/// Helper bloqueante de `conduit:saveAttachmentAs` (T4c): corre el mismo canal
+/// gRPC del contrato (`conduit:downloadAttachment`) desde el dispatcher.
+pub fn download_attachment_blocking(attachment_id: &str, wait: bool) -> Result<Value, String> {
+    let args = json!([attachment_id, wait]);
+    run_blocking(async move {
+        call_channel("conduit:downloadAttachment", &args, "").await
+    })
+}
+
+/// `rpcClient.getSettings()` de `gui/save-attachment.js:22`: a diferencia del
+/// canal `conduit:getSettings` (que cae a `{}`), acá el error se propaga para
+/// que `saveAttachmentAs` responda `{ error }` como el shell Electron.
+pub fn get_settings_blocking() -> Result<Value, String> {
+    run_blocking(async {
+        match unary::<_, proto::GetSettingsResponse>(
+            "/conduit.v1.ConduitService/GetSettings",
+            proto::GetSettingsRequest {},
+        )
+        .await
+        {
+            Ok(response) => match response.settings {
+                Some(settings) => message_to_json("conduit.v1.AppSettings", &settings),
+                None => Ok(json!({})),
+            },
+            Err(err) => Err(logged_error("getSettings", &err)),
+        }
+    })
 }
 
 #[cfg(test)]

@@ -211,6 +211,18 @@
     });
 
     Object.keys(data.nonIpcMethods || {}).forEach(function (name) {
+      if (name === 'getPathForFile') {
+        // T4c: límite documentado en channels.json. Tauri no expone
+        // `webUtils.getPathForFile`: un `File` del DOM nunca revela su path,
+        // así que se devuelve '' (sin lanzar ni inventar un canal IPC) para que
+        // `resolveFilePath` (gui/src/app.js:2193-2206) caiga a
+        // `addFileWithoutPath` → `saveTempAttachment` y el renderer siga
+        // funcionando. Los paths reales vienen de `conduit:pickFiles`.
+        api[name] = function () {
+          return '';
+        };
+        return;
+      }
       api[name] = function () {
         throw new Error('unimplemented_method: ' + name + ' (Electron-only, no IPC channel in preload.js)');
       };

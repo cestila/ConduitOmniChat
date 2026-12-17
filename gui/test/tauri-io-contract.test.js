@@ -2,8 +2,8 @@
 // `updater-guard.js` y la lógica pura de `save-attachment.js` están portados,
 // `conduit:pickFiles` y `conduit:saveTempAttachment` están cableados por el
 // dispatcher único, y el shim manda binarios por el IPC JSON como envoltorio
-// base64. T4b suma los canales gRPC (`Action::Grpc` → `src/grpc.rs`) y deja
-// sólo los canales no-gRPC para T4c.
+// base64. T4b suma los canales gRPC (`Action::Grpc` → `src/grpc.rs`) y T4c cierra
+// los canales no-gRPC (documentado en `tauri-final-channels-contract.test.js`).
 //
 // El comportamiento de Rust lo pinnean los tests `#[cfg(test)]` (cargo test);
 // acá se verifica el contrato que sostiene Node: strings exactos de main.js /
@@ -61,16 +61,6 @@ async function run() {
     source[name] = fs.readFileSync(file, 'utf8');
   }
   const channels = JSON.parse(fs.readFileSync(CHANNELS_PATH, 'utf8'));
-  // Canales `t4-io` no-gRPC que quedan para T4c.
-  const PENDING_T4C = [
-    'conduit:saveAttachmentAs',
-    'conduit:saveVoiceNote',
-    'conduit:openPath',
-    'conduit:openExternal',
-    'conduit:fetchLinkPreview',
-    'conduit:showNotification',
-    'conduit:flashFrame',
-  ];
 
   // 1. updater-guard.js → updater.rs: mismos modos de empaquetado y mensajes.
   const packagingModes = [
@@ -156,7 +146,7 @@ async function run() {
       /local_media::handle_request_with_grants/.test(source.mainRs)
   );
 
-  // 4. Los canales implementados en T4 se rutean por el dispatcher único.
+  // 4. Los canales implementados en T4/T4c se rutean por el dispatcher único.
   const expectedRoutes = {
     'conduit:pickFiles': 'IoPickFiles',
     'conduit:saveTempAttachment': 'IoSaveTempAttachment',
@@ -164,6 +154,14 @@ async function run() {
     'conduit:checkAppUpdate': 'IoCheckAppUpdate',
     'conduit:downloadAppUpdate': 'IoDownloadAppUpdate',
     'conduit:installAppUpdate': 'IoInstallAppUpdate',
+    // T4c
+    'conduit:openPath': 'IoOpenPath',
+    'conduit:openExternal': 'IoOpenExternal',
+    'conduit:fetchLinkPreview': 'IoFetchLinkPreview',
+    'conduit:saveAttachmentAs': 'IoSaveAttachmentAs',
+    'conduit:saveVoiceNote': 'IoSaveVoiceNote',
+    'conduit:showNotification': 'IoShowNotification',
+    'conduit:flashFrame': 'IoFlashFrame',
   };
   const badRoutes = Object.entries(expectedRoutes).filter(([channel, action]) => {
     const pattern = new RegExp(`"${channel}"\\s*=>\\s*Action::${action}\\b`);
@@ -180,7 +178,7 @@ async function run() {
   const grpcChannels = Object.entries(channels.owners)
     .filter(([channel, owner]) => owner === 't4-io' && channels.methods && Object.values(channels.methods).some((entry) => entry.channel === channel))
     .map(([channel]) => channel)
-    .filter((channel) => !(channel in expectedRoutes) && !PENDING_T4C.includes(channel));
+    .filter((channel) => !(channel in expectedRoutes));
   const badGrpcRoutes = grpcChannels.filter((channel) => {
     const pattern = new RegExp(`"${channel}"\\s*=>\\s*Action::Grpc\\b`);
     return !pattern.test(source.dispatcherRs);
@@ -194,19 +192,6 @@ async function run() {
     'el port gRPC cubre los 38 canales gRPC del contrato',
     grpcChannels.length === 38,
     `canales=${grpcChannels.length}`
-  );
-
-  // T4c: los canales no-gRPC siguen sin ruta propia (responden
-  // `unimplemented_channel`).
-  const leakedRoutes = PENDING_T4C.filter((channel) =>
-    new RegExp(`"${channel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"\\s*=>\\s*Action::(?!Unimplemented)`).test(
-      source.dispatcherRs
-    )
-  );
-  check(
-    'los canales t4-io sin port todavía no tienen ruta propia (T4c)',
-    leakedRoutes.length === 0,
-    leakedRoutes.join(',')
   );
 
   // 5. Envoltorio binario del shim: ArrayBuffer/vistas → { __conduit_binary__: base64 }.
