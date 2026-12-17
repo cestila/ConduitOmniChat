@@ -41,29 +41,27 @@ pub fn write_report(report: &Value) -> Result<PathBuf, String> {
 
 /// Escribe el reporte con `create_new` (O_CREAT|O_EXCL, R1-002): falla si el
 /// path ya existe —incluido un symlink, que O_EXCL no sigue— en lugar de
-/// truncar o seguir un enlace en el directorio de salida.
-pub fn write_report_to(path: &Path, report: &Value) -> Result<(), String> {
+/// truncar o seguir un enlace en el directorio de salida. Lo comparten el
+/// reporte de smoke y el de paridad (T5c) con su propio prefijo de error.
+pub fn write_json_new(path: &Path, report: &Value, prefix: &str) -> Result<(), String> {
     let serialized = serde_json::to_string_pretty(report)
-        .map_err(|err| format!("smoke_report_serialize_failed: {}", err))?;
+        .map_err(|err| format!("{}_serialize_failed: {}", prefix, err))?;
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(path)
         .map_err(|err| {
-            format!(
-                "smoke_report_write_failed: {}: {}",
-                path.display(),
-                err
-            )
+            format!("{}_write_failed: {}: {}", prefix, path.display(), err)
         })?;
     file.write_all(format!("{}\n", serialized).as_bytes())
         .map_err(|err| {
-            format!(
-                "smoke_report_write_failed: {}: {}",
-                path.display(),
-                err
-            )
+            format!("{}_write_failed: {}: {}", prefix, path.display(), err)
         })
+}
+
+/// Escribe el reporte de smoke en `path` (ver `write_json_new`).
+pub fn write_report_to(path: &Path, report: &Value) -> Result<(), String> {
+    write_json_new(path, report, "smoke_report")
 }
 
 #[cfg(test)]

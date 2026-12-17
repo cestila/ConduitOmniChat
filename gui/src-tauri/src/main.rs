@@ -8,6 +8,7 @@ mod link_preview;
 mod local_media;
 mod notifications;
 mod opener;
+mod parity;
 mod permissions;
 mod save_attachment;
 mod smoke;
@@ -56,12 +57,32 @@ fn smoke_report(
     Ok(())
 }
 
+/// Reporte del harness de paridad (T5c): escribe solo metadata al
+/// `CONDUIT_PARITY_OUT` (default `/tmp/conduit-parity.json`) y cierra la app.
+#[tauri::command]
+fn parity_report(app: AppHandle, report: Value) -> Result<(), String> {
+    if !parity::parity_mode() {
+        return Err("parity_mode_disabled".to_string());
+    }
+    parity::write_report(&report)?;
+    app.exit(0);
+    Ok(())
+}
+
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
     let smoke_mode = smoke::is_smoke_requested(
-        std::env::args().collect(),
+        args.clone(),
         std::env::var("CONDUIT_SMOKE").ok().as_deref(),
     );
     smoke::set_smoke_mode(smoke_mode);
+    // `--smoke` manda si se piden los dos: smoke no arranca el daemon.
+    let parity_mode = !smoke_mode
+        && parity::is_parity_requested(
+            args,
+            std::env::var("CONDUIT_PARITY").ok().as_deref(),
+        );
+    parity::set_parity_mode(parity_mode);
 
     tauri::Builder::default()
         // Diálogo nativo para `conduit:pickFiles`/`conduit:saveAttachmentAs` (T4/T4c),
@@ -82,7 +103,7 @@ fn main() {
                 .unwrap_or_default();
             local_media::handle_request_with_grants(&request, grants)
         })
-        .invoke_handler(tauri::generate_handler![conduit, smoke_report])
+        .invoke_handler(tauri::generate_handler![conduit, smoke_report, parity_report])
         .setup(move |app| {
             // La ventana se declara en tauri.conf.json con `create: false` para
             // poder construirla acá con el shim de window.conduitAPI inyectado
@@ -96,7 +117,9 @@ fn main() {
                 .cloned()
                 .ok_or("tauri.conf.json must declare the \"main\" window")?;
 
-            if smoke_mode {
+            if parity_mode {
+                config.url = WebviewUrl::App("parity-smoke.html".into());
+            } else if smoke_mode {
                 config.url = WebviewUrl::App("smoke-tauri.html".into());
             }
 
@@ -154,7 +177,11 @@ fn main() {
             notifications::register_notification_actions(app.handle());
             if !smoke_mode {
                 // Mismo chequeo en segundo plano a los 5 s que `gui/main.js:892-903`.
-                updater::schedule_background_check(app.handle().clone());
+                // En parity-smoke se omite para no hacer llamadas de red durante la
+                // verificación; el daemon y el stream gRPC arrancan igual que siempre.
+                if !parity_mode {
+                    updater::schedule_background_check(app.handle().clone());
+                }
 
                 let stream_handle = app.handle().clone();
                 std::thread::spawn(move || {

@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Conduit Tauri parity smoke</title>
+<style>
+  html, body { margin: 0; background: #1e1f29; color: #e6e8f0; font: 14px/1.5 monospace; }
+  #status { padding: 24px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<pre id="status">Conduit Tauri parity smoke: ejecutando…</pre>
+<script>
+(function () {
+  'use strict';
+
+  // T5c: verificación de paridad en ventana real. Corre con el initialization
+  // script/shim de la app (window.conduitAPI) y el conduitd real; solo reporta
+  // metadata por el comando Rust parity_report (nunca contenido de mensajes,
+  // tokens ni credenciales) y el shell cierra la app.
+  var DAEMON_READY_ATTEMPTS = 60;   // 60 * 250ms = 15s (> timeout de start de 10s)
+  var DAEMON_READY_DELAY_MS = 250;
+  var STATUS_RETRIES = 10;
+  var STATUS_RETRY_DELAY_MS = 250;
+  var EVENT_WAIT_MS = 300;
+
+  var EXTRA_GRPC_READ = 'listConversations';
+  var SHELL_ONLY_CHANNEL = 'showNotification';
+
+  function sleep(ms) {
+    return new Promise(function (resolve) { setTimeout(resolve, ms); });
+  }
+
+  function setStatus(text) {
+    var el = typeof document !== 'undefined' ? document.getElementById('status') : null;
+    if (el) el.textContent = text;
+    if (typeof console !== 'undefined' && console && typeof console.log === 'function') {
+      console.log(text);
+    }
+  }
+
+  function invokeParityReport(report) {
+    var win = typeof window !== 'undefined' ? window : null;
+    var internals = win ? win.__TAURI_INTERNALS__ : null;
+    if (internals && typeof internals.invoke === 'function') {
+      return internals.invoke('parity_report', { report: report });
+    }
+    var tauri = win ? win.__TAURI__ : null;
+    if (tauri && tauri.core && typeof tauri.core.invoke === 'function') {
+      return tauri.core.invoke('parity_report', { report: report });
+    }
+    if (tauri && typeof tauri.invoke === 'function') {
+      return tauri.invoke('parity_report', { report: report });
+    }
+    return Promise.reject(new Error('tauri_invoke_unavailable'));
+  }
+
+  function errorMessage(err) {
+    if (!err) return 'unknown_error';
+    if (typeof err === 'string') return err;
+    if (err.name && err.message) return err.name + ': ' + err.message;
+    if (err.message) return String(err.message);
+    return String(err);
+  }
+
+  function isObject(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+  }
+
+  function sortedKeys(value) {
+    if (!isObject(value)) return [];
+    return Object.keys(value).sort();
+  }
+
+  async function runParity() {
+    var api = (typeof window !== 'undefined' && window.conduitAPI) ? window.conduitAPI : null;
+    var checks = {};
+    var fatal = null;
+
+    if (!api) {
+      fatal = 'conduitAPI_unavailable';
+    }
+
+    // 1. getDaemonInfo: el shell arranca conduitd en un hilo; esperar a que el
+    //    puerto esté abierto antes de tocar gRPC.
+    var daemonInfo = null;
+    var daemonInfoError = null;
+    var daemonReady = false;
+    if (api && typeof api.getDaemonInfo === 'function') {
+      try {
+        for (var attempt = 0; attempt < DAEMON_READY_ATTEMPTS; attempt++) {
+          daemonInfo = await api.getDaemonInfo();
+          daemonReady = !!(daemonInfo && daemonInfo.isRunning === true);
+          if (daemonReady) break;
+          await sleep(DAEMON_READY_DELAY_MS);
+        }
+      } catch (err) {
+        daemonInfoError = errorMessage(err);
+      }
+    } else if (api) {
+      daemonInfoError = 'getDaemonInfo_unavailable';
+    }
+    checks.getDaemonInfo = {
+      ok: daemonReady && !daemonInfoError,
+      isOwned: daemonInfo && typeof daemonInfo.isOwned === 'boolean' ? daemonInfo.isOwned : null,
+      isRunning: daemonInfo && typeof daemonInfo.isRunning === 'boolean' ? daemonInfo.isRunning : null,
+      port: daemonInfo && typeof daemonInfo.port === 'number' ? daemonInfo.port : null,
+      hasPid: !!(daemonInfo && typeof daemonInfo.pid === 'number' && daemonInfo.pid > 0),
+      error: daemonInfoError || (daemonReady ? null : 'daemon_not_ready')
+    };
+
+    // 2. getStatus (gRPC real): reintenta brevemente si el listener abrió antes
+    //    de que el servicio gRPC esté listo. Solo se guardan versión/protocolo y
+    //    la cantidad de channel_statuses, nunca valores ni credenciales.
+    var statusResult = null;
+    var statusError = null;
+    if (api && typeof api.getStatus === 'function') {
+      try {
+        for (var s = 0; s < STATUS_RETRIES; s++) {
+          statusResult = await api.getStatus();
+          if (isObject(statusResult) && !statusResult.error) break;
+          await sleep(STATUS_RETRY_DELAY_MS);
+        }
+      } catch (err) {
+        statusError = errorMessage(err);
+      }
+    } else if (api) {
+      statusError = 'getStatus_unavailable';
+    }
+    var statusOk = !statusError && isObject(statusResult) && !statusResult.error;
+    var channelStatuses = statusOk && isObject(statusResult.channel_statuses)
+      ? statusResult.channel_statuses
+      : null;
+    checks.getStatus = {
+      ok: statusOk,
+      healthy: statusOk,
+      coreVersion: statusOk && typeof statusResult.core_version === 'string' ? statusResult.core_version : null,
+      protocolVersion: statusOk && typeof statusResult.protocol_version === 'number' ? statusResult.protocol_version : null,
+      channelStatusCount: channelStatuses ? Object.keys(channelStatuses).length : 0,
+      error: statusError || (isObject(statusResult) && typeof statusResult.error === 'string' ? statusResult.error : null)
+    };
+
+    // 3. listAccounts (gRPC real): solo conteos, nunca ids/labels/qr_code.
+    var accountsResult = null;
+    var accountsError = null;
+    if (api && typeof api.listAccounts === 'function') {
+      try {
+        accountsResult = await api.listAccounts();
+      } catch (err) {
+        accountsError = errorMessage(err);
+      }
+    } else if (api) {
+      accountsError = 'listAccounts_unavailable';
+    }
+    var accountItems = Array.isArray(accountsResult) ? accountsResult : [];
+    var withQrCode = 0;
+    for (var a = 0; a < accountItems.length; a++) {
+      var account = accountItems[a];
+      if (account && typeof account.qr_code === 'string' && account.qr_code.length > 0) {
+        withQrCode++;
+      }
+    }
+    checks.listAccounts = {
+      ok: !accountsError && Array.isArray(accountsResult),
+      count: accountItems.length,
+      withQrCode: withQrCode,
+      error: accountsError
+    };
+
+    // 4. getSettings (gRPC real): solo las claves de AppSettings, nunca valores
+    //    (download_directory, etc.). Un objeto vacío indica fallback por error.
+    var settingsResult = null;
+    var settingsError = null;
+    if (api && typeof api.getSettings === 'function') {
+      try {
+        settingsResult = await api.getSettings();
+      } catch (err) {
+        settingsError = errorMessage(err);
+      }
+    } else if (api) {
+      settingsError = 'getSettings_unavailable';
+    }
+    var settingsKeys = sortedKeys(settingsResult);
+    checks.getSettings = {
+      ok: !settingsError && settingsKeys.length > 0,
+      keys: settingsKeys,
+      error: settingsError
+    };
+
+    // 5. listConversations (gRPC read extra del proto): solo la cantidad.
+    var conversationsResult = null;
+    var conversationsError = null;
+    if (api && typeof api.listConversations === 'function') {
+      try {
+        conversationsResult = await api.listConversations(50, 0);
+      } catch (err) {
+        conversationsError = errorMessage(err);
+      }
+    } else if (api) {
+      conversationsError = 'listConversations_unavailable';
+    }
+    checks.listConversations = {
+      ok: !conversationsError && Array.isArray(conversationsResult),
+      count: Array.isArray(conversationsResult) ? conversationsResult.length : 0,
+      error: conversationsError
+    };
+
+    // 6. onEvent: intento de suscripción real; se cuenta cuántas veces invocó el
+    //    callback pero nunca se guarda ni reporta el payload.
+    var eventCheck = {
+      ok: false,
+      subscribed: false,
+      unsubscribeIsFunction: false,
+      callbackInvocations: 0,
+      error: null
+    };
+    if (api && typeof api.onEvent === 'function') {
+      try {
+        var invocations = 0;
+        var unsubscribe = api.onEvent(function () { invocations++; });
+        eventCheck.subscribed = true;
+        eventCheck.unsubscribeIsFunction = typeof unsubscribe === 'function';
+        eventCheck.ok = eventCheck.unsubscribeIsFunction;
+        await sleep(EVENT_WAIT_MS);
+        eventCheck.callbackInvocations = invocations;
+        if (typeof unsubscribe === 'function') {
+          try {
+            unsubscribe();
+          } catch (unsubErr) {
+            eventCheck.error = errorMessage(unsubErr);
+          }
+        }
+      } catch (err) {
+        eventCheck.error = errorMessage(err);
+      }
+    } else if (api) {
+      eventCheck.error = 'onEvent_unavailable';
+    }
+    checks.onEvent = eventCheck;
+
+    // 7. Canal shell-only documentado: showNotification (plugin nativo). El
+    //    cuerpo fijo no se incluye en el reporte; solo supported/shown/error.
+    var notificationResult = null;
+    var notificationError = null;
+    if (api && typeof api.showNotification === 'function') {
+      try {
+        notificationResult = await api.showNotification({
+          title: 'Conduit parity smoke',
+          body: 'Verificación de canales del shell Tauri'
+        });
+      } catch (err) {
+        notificationError = errorMessage(err);
+      }
+    } else if (api) {
+      notificationError = 'showNotification_unavailable';
+    }
+    var notificationOk = !notificationError && isObject(notificationResult);
+    checks[SHELL_ONLY_CHANNEL] = {
+      ok: notificationOk,
+      supported: notificationResult && typeof notificationResult.supported === 'boolean'
+        ? notificationResult.supported
+        : null,
+      shown: notificationResult && typeof notificationResult.shown === 'boolean'
+        ? notificationResult.shown
+        : null,
+      error: notificationError ||
+        (isObject(notificationResult) && typeof notificationResult.error === 'string'
+          ? notificationResult.error
+          : null)
+    };
+
+    var required = [
+      'getDaemonInfo',
+      'getStatus',
+      'listAccounts',
+      'getSettings',
+      EXTRA_GRPC_READ,
+      'onEvent',
+      SHELL_ONLY_CHANNEL
+    ];
+    var failed = [];
+    for (var r = 0; r < required.length; r++) {
+      var name = required[r];
+      if (!checks[name] || checks[name].ok !== true) failed.push(name);
+    }
+    var report = {
+      ok: !fatal && failed.length === 0,
+      mode: 'parity-smoke',
+      extraGrpcRead: EXTRA_GRPC_READ,
+      shellOnlyChannel: SHELL_ONLY_CHANNEL,
+      channels: checks,
+      failed: failed,
+      error: fatal || (failed.length > 0 ? 'checks_failed: ' + failed.join(',') : null)
+    };
+
+    setStatus(
+      'parity: ok=' + report.ok +
+      (report.error ? ' error=' + report.error : '')
+    );
+
+    try {
+      await invokeParityReport(report);
+    } catch (err) {
+      setStatus('parity: no se pudo reportar a Rust: ' + errorMessage(err));
+    }
+  }
+
+  runParity();
+})();
+</script>
+</body>
+</html>

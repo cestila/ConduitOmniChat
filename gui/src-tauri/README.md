@@ -571,7 +571,7 @@ nix build .#conduit-gui-tauri
 # dev shell del flake con cargo/rustc/protoc/webkit2gtk 4.1/GStreamer
 nix develop
 
-# chequeo y tests de Rust (132 tests; el baseline previo a T5 era 130)
+# chequeo y tests de Rust (137 tests con T5c; el baseline previo a T5 era 130)
 nix develop --command cargo test --manifest-path gui/src-tauri/Cargo.toml
 
 # o con el shell.nix histórico
@@ -590,19 +590,99 @@ nunca se publique un `latest.json` sin firma.
 
 ### Tests de contrato
 
-`cd gui && npm test` corre **42 archivos** (41 previos + T5):
+`cd gui && npm test` corre **43 archivos** (41 previos + T5 + T5c):
 `node test/tauri-packaging-contract.test.js` (script `test:tauri-packaging`)
 pinnea el bundle/updater de `tauri.conf.json`, el plugin updater en
 `Cargo.toml`/`main.rs`/capabilities, la ausencia del stub de self-update, el
 flake/binaries/devShell, el release aditivo con la firma por secrets y la
-documentación de T5.
+documentación de T5. `node test/tauri-parity-contract.test.js` (script
+`test:tauri-parity`) cubre el modo `--parity-smoke` (T5c, ver abajo).
+
+## Qué agrega T5c (verificación de paridad en ventana real)
+
+Modo `--parity-smoke` (o `CONDUIT_PARITY=1`) que abre la ventana Tauri real,
+**arranca el `conduitd` real** (misma resolución de binario que la app normal,
+incluido `CONDUITD_PATH`; a diferencia de `--smoke`, no saltea el daemon) y carga
+`gui/src/parity-smoke.html` con el mismo initialization script/shim que la app
+(`dispatcher::initialization_script()` → `window.conduitAPI`). En este modo se
+omite únicamente el chequeo de actualizaciones en segundo plano (no hace red);
+el daemon, el stream gRPC y el cierre del daemon en `RunEvent::Exit` funcionan
+igual que en la app normal.
+
+- **Canales ejercitados vía `window.conduitAPI`:** `getDaemonInfo` (espera a que
+  el puerto esté abierto, hasta ~15 s), `getStatus`, `listAccounts`,
+  `getSettings`, `listConversations` (gRPC read extra que existe en
+  `sdk/proto/conduit.proto`), intento de suscripción `onEvent` (cuenta
+  invocaciones del callback, nunca guarda el payload) y `showNotification` como
+  **canal shell-only elegido** (plugin de notificaciones nativo; es best-effort y
+  depende del servidor de notificaciones del SO, por eso se reportan
+  `supported`/`shown`/`error`). El cuerpo fijo de la notificación no se incluye
+  en el reporte.
+- **Reporte metadata-only:** el harness llama al comando Rust `parity_report`
+  con `{ report: {...} }`; Rust escribe el JSON en `CONDUIT_PARITY_OUT` (default
+  `/tmp/conduit-parity.json`) con `create_new` (falla si el archivo ya existe,
+  incluido un symlink, igual que el reporte de smoke) y cierra la app con
+  `app.exit(0)`. El JSON tiene `ok`, `mode` (`"parity-smoke"`),
+  `extraGrpcRead` (`"listConversations"`), `shellOnlyChannel`
+  (`"showNotification"`), `channels` (por canal: `ok`, `error` y resumen
+  metadata: booleanos/puertos/versiones/conteos/claves), `failed` y `error`.
+  Nunca incluye contenido de mensajes, tokens, credenciales, `qr_code`,
+  `qr_data_url`, ids/labels de cuentas ni valores de settings (como
+  `download_directory`). Si el daemon no abre, `getDaemonInfo`/`getStatus`
+  reportan `ok:false` con el error exacto y el veredicto global es `ok:false`
+  (nunca un falso pass).
+- **Test:** `gui/test/tauri-parity-contract.test.js` evalúa el script inline en
+  `vm` con un `window.conduitAPI` simulado (incluye datos sensibles señuelo para
+  comprobar que no se filtran), verifica el camino de fallo sin daemon y pinnea
+  el cableado de `main.rs` (modo parity, comando `parity_report`, carga de
+  `parity-smoke.html` y arranque real del daemon).
+
+### Procedimiento manual
+
+1. Elegir el binario del daemon. En este repo existe `bin/conduitd` ya compilado
+   (para reconstruirlo: `nix build .#conduitd` y usar `./result/bin/conduitd`).
+
+   ```sh
+   cd /ruta/al/repo
+   ls -l bin/conduitd
+   echo "WAYLAND_DISPLAY=$WAYLAND_DISPLAY DISPLAY=$DISPLAY"
+   ```
+
+2. Borrar el reporte anterior (la escritura es `create_new`, falla si ya existe)
+   y correr el modo parity con timeout. Exportar `CONDUITD_PATH` elige el binario
+   exacto:
+
+   ```sh
+   rm -f /tmp/conduit-parity.json
+   export CONDUITD_PATH="$PWD/bin/conduitd"
+   timeout 180 nix-shell gui/src-tauri/shell.nix --run \
+     'cargo run --manifest-path gui/src-tauri/Cargo.toml -- --parity-smoke'
+
+   # alternativas:
+   #   CONDUIT_PARITY=1 en vez de --parity-smoke
+   #   CONDUIT_PARITY_OUT=/tmp/mi-parity.json para otro path de salida
+   ```
+
+3. Leer el veredicto. La app se cierra sola al escribir el reporte:
+
+   ```sh
+   cat /tmp/conduit-parity.json
+   ```
+
+   `ok: true` exige daemon listo (`getDaemonInfo.isRunning`), `getStatus` sano,
+   los canales gRPC devolviendo su forma esperada, `onEvent` suscripto con
+   `unsubscribe` y `showNotification` respondiendo un objeto. Si algo falla,
+   `error`/`failed` y el `error` de cada canal traen el motivo exacto (por
+   ejemplo `daemon_not_ready` o `14 UNAVAILABLE: connect ECONNREFUSED
+   127.0.0.1:50051`). Si la ventana no abre o queda colgada, el `timeout` corta
+   el proceso: registrar stdout/stderr exactos, no asumir éxito.
 
 ## Archivos
 
 | Ruta | Qué es |
 | --- | --- |
 | `Cargo.toml` / `build.rs` | Crate `conduit-shell` (binario) con `tauri`, `tauri-build` v2, `tauri-plugin-dialog` v2 (diálogo de `pickFiles` y `saveAttachmentAs`), `tauri-plugin-opener` y `tauri-plugin-notification` (T4c), `tauri-plugin-updater` v2 (T5, backend firmado), `reqwest` (`native-tls`), `url` y `regex` (T4c), `base64` (envoltorio binario), `libc` (Unix, `access(W_OK)` del updater), `webkit2gtk` (Linux, `enable-media-stream`), y el cliente gRPC de T4b: `tonic`/`prost`/`prost-reflect` (con `serde`), `tokio` (runtime propio, backoff del stream) y `qrcode` (SVG de `qr_data_url`). `build.rs` genera mensajes y descriptor set desde `../../sdk/proto/conduit.proto`. |
-| `src/main.rs` | Arranque: registra los plugins de diálogo, opener, notificaciones y updater, administra `UpdaterState` y programa el chequeo en segundo plano de 5 s, `conduit` (en el pool de bloqueo) y `smoke_report`, el protocolo `local-media://` (con los grants de `MediaGrantState`), el handler de permisos, construye la ventana `main` con el initialization script del shim (o `smoke-tauri.html` en modo smoke), administra `LinkPreviewState`/`NotificationTargets`/`DaemonState`/`EventStreamState`, registra el handler de click de notificaciones, cancela la atención de ventana al recuperar foco, arranca el daemon en un hilo y, al terminar ese arranque, abre el stream gRPC; reabre el stream en `conduit:daemon-exit` y lo corta en `RunEvent::Exit`. |
+| `src/main.rs` | Arranque: registra los plugins de diálogo, opener, notificaciones y updater, administra `UpdaterState` y programa el chequeo en segundo plano de 5 s (omitido en modo parity), `conduit` (en el pool de bloqueo), `smoke_report` y `parity_report`, el protocolo `local-media://` (con los grants de `MediaGrantState`), el handler de permisos, construye la ventana `main` con el initialization script del shim (o `smoke-tauri.html` en modo smoke / `parity-smoke.html` en modo parity), administra `LinkPreviewState`/`NotificationTargets`/`DaemonState`/`EventStreamState`, registra el handler de click de notificaciones, cancela la atención de ventana al recuperar foco, arranca el daemon en un hilo y, al terminar ese arranque, abre el stream gRPC; reabre el stream en `conduit:daemon-exit` y lo corta en `RunEvent::Exit`. |
 | `src/dispatcher.rs` | Tabla de ruteo por canal (dueños `t2-window` / `t3-daemon` / `t4-io`), `Action::Grpc` para los canales gRPC (T4b), `Action::Io*` para todos los canales no-gRPC (T4/T4c) y script de inicialización (mapa de canales → reescritura de `local-media://` → shim). |
 | `src/grpc.rs` | T4b: cliente gRPC (`tonic`), mapeo JSON tipo proto-loader (`prost-reflect`), errores con formato grpc-js, args por defecto, `qr_data_url`, stream `conduit:event` con `ReconnectSchedule` y `grpc::dispatch` de los 38 canales gRPC. T4c agrega `download_attachment_blocking`/`get_settings_blocking` para `saveAttachmentAs` y expone `run_blocking` a `link_preview`. |
 | `src/daemon.rs` | Sidecar `conduitd` (T3): resolución del binario, schedule de probes, máquina de estados, mensajes exactos, `DaemonManager` (spawn/log/monitor/stop) y handlers de los canales `t3-daemon`. |
@@ -614,8 +694,10 @@ documentación de T5.
 | `src/save_attachment.rs` | T4: lógica pura de `save-attachment.js` (`expand_home`, `default_save_path`, respuestas `canceled`/`path`/`error` y el mensaje `No se pudo descargar el archivo`). T4c: flujo completo de `conduit:saveAttachmentAs` (gRPC + diálogo + copia) con dependencias inyectadas para tests. |
 | `src/permissions.rs` | Política pura de permisos de webview (`media_permission_allowed`, `origin_from_url`, `permission_response_for`) y tests. |
 | `src/local_media.rs` | Mapping puro URL→path de `local-media://` (forma del renderer y `localhost`), allowlist de directorios (`MediaPolicy`), grants por archivo de `pickFiles` (`MediaGrants`/`MediaGrantState`), rechazo de symlinks/no-regulares/cota y respuesta del protocolo. |
-| `src/smoke.rs` | Detección de modo smoke, path de salida (`CONDUIT_SMOKE_OUT`) y escritura del reporte JSON. |
+| `src/smoke.rs` | Detección de modo smoke, path de salida (`CONDUIT_SMOKE_OUT`) y escritura del reporte JSON (`write_json_new` compartido con paridad, `create_new`). |
+| `src/parity.rs` | T5c: detección de `--parity-smoke`/`CONDUIT_PARITY=1`, path `CONDUIT_PARITY_OUT` (default `/tmp/conduit-parity.json`) y escritura del reporte JSON de paridad. |
 | `../src/smoke-tauri.html` | Harness de smoke que prueba MIME, `getUserMedia`, graba ~2 s y llama `smoke_report`. |
+| `../src/parity-smoke.html` | T5c: harness de paridad que espera el daemon real, ejercita `window.conduitAPI` (gRPC + `onEvent` + `showNotification`), reporta solo metadata por `parity_report` y se cierra. |
 | `shim/channels.json` | **Fuente única versionada** del mapa método→canal→aridad→dueño. La consumen el shim JS y el dispatcher Rust (`include_str!`). |
 | `shim/local-media-url.js` | T4: reescritura shell-side de `local-media://<percent-encoded>` → `local-media://localhost/<path>` sobre `innerHTML`, `src`/`poster`, `setAttribute` e `insertAdjacentHTML`. |
 | `shim/subframe-media-guard.js` | Guardia inyectada en todos los frames (T2c, R1-003): rechaza captura de micrófono/pantalla en subframes. |
@@ -757,11 +839,11 @@ El contrato del sidecar (T3) se verifica en dos capas:
   `DaemonRestartApp` en el mismo `dispatch`, que ningún canal `t4-io` rutea a una
   acción que no sea `Action::Io*` o `Unimplemented` y que `main.rs` registra
   `DaemonState` y detiene el daemon en `RunEvent::Exit`.
-- `cargo test` (**130 tests**: 25 en `daemon::tests`, 19 en `local_media::tests`,
+- `cargo test` (**137 tests**: 25 en `daemon::tests`, 19 en `local_media::tests`,
   17 en `grpc::tests`, 12 en `link_preview::tests`, 12 en
   `save_attachment::tests`, 11 en `io::tests`, 9 en `dispatcher::tests`, 7 en
-  `updater::tests`, 6 en `permissions::tests`, 5 en `smoke::tests`, 4 en
-  `notifications::tests` y 3 en `opener::tests`):
+  `updater::tests`, 6 en `permissions::tests`, 5 en `smoke::tests`, 5 en
+  `parity::tests`, 4 en `notifications::tests` y 3 en `opener::tests`):
   defaults, mensajes exactos, candidatos/resolución del binario, schedule de
   probes, máquina de estados, formas JSON de los canales y comportamiento con un
   **binario falso** (`/bin/sh -c <script>`, nunca el `conduitd` real): puerto
