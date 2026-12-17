@@ -1077,8 +1077,24 @@ mod tests {
 
         /// Suelta el listener para que el test simule al daemon que abre el
         /// puerto. El puerto sigue reservado: ningún otro test lo recibe.
+        ///
+        /// Antes de volver espera a que el puerto deje de aceptar conexiones:
+        /// si otro test hizo `fork()` mientras este listener estaba abierto, el
+        /// hijo hereda el fd (CLOEXEC lo cierra recién en el `exec`) y el probe
+        /// de `claim_start()` vería un daemon externo inexistente, así que
+        /// `start()` devolvería `external` en vez de spawnear (flake ~1/300).
+        /// Con el puerto ya cerrado, ningún fork posterior hereda nada.
         fn release(&mut self) -> u16 {
             self.listener = None;
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while probe_port("127.0.0.1", self.port, Duration::from_millis(50)) {
+                assert!(
+                    Instant::now() < deadline,
+                    "el puerto {} sigue abierto después de soltar el listener",
+                    self.port
+                );
+                std::thread::sleep(Duration::from_millis(1));
+            }
             self.port
         }
     }
@@ -1107,6 +1123,44 @@ mod tests {
     fn fake_command(config: &mut DaemonConfig, script: &str) {
         config.binary_path = Some(PathBuf::from(FAKE_SHELL));
         config.spawn_args = vec!["-c".to_string(), script.to_string()];
+    }
+
+    /// Script del `sh` falso que ignora SIGTERM y recién después avisa que el
+    /// trap está instalado escribiendo el archivo que llega en `$1`.
+    #[cfg(unix)]
+    const IGNORE_TERM_SCRIPT: &str = "trap '' TERM\n: > \"$1\"\nwhile :; do :; done";
+
+    /// Monta el `sh` falso que ignora SIGTERM y devuelve la ruta del archivo de
+    /// readiness. El hijo lo crea cuando el trap ya está instalado: si el test
+    /// mandara SIGTERM antes, el hijo moriría al instante y la medición del
+    /// timeout de `stop()` daría ~25ms en vez de los 250ms configurados (flake
+    /// de T3c, carrera entre el spawn y la instalación del trap).
+    #[cfg(unix)]
+    fn fake_command_ignoring_term(config: &mut DaemonConfig, dir: &Path) -> PathBuf {
+        let ready = dir.join("fake-shell-ready");
+        config.binary_path = Some(PathBuf::from(FAKE_SHELL));
+        config.spawn_args = vec![
+            "-c".to_string(),
+            IGNORE_TERM_SCRIPT.to_string(),
+            // Con `sh -c`, el argumento siguiente es `$0`; `$1` es la ruta.
+            "conduit-fake-shell".to_string(),
+            ready.to_string_lossy().into_owned(),
+        ];
+        ready
+    }
+
+    /// Espera el handshake de readiness del `sh` falso (trap ya instalado).
+    #[cfg(unix)]
+    fn wait_until_trap_installed(ready: &Path) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !ready.exists() {
+            assert!(
+                Instant::now() < deadline,
+                "el sh falso no instaló el trap a tiempo: {}",
+                ready.display()
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 
     /// Espera a que el manager tenga spawneado el hijo esperado. Es el handoff
@@ -1642,7 +1696,7 @@ mod tests {
         let mut ports = TestPort::reserve();
         let port = ports.release();
         let mut config = test_config(port, dir.path());
-        fake_command(&mut config, "trap '' TERM\nwhile :; do :; done");
+        let ready = fake_command_ignoring_term(&mut config, dir.path());
         config.stop_kill_timeout = Duration::from_millis(250);
 
         let mgr = Arc::new(DaemonManager::new(config));
@@ -1657,6 +1711,9 @@ mod tests {
         let res = mgr.start().unwrap();
         let pid = res.get("pid").and_then(Value::as_u64).expect("pid") as u32;
         let listener = opener.join().unwrap();
+        // Handshake: el SIGTERM de `stop()` sólo puede llegar con el trap ya
+        // instalado, así el hijo siempre espera el timeout antes del SIGKILL.
+        wait_until_trap_installed(&ready);
 
         let started = Instant::now();
         assert_eq!(mgr.stop(), stop_done_response());
