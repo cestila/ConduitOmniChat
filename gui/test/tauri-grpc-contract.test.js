@@ -7,8 +7,9 @@
 // (cargo test: endpoint, formato de errores grpc-js, forma JSON tipo
 // proto-loader, schedule de reconexión, args por defecto); acá se verifica el
 // contrato que sostiene Node: strings exactos de `gui/main.js` y
-// `gui/conduit-client.js` presentes en el port, cobertura de todos los RPC,
-// cableado del stream/reconexión y rutas del dispatcher.
+// `gui/conduit-client.js` (retirados en T5b, pineados acá) presentes en el
+// port, cobertura de todos los RPC, cableado del stream/reconexión y rutas del
+// dispatcher.
 const fs = require('fs');
 const path = require('path');
 const { createChecker } = require('./dom-harness');
@@ -18,13 +19,28 @@ const RUST_DIR = path.join(GUI_DIR, 'src-tauri', 'src');
 const SHIM_PATH = path.join(GUI_DIR, 'src-tauri', 'shim', 'conduit-shim.js');
 const CHANNELS_PATH = path.join(GUI_DIR, 'src-tauri', 'shim', 'channels.json');
 
+// RPC que el cliente Electron (`gui/conduit-client.js`, retirado en T5b) usaba:
+// 38 unary + `StreamEvents`. Lista congelada para pinnear la cobertura del port
+// sin depender del JS borrado (el service ConduitService del proto tiene 43 RPC;
+// el cliente nunca llamó a MergeContacts, SplitChannel, SetContactIdentity ni
+// FindContactsByIdentity, retirados en el rediseño de identidad).
+const RPC_NAMES = [
+  'AddAccount', 'AddGroupMember', 'CheckUpdates', 'ClickButton', 'ConnectAccount',
+  'DeleteMessage', 'DisconnectAccount', 'DownloadAttachment', 'EditMessage',
+  'GetConversationDetails', 'GetMessages', 'GetPinnedMessages', 'GetSettings',
+  'GetStatus', 'InstallPlugin', 'LeaveGroup', 'ListAccounts', 'ListContacts',
+  'ListConversations', 'ListPlugins', 'MarkConversationRead', 'MarkPluginsSeen',
+  'PinMessage', 'RemoveAccount', 'RemoveGroupMember', 'RenameContact',
+  'SearchDirectory', 'SearchMessages', 'SendMessage', 'SendReaction', 'SendVote',
+  'SetGroupMemberRole', 'StartChat', 'StreamEvents', 'SyncContacts', 'TogglePlugin',
+  'UninstallPlugin', 'UpdatePlugin', 'UpdateSettings',
+];
+
 function run() {
   console.log('--- TEST CONTRATO CLIENTE gRPC TAURI (T4b) ---');
   const { check, finish } = createChecker();
 
   const files = {
-    main: path.join(GUI_DIR, 'main.js'),
-    clientJs: path.join(GUI_DIR, 'conduit-client.js'),
     app: path.join(GUI_DIR, 'src', 'app.js'),
     grpcRs: path.join(RUST_DIR, 'grpc.rs'),
     dispatcherRs: path.join(RUST_DIR, 'dispatcher.rs'),
@@ -36,7 +52,7 @@ function run() {
   const missing = Object.entries(files)
     .filter(([, file]) => !fs.existsSync(file))
     .map(([name]) => name);
-  check('existen los módulos Rust y los JS de referencia', missing.length === 0, missing.join(','));
+  check('existen los módulos Rust y el proto de referencia', missing.length === 0, missing.join(','));
   if (missing.length > 0) {
     finish();
     return;
@@ -53,8 +69,7 @@ function run() {
     'build.rs compila el mismo sdk/proto/conduit.proto que cargaba conduit-client.js',
     source.buildRs.includes('../../sdk/proto/conduit.proto') &&
       source.buildRs.includes('tonic_build') &&
-      source.buildRs.includes('conduit_descriptor.bin') &&
-      source.clientJs.includes('../sdk/proto/conduit.proto')
+      source.buildRs.includes('conduit_descriptor.bin')
   );
   check(
     'grpc.rs incluye el proto generado y el descriptor set',
@@ -68,9 +83,8 @@ function run() {
     )
   );
 
-  // 2. Todos los RPC de conduit-client.js tienen su path gRPC en grpc.rs.
-  const rpcNames = [...source.clientJs.matchAll(/this\.client\.([A-Za-z]+)\(/g)].map((m) => m[1]);
-  const uniqueRpcs = [...new Set(rpcNames)].sort();
+  // 2. Todos los RPC del contrato congelado tienen su path gRPC en grpc.rs.
+  const uniqueRpcs = [...new Set(RPC_NAMES)].sort();
   check(
     'conduit-client.js usa 39 RPC (38 unary + StreamEvents)',
     uniqueRpcs.length === 39,
@@ -96,16 +110,14 @@ function run() {
     missingInProto.join(',')
   );
 
-  // 3. Mensajes de error exactos de main.js/conduit-client.js.
+  // 3. Mensajes de error exactos de main.js/conduit-client.js (retirados en T5b).
   check(
     'se conserva el mensaje "Cliente RPC no inicializado" de getStatus',
-    source.main.includes("'Cliente RPC no inicializado'") &&
-      source.grpcRs.includes('pub const GET_STATUS_NOT_INITIALIZED_MESSAGE: &str = "Cliente RPC no inicializado"')
+    source.grpcRs.includes('pub const GET_STATUS_NOT_INITIALIZED_MESSAGE: &str = "Cliente RPC no inicializado"')
   );
   check(
     'se conserva el mensaje "RPC client not initialized" de los canales de plugins',
-    source.main.includes("new Error('RPC client not initialized')") &&
-      source.grpcRs.includes('pub const RPC_NOT_INITIALIZED_MESSAGE: &str = "RPC client not initialized"')
+    source.grpcRs.includes('pub const RPC_NOT_INITIALIZED_MESSAGE: &str = "RPC client not initialized"')
   );
   check(
     'se conserva la respuesta { error, healthy: false } de getStatus',
@@ -118,15 +130,13 @@ function run() {
   );
   check(
     'se conserva el prefijo de warning del stream ("gRPC Stream notice:")',
-    source.main.includes("'gRPC Stream notice:'") &&
-      source.grpcRs.includes('pub const STREAM_NOTICE_PREFIX: &str = "gRPC Stream notice:"')
+    source.grpcRs.includes('pub const STREAM_NOTICE_PREFIX: &str = "gRPC Stream notice:"')
   );
 
   // 4. Rellenos por canal equivalentes a los catch de main.js.
   check(
     'markConversationRead devuelve { success: false } en error',
-    source.main.includes('return { success: false }') &&
-      /"conduit:markConversationRead"[\s\S]{0,900}json!\(\{ "success": false \}\)/.test(source.grpcRs)
+    /"conduit:markConversationRead"[\s\S]{0,900}json!\(\{ "success": false \}\)/.test(source.grpcRs)
   );
   check(
     'getSettings devuelve {} en error',
@@ -159,15 +169,12 @@ function run() {
   );
   check(
     'downloadAttachment devuelve response.attachment',
-    source.grpcRs.includes('optional_message_to_json("conduit.v1.ProtoAttachment", &response.attachment)') &&
-      source.clientJs.includes('resolve(response.attachment)')
+    source.grpcRs.includes('optional_message_to_json("conduit.v1.ProtoAttachment", &response.attachment)')
   );
   check(
     'startChat devuelve response.conversation y renameContact response.contact',
     source.grpcRs.includes('optional_message_to_json("conduit.v1.ProtoConversation", &response.conversation)') &&
-      source.grpcRs.includes('optional_message_to_json("conduit.v1.ProtoContact", &response.contact)') &&
-      source.clientJs.includes('response ? response.conversation : null') &&
-      source.clientJs.includes('resolve(response.contact)')
+      source.grpcRs.includes('optional_message_to_json("conduit.v1.ProtoContact", &response.contact)')
   );
   check(
     'listConversations/getMessages/listContacts/listPlugins devuelven su lista',
@@ -177,8 +184,7 @@ function run() {
   );
   check(
     'listAccounts/connectAccount agregan qr_data_url como main.js',
-    source.main.includes('qr_data_url') &&
-      source.grpcRs.includes('with_qr_data_url') &&
+    source.grpcRs.includes('with_qr_data_url') &&
       /"conduit:listAccounts"[\s\S]{0,600}accounts_to_json/.test(source.grpcRs) &&
       /"conduit:connectAccount"[\s\S]{0,700}with_qr_data_url/.test(source.grpcRs)
   );
@@ -219,8 +225,7 @@ function run() {
   );
   check(
     'StreamEvents se abre sin filtro (event_types vacío) como el cliente JS',
-    source.clientJs.includes('StreamEvents({ event_types: [] })') &&
-      /proto::StreamEventsRequest \{\s*event_types: Vec::new\(\),?\s*\}/.test(source.grpcRs)
+    /proto::StreamEventsRequest \{\s*event_types: Vec::new\(\),?\s*\}/.test(source.grpcRs)
   );
 
   // 8. Reconexión: restartDaemon, daemon-exit y schedule acotado sin busy loop.

@@ -6,8 +6,9 @@
 // los canales no-gRPC (documentado en `tauri-final-channels-contract.test.js`).
 //
 // El comportamiento de Rust lo pinnean los tests `#[cfg(test)]` (cargo test);
-// acá se verifica el contrato que sostiene Node: strings exactos de main.js /
-// updater-guard.js / save-attachment.js presentes en el port, formas de
+// acá se verifica el contrato que sostiene Node: strings exactos de los
+// `gui/updater-guard.js` / `gui/save-attachment.js` / `gui/main.js` retirados en
+// T5b (pineados acá, ya sin la referencia JS) presentes en el port, formas de
 // respuesta, ruteo y el envoltorio binario del shim.
 const fs = require('fs');
 const path = require('path');
@@ -37,9 +38,6 @@ async function run() {
   const { check, finish } = createChecker();
 
   const files = {
-    main: path.join(GUI_DIR, 'main.js'),
-    updaterGuardJs: path.join(GUI_DIR, 'updater-guard.js'),
-    saveAttachmentJs: path.join(GUI_DIR, 'save-attachment.js'),
     updaterRs: path.join(RUST_DIR, 'updater.rs'),
     ioRs: path.join(RUST_DIR, 'io.rs'),
     saveAttachmentRs: path.join(RUST_DIR, 'save_attachment.rs'),
@@ -50,7 +48,7 @@ async function run() {
   const missing = Object.entries(files)
     .filter(([, file]) => !fs.existsSync(file))
     .map(([name]) => name);
-  check('existen los módulos Rust y los JS de referencia', missing.length === 0, missing.join(','));
+  check('existen los módulos Rust del shell', missing.length === 0, missing.join(','));
   if (missing.length > 0) {
     finish();
     return;
@@ -74,58 +72,45 @@ async function run() {
     'appimage',
     'unknown',
   ];
-  const missingModes = packagingModes.filter(
-    (mode) => !source.updaterGuardJs.includes(`'${mode}'`) || !source.updaterRs.includes(`"${mode}"`)
-  );
+  const missingModes = packagingModes.filter((mode) => !source.updaterRs.includes(`"${mode}"`));
   check('updater.rs conserva todos los packagingMode de updater-guard.js', missingModes.length === 0, missingModes.join(','));
   check(
     'updater.rs conserva la variable APPIMAGE y PORTABLE_EXECUTABLE_DIR',
-    source.updaterGuardJs.includes('APPIMAGE') &&
-      source.updaterRs.includes('APPIMAGE') &&
-      source.updaterGuardJs.includes('PORTABLE_EXECUTABLE_DIR') &&
-      source.updaterRs.includes('PORTABLE_EXECUTABLE_DIR')
+    source.updaterRs.includes('APPIMAGE') && source.updaterRs.includes('PORTABLE_EXECUTABLE_DIR')
   );
   check(
     'updater.rs conserva los mensajes exactos de main.js del updater',
-    source.main.includes('No downloaded update ready to install') &&
-      source.updaterRs.includes('No downloaded update ready to install'),
+    source.updaterRs.includes('No downloaded update ready to install'),
     'falta No downloaded update ready to install'
   );
 
   // 2. save-attachment.js → save_attachment.rs: mensaje exacto y helpers.
   check(
     'save_attachment.rs conserva el mensaje exacto "No se pudo descargar el archivo"',
-    source.saveAttachmentJs.includes('No se pudo descargar el archivo') &&
-      source.saveAttachmentRs.includes('No se pudo descargar el archivo')
+    source.saveAttachmentRs.includes('No se pudo descargar el archivo')
   );
   check(
     'save_attachment.rs conserva expand_home y default_save_path con los mismos flags ~',
     source.saveAttachmentRs.includes('pub fn expand_home') &&
-      source.saveAttachmentRs.includes('pub fn default_save_path') &&
-      source.saveAttachmentJs.includes("dir === '~'") &&
-      source.saveAttachmentJs.includes("'~/'")
+      source.saveAttachmentRs.includes('pub fn default_save_path')
   );
   check(
     'save_attachment.rs conserva las claves canceled/path/error de las respuestas',
-    ['canceled', 'path', 'error'].every(
-      (key) => source.saveAttachmentRs.includes(`"${key}"`) && source.saveAttachmentJs.includes(key)
-    )
+    ['canceled', 'path', 'error'].every((key) => source.saveAttachmentRs.includes(`"${key}"`))
   );
 
   // 3. pickFiles / saveTempAttachment: strings exactos y cableado shell-side.
   check(
     'io.rs conserva el título "Attach files" del diálogo de pickFiles',
-    source.main.includes("'Attach files'") && source.ioRs.includes('"Attach files"')
+    source.ioRs.includes('"Attach files"')
   );
   check(
     'io.rs conserva el prefijo de staging conduit-paste- de main.js',
-    source.main.includes("'conduit-paste-'") &&
-      source.ioRs.includes('"conduit-paste-"') &&
-      source.localMediaRs.includes('"conduit-paste-"')
+    source.ioRs.includes('"conduit-paste-"') && source.localMediaRs.includes('"conduit-paste-"')
   );
   check(
     'io.rs conserva el nombre por defecto pasted-file de main.js',
-    source.main.includes("'pasted-file'") && source.ioRs.includes('"pasted-file"')
+    source.ioRs.includes('"pasted-file"')
   );
   check(
     'io.rs conserva la forma { path, name, size } del payload de pickFiles',

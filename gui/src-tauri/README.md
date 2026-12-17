@@ -1,9 +1,12 @@
-# Shell Tauri v2 de Conduit (`gui/src-tauri/`)
+# Shell de escritorio Tauri v2 de Conduit (`gui/src-tauri/`)
 
-Esqueleto del shell de escritorio en Tauri v2 (tarea **T2** de
-`odd/tasks/migracion-tauri.md`). **Electron sigue siendo el shell por defecto**:
-este directorio convive con `gui/main.js`, `gui/preload.js`, `gui/start.sh` y los
-scripts `build:*`, que no se tocan.
+Shell de escritorio **único** de Conduit en Tauri v2 (tareas T2…T5c de
+`odd/tasks/migracion-tauri.md`). El shell Electron (`gui/main.js`,
+`gui/preload.js`, `gui/start.sh`, deps `electron*` y scripts `build:*`) se retiró
+en **T5b**; el renderer `gui/src/app.js` y su contrato `window.conduitAPI` no
+cambiaron. Las secciones de abajo conservan el historial de cada slice: las
+menciones a `gui/main.js`/`preload.js`/`updater-guard.js` son referencias de
+paridad del port, no código vigente.
 
 ## Qué hace hoy (T2)
 
@@ -475,9 +478,9 @@ ninguno).
 
 ## Qué agrega T5 (empaquetado, release y updater firmado)
 
-T5 es **aditivo**: Electron (`gui/main.js`, `gui/preload.js`, `electron*` y los
-scripts `build:*`) sigue siendo el shell por defecto y se sigue publicando hasta
-T5b. El shell Tauri se empaqueta y se publica **junto** a él.
+T5 fue **aditivo**: empaquetó el shell Tauri mientras Electron
+(`gui/main.js`, `gui/preload.js`, `electron*` y los scripts `build:*`) seguía
+siendo el shell por defecto; **T5b lo retiró** (ver «Qué agrega T5b»).
 
 - **Nix (`flake.nix` + `binaries.nix`).**
   - `packages.conduit-gui-tauri` construye `gui/src-tauri` desde fuente con
@@ -497,26 +500,28 @@ T5b. El shell Tauri se empaqueta y se publica **junto** a él.
     openssl y los plugins GStreamer base/good/bad/ugly/libav.
   - Los outputs previos (`default` = `conduit-gui` Electron precompilado,
     `conduit-gui`, `conduitd`, `conduit-gui-source`, `conduitd-source`) no
-    cambian.
+    cambiaron en T5; **T5b los reapuntó al shell Tauri y borró los de Electron**
+    (ver «Qué agrega T5b»).
 - **Release (`.github/workflows/release.yml`).** El job `tauri` (matrix Linux
   `deb,appimage` + Windows `nsis`) instala las deps del sistema
   (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libsoup-3.0-dev`, `librsvg2-dev`,
   `protobuf-compiler`, GStreamer), compila `conduitd` con los mismos pasos que
-  el job `electron`, parchea la versión desde el tag en `tauri.conf.json`,
+  tenía el job `electron` (retirado en T5b), parchea la versión desde el tag en
+  `tauri.conf.json`,
   inyecta ahí la pubkey real del updater desde el secret
   `TAURI_UPDATER_PUBLIC_KEY` (falla con `::error::` si falta o sigue el
   placeholder `REPLACE_WITH_TAURI_UPDATER_PUBLIC_KEY`) y corre `tauri build`
   con `createUpdaterArtifacts`. Luego normaliza los
   artefactos a `Conduit-Tauri-<version>.AppImage` / `Conduit-Tauri_<version>_amd64.deb`
   / `Conduit-Tauri-<version>-setup.exe`, sube los `.sig` y un fragmento
-  `updater-<platform>.json`. El job único `publish-desktop` (needs
-  `goreleaser`, `electron`, `tauri`) arma `latest.json` con
+  `updater-<platform>.json`. El job único `publish-desktop` (en T5 con needs
+  `goreleaser`, `electron`, `tauri`; T5b quitó `electron`) arma `latest.json` con
   `{ version, notes, pub_date, platforms: { linux-x86_64|windows-x86_64: { signature, url } } }`
-  y publica todos los assets de una sola vez. Ese job depende de `tauri` pero su
-  `if` ignora el resultado de las legs Tauri (R4-001): si Tauri falla, degrada a
-  sólo-Electron, no escribe `latest.json` (sin fragmentos del updater) y publica
-  igual los assets de Electron. `nix-hashes` conserva `tauriAppImageHash` si el
-  AppImage de Tauri no se publicó.
+  y publica todos los assets de una sola vez. Su `if` ignora el resultado de las
+  legs Tauri (R4-001): si Tauri falla no escribe `latest.json` (sin fragmentos
+  del updater) y no bloquea la publicación de los assets de Go/goreleaser;
+  `nix-hashes` conserva `tauriAppImageHash` si el AppImage de Tauri no se
+  publicó. T5b sacó `appImageHash` del bump (ver «Qué agrega T5b»).
 - **Updater firmado (`tauri-plugin-updater`).** `Cargo.toml` declara
   `tauri-plugin-updater = "2"`, `main.rs` registra
   `tauri_plugin_updater::Builder::new().build()` y administra `UpdaterState`,
@@ -542,6 +547,39 @@ T5b. El shell Tauri se empaqueta y se publica **junto** a él.
   `install` detiene el daemon, instala y relanza la app 50 ms después de
   responder (como `restartApp`).
 
+## Qué agrega T5b (retiro del shell Electron)
+
+Tauri v2 es el único shell de escritorio. Se borraron `gui/main.js`,
+`gui/preload.js`, `gui/daemon-manager.js`, `gui/conduit-client.js`,
+`gui/save-attachment.js`, `gui/updater-guard.js` y `gui/start.sh`, junto con las
+deps npm (`electron`, `electron-builder`, `electron-updater`, `@grpc/grpc-js`,
+`@grpc/proto-loader`, `qrcode`), el bloque `build` de `gui/package.json`, `main`
+y los scripts `start`, `build:*`, `test:daemon` y `test:updater-guard`. Los
+tests node de los módulos borrados (`daemon-manager.test.js`,
+`save-attachment.test.js`, `updater-guard.test.js`) se eliminaron.
+
+- **Tests:** `cd gui && npm test` corre **40 archivos**: los tests de renderer,
+  los contratos `tauri-*` y los tests de `gui/src/app.js`. Los contratos que
+  leían los JS de Electron ahora pinnean los strings en el propio test (con un
+  comentario que explica el retiro).
+- **Nix:** `packages.default` y `conduit-gui` apuntan al shell Tauri
+  (`conduit-gui-tauri-src`; `nix build .#conduit-gui-tauri` / `nix run .#conduit-gui`).
+  Se fueron `conduit-gui-bin`, `conduit-gui-source` y `appImageHash` de
+  `binaries.nix`; quedan `conduit-gui-tauri`, `conduit-gui-tauri-bin`,
+  `conduitd`, `conduitd-source` y `devShells`. `make gui` construye el crate
+  Tauri (requiere el toolchain de `nix develop`).
+- **Release:** se eliminó el job `electron` (y `electron-builder`).
+  `publish-desktop` depende de `goreleaser` + `tauri` y conserva la degradación
+  aditiva de T5 (R4-001): el `if` no mira `needs.tauri.result`, así que un fallo
+  de las legs Tauri no bloquea la publicación de los assets de Go/goreleaser; si
+  no hay bundles Tauri no se escribe `latest.json` ni se intenta subir un
+  `dist/*` vacío. `nix-hashes` recalcula `conduitdHash` y `tauriAppImageHash`
+  (conserva el vigente si el AppImage Tauri no se publicó) y ya no busca el
+  AppImage de Electron.
+- **Docs:** el README raíz y este documento describen la app como Tauri-only
+  (build/run/release) y el smoke de paridad en ventana real
+  (`--parity-smoke`/`CONDUIT_PARITY=1`, ver «Qué agrega T5c»).
+
 ### Claves y variables de entorno (CI)
 
 La clave privada de firma **nunca** va al repo: en GitHub va en los secrets
@@ -563,8 +601,11 @@ export TAURI_SIGNING_PRIVATE_KEY_PASSWORD='<password>'
 
 ### Comandos de build y test
 
+Desde T5b el shell Tauri es el único y el default del flake (`nix run .#conduit-gui`
+o `nix build .#conduit-gui-tauri`).
+
 ```sh
-# construir el binario Tauri desde fuente con el flake (Linux)
+# construir el binario Tauri desde fuente con el flake (Linux; es el default)
 nix build .#conduit-gui-tauri
 ./result/bin/conduit-gui-tauri
 
@@ -590,12 +631,13 @@ nunca se publique un `latest.json` sin firma.
 
 ### Tests de contrato
 
-`cd gui && npm test` corre **43 archivos** (41 previos + T5 + T5c):
+`cd gui && npm test` corre **40 archivos** (T5b retiró los 3 tests node de los
+módulos Electron):
 `node test/tauri-packaging-contract.test.js` (script `test:tauri-packaging`)
 pinnea el bundle/updater de `tauri.conf.json`, el plugin updater en
 `Cargo.toml`/`main.rs`/capabilities, la ausencia del stub de self-update, el
-flake/binaries/devShell, el release aditivo con la firma por secrets y la
-documentación de T5. `node test/tauri-parity-contract.test.js` (script
+flake/binaries/devShell, el release de Tauri (sin job `electron`) con la firma
+por secrets y la documentación de T5/T5b. `node test/tauri-parity-contract.test.js` (script
 `test:tauri-parity`) cubre el modo `--parity-smoke` (T5c, ver abajo).
 
 ## Qué agrega T5c (verificación de paridad en ventana real)
@@ -706,8 +748,8 @@ igual que en la app normal.
 | `capabilities/default.json` | Permisos de la ventana `main`: `core:default` (eventos del núcleo) y `updater:default`. |
 | `icons/icon.png` / `icons/icon.ico` | Iconos placeholder de 128×128 (tauri-codegen y el bundle; el .ico embebe el PNG). |
 | `shell.nix` | Entorno de desarrollo (cargo, rustc, pkg-config, protobuf/protoc para `build.rs`, webkit2gtk-4_1, gtk3, libsoup_3, librsvg, glib, openssl y plugins GStreamer base/good/bad/ugly/libav para `MediaRecorder`). |
-| `../../flake.nix` | Outputs `conduit-gui-tauri`/`conduit-gui-tauri-bin`, `devShells.default`/`conduit-tauri` y los outputs existentes de Electron/conduitd intactos. |
-| `../../binaries.nix` | Añade `tauriAppImageHash` (lo actualiza el job `nix-hashes`). |
+| `../../flake.nix` | Outputs `default`/`conduit-gui` apuntando al shell Tauri (`conduit-gui-tauri-src`), `conduit-gui-tauri`, `conduit-gui-tauri-bin`, `conduitd`, `conduitd-source` y `devShells.default`/`conduit-tauri`. Los outputs Electron (`conduit-gui-bin`, `conduit-gui-source`) se retiraron en T5b. |
+| `../../binaries.nix` | `version`, `tauriAppImageHash` y `conduitdHash` (los actualiza el job `nix-hashes`); `appImageHash` de Electron retirado en T5b. |
 
 `build.frontendDist = "../src"` hace que `tauri-build` embeba `gui/src` en el
 binario durante la compilación (`gui/src-tauri/target/`, ignorado por git); el
@@ -933,7 +975,7 @@ que `getPathForFile` devuelve `""` sin despachar IPC y que el README documenta
 los límites (`request_user_attention`, `getPathForFile`, `ffmpeg`,
 `conduit:openConversation`).
 
-`cd gui && npm test` corre **41 archivos** (`40` previos + el contrato de T4c).
+`cd gui && npm test` corre **40 archivos** (los mismos 40 del contrato T5b; T4c había dejado 41 antes del retiro de Electron).
 
 ## Exclusiones y métodos no-IPC
 
@@ -1098,4 +1140,4 @@ los límites (`request_user_attention`, `getPathForFile`, `ffmpeg`,
 - `dragDropEnabled: false` reproduce el drag&drop HTML5 de Electron; el pegado de
   archivos y el drop se validan en T2b.
 - `bundle.active: true` desde T5: `deb`/`appimage` (Linux) y `nsis` (Windows) se
-  empaquetan en el flake y en el release; el retiro de Electron es T5b.
+  empaquetan en el flake y en el release. Electron quedó retirado en T5b.

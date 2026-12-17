@@ -2,9 +2,9 @@
 
 Conduit is a local-first, multi-network chat client. A small background daemon
 (`conduitd`) keeps your conversations from several messaging networks in one
-local SQLite database, and a desktop app (Electron) lets you read and answer
-them in a single unified inbox. Each network is a separate **plugin** process,
-installed on demand from GitHub Releases.
+local SQLite database, and a desktop app built with Tauri v2 lets you read and
+answer them in a single unified inbox. Each network is a separate **plugin**
+process, installed on demand from GitHub Releases.
 
 > **Read the [Disclaimer / Terms of Service](#disclaimer--terms-of-service)
 > before connecting any account.**
@@ -46,7 +46,7 @@ Plugin status:
 
 ```
   +-----------------+   gRPC ConduitService    +-------------------+
-  |  Electron GUI   | <----------------------> |      conduitd     |
+  |  Tauri GUI (v2) | <----------------------> |      conduitd     |
   |      (gui/)     |   127.0.0.1:50051        |     (core/)       |
   +-----------------+                          |  SQLite + event   |
                                                |  bus + plugin mgr |
@@ -64,17 +64,18 @@ More detail in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ### Prebuilt Releases
 
-1. Download the desktop app for your platform from the
+1. Download the Tauri desktop app for your platform from the
    [GitHub Releases](https://github.com/cestila/ConduitOmniChat/releases) page:
-   AppImage or `tar.gz` (Linux), portable or NSIS installer (Windows). The app
-   bundles `conduitd` and starts it for you.
+   AppImage or `.deb` (Linux), NSIS installer (Windows). The shell looks for
+   `conduitd` next to the executable, in `bin/`, or via `CONDUITD_PATH`/`PATH`
+   and starts it for you.
 
 ### NixOS / Nix Flakes
 
 Run directly with Nix or add to your system/Home Manager configuration:
 
 ```sh
-# Run desktop GUI
+# Run desktop GUI (Tauri shell)
 nix run github:cestila/ConduitOmniChat
 
 # Or run daemon standalone
@@ -117,18 +118,34 @@ the Plugins panel is not launched.
 
 ## Build from source
 
-Requirements: Go (version in `core/go.mod`), Node.js 22 for the GUI, and
-`protoc` with `protoc-gen-go`/`protoc-gen-go-grpc` only if you change the proto.
+Requirements: Go (version in `core/go.mod`), Node.js 22 (only for `cd gui && npm test`)
+and the Rust/Tauri toolchain (cargo, rustc, protoc, webkit2gtk 4.1, gtk3, libsoup3,
+GStreamer; the flake's `nix develop` and `gui/src-tauri/shell.nix` provide them).
+`protoc` with `protoc-gen-go`/`protoc-gen-go-grpc` is only needed if you change the
+proto.
 
 ```sh
 make build        # conduitd -> bin/conduitd
-make test         # Go tests (sdk, core) and GUI tests
+make gui          # Tauri desktop shell (needs the Rust toolchain, e.g. `nix develop`)
+make test         # Go tests (sdk, core) and GUI tests (`cd gui && npm test`)
 make proto        # regenerate sdk/conduitv1 from sdk/proto/conduit.proto
 
-cd gui && npm ci && npm start    # run the desktop app against ./bin
+# build and run the desktop app with Nix (Linux)
+nix build .#conduit-gui-tauri && ./result/bin/conduit-gui-tauri
+# ...or from the dev shell
+nix develop --command cargo run --manifest-path gui/src-tauri/Cargo.toml
 ```
 
-This repository contains the `sdk/` and `core/` Go modules alongside the Electron `gui/`. Official plugins live in their own `conduit-plugin-*` repositories; for cross-repo development, use an uncommitted parent `go.work` file (see [docs/RELEASING.md](docs/RELEASING.md)).
+The desktop app is the Tauri v2 shell in `gui/src-tauri/` with the renderer in
+`gui/src/`; the Electron shell was retired in T5b. See `gui/src-tauri/README.md`
+for build/run/release details, the signed updater, and the real-window parity
+smoke (`--parity-smoke` / `CONDUIT_PARITY=1`) used to verify the shell against a
+real `conduitd`.
+
+This repository contains the `sdk/` and `core/` Go modules alongside the Tauri
+`gui/`. Official plugins live in their own `conduit-plugin-*` repositories; for
+cross-repo development, use an uncommitted parent `go.work` file (see
+[docs/RELEASING.md](docs/RELEASING.md)).
 
 ## Project layout
 
@@ -136,7 +153,7 @@ This repository contains the `sdk/` and `core/` Go modules alongside the Electro
 | --- | --- |
 | `sdk/` | Plugin contract (`proto/conduit.proto`), generated `conduitv1`, `pluginsdk` helpers |
 | `core/` | `conduitd` daemon: storage, event bus, plugin manager, installer, gRPC server |
-| `gui/` | Electron desktop app |
+| `gui/` | Tauri desktop app (renderer in `gui/src/`, shell in `gui/src-tauri/`, node contract tests in `gui/test/`) |
 | `docs/` | Documentation |
 
 Official plugins live in their own repositories:

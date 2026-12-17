@@ -3,8 +3,8 @@
 // El comportamiento de Rust lo pinnean los tests `#[cfg(test)]` (cargo test);
 // acá se verifica el contrato que sostiene el empaquetado y el release:
 // flake/binaries con la app Tauri, targets y updater firmado en tauri.conf.json,
-// plugin updater registrado en Rust, workflow aditivo que publica los bundles
-// Tauri junto a Electron y las variables de entorno de firma documentadas.
+// plugin updater registrado en Rust, workflow de Tauri (T5b retiró el job
+// electron) y las variables de entorno de firma documentadas.
 const fs = require('fs');
 const path = require('path');
 const { createChecker } = require('./dom-harness');
@@ -146,25 +146,33 @@ function run() {
       /cargoRoot\s*=\s*"gui\/src-tauri"/.test(source.flake) &&
       /Cargo\.lock/.test(source.flake)
   );
+  // T5b retiró el shell Electron: `default` y `conduit-gui` apuntan al shell
+  // Tauri y ya no existen los outputs Electron `conduit-gui-bin` (AppImage
+  // precompilado) ni `conduit-gui-source` (buildNpmPackage con electron).
   check(
-    'flake.nix expone conduit-gui-tauri y conserva los outputs existentes',
+    'flake.nix expone el shell Tauri como default/conduit-gui y conserva conduitd',
     /conduit-gui-tauri\s*=/.test(source.flake) &&
       /conduit-gui-tauri-bin\s*=/.test(source.flake) &&
-      /default\s*=\s*conduit-gui-bin/.test(source.flake) &&
-      /conduit-gui\s*=\s*conduit-gui-bin/.test(source.flake) &&
-      /conduit-gui-source\s*=/.test(source.flake) &&
-      /conduitd-source\s*=/.test(source.flake)
+      /default\s*=\s*conduit-gui-tauri-src/.test(source.flake) &&
+      /conduit-gui\s*=\s*conduit-gui-tauri-src/.test(source.flake) &&
+      /conduitd\s*=\s*conduitd-bin/.test(source.flake) &&
+      /conduitd-source\s*=/.test(source.flake) &&
+      !/conduit-gui-bin\s*=/.test(source.flake) &&
+      !/conduit-gui-source\s*=/.test(source.flake)
   );
   check(
     'flake.nix lee binaries.tauriAppImageHash para el binario Tauri precompilado',
     source.flake.includes('binaries.tauriAppImageHash') &&
       /tauriAppImageHash\s*=/.test(source.binaries)
   );
+  // T5b retiró `appImageHash` (AppImage `Conduit-<version>.AppImage` de
+  // Electron): binaries.nix conserva la versión, el AppImage Tauri y conduitd.
   check(
-    'binaries.nix mantiene version, appImageHash y conduitdHash',
+    'binaries.nix mantiene version, tauriAppImageHash y conduitdHash (sin appImageHash de Electron)',
     /version\s*=\s*"/.test(source.binaries) &&
-      /appImageHash\s*=/.test(source.binaries) &&
-      /conduitdHash\s*=/.test(source.binaries)
+      /tauriAppImageHash\s*=/.test(source.binaries) &&
+      /conduitdHash\s*=/.test(source.binaries) &&
+      !/^\s*appImageHash\s*=/m.test(source.binaries)
   );
   check(
     'flake.nix define devShells con las deps de build.rs/Tauri/GStreamer',
@@ -182,13 +190,14 @@ function run() {
     )
   );
 
-  // 5. Release aditivo: job tauri + publicación única + hashes de Nix.
+  // 5. Release: job tauri + publicación única + hashes de Nix. T5b retiró el job
+  //    `electron` y electron-builder junto con el shell Electron.
   check(
-    'release.yml agrega un job tauri sin quitar electron ni goreleaser',
+    'release.yml conserva goreleaser y el job tauri y ya no tiene el job electron',
     /\btauri:\s*$/m.test(source.releaseYml) &&
-      /\belectron:\s*$/m.test(source.releaseYml) &&
       /\bgoreleaser:\s*$/m.test(source.releaseYml) &&
-      /electron-builder/.test(source.releaseYml)
+      !/\belectron:\s*$/m.test(source.releaseYml) &&
+      !/electron-builder/.test(source.releaseYml)
   );
   check(
     'release.yml instala deps de Tauri (webkit2gtk 4.1, gtk3, libsoup3, librsvg, protobuf, gstreamer)',
@@ -214,18 +223,23 @@ function run() {
       source.releaseYml.includes('platforms')
   );
   check(
-    'el job de publicación espera a tauri y sube sus artefactos junto a Electron',
-    /needs:\s*\[[^\]]*tauri[^\]]*\]/.test(source.releaseYml) &&
-      /publish-desktop|publish-electron/.test(source.releaseYml) &&
+    'el job de publicación espera a goreleaser y tauri y sube sus artefactos',
+    /needs:\s*\[[^\]]*goreleaser[^\]]*tauri[^\]]*\]/.test(source.releaseYml) &&
+      /publish-desktop/.test(source.releaseYml) &&
       /dist\/\*/.test(source.releaseYml)
   );
+  // T5b conserva la degradación aditiva de T5 (R4-001): publish-desktop ya no
+  // depende de Electron, pero sigue sin gatear por `needs.tauri.result`, así
+  // que un fallo de las legs Tauri no bloquea la publicación de los assets de
+  // goreleaser.
   check(
-    'release.yml publica Electron aunque fallen las legs Tauri (R4-001)',
-    /needs:\s*\[[^\]]*goreleaser[^\]]*electron[^\]]*tauri[^\]]*\]/.test(source.releaseYml) &&
-      /if:\s*\$\{\{\s*!cancelled\(\)\s*&&\s*needs\.goreleaser\.result == 'success'\s*&&\s*needs\.electron\.result == 'success'\s*\}\}/.test(
+    'release.yml publica los assets de goreleaser aunque fallen las legs Tauri (R4-001)',
+    /needs:\s*\[[^\]]*goreleaser[^\]]*tauri[^\]]*\]/.test(source.releaseYml) &&
+      /if:\s*\$\{\{\s*!cancelled\(\)\s*&&\s*needs\.goreleaser\.result == 'success'\s*\}\}/.test(
         source.releaseYml
       ) &&
-      !/needs\.tauri\.result/.test(source.releaseYml)
+      !/needs\.tauri\.result/.test(source.releaseYml) &&
+      !/needs\.electron\.result/.test(source.releaseYml)
   );
   check(
     'release.yml no publica un latest.json vacío cuando no hubo bundles Tauri (R4-001)',
@@ -239,9 +253,10 @@ function run() {
       /::error::.*TAURI_UPDATER_PUBLIC_KEY/.test(source.releaseYml)
   );
   check(
-    'nix-hashes recalcula también tauriAppImageHash',
+    'nix-hashes recalcula conduitdHash y tauriAppImageHash (sin AppImage de Electron)',
     /tauriAppImageHash/.test(source.releaseYml) &&
-      /nix-hashes:/.test(source.releaseYml)
+      /nix-hashes:/.test(source.releaseYml) &&
+      !/Conduit-\$\{VERSION\}\.AppImage/.test(source.releaseYml)
   );
 
   // 6. README: comandos exactos de build/release y variables de firma.

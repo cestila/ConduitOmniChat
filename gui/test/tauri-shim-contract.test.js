@@ -1,7 +1,9 @@
-// Contrato del shell Tauri (T2): el shim reexpone `window.conduitAPI` con la misma
-// forma que `gui/preload.js` y mapea cada método al comando genérico
-// `invoke('conduit', { channel, args })`. Todo se verifica a través del módulo JS
-// del shim, nunca leyendo el código Rust.
+// Contrato del shell Tauri (T2): el shim reexpone `window.conduitAPI` con la
+// misma forma que declaraba `gui/preload.js` (shell Electron retirado en T5b) y
+// mapea cada método al comando genérico `invoke('conduit', { channel, args })`.
+// Todo se verifica a través del módulo JS del shim, nunca leyendo el código Rust.
+// Desde T5b la fuente de verdad es el mapa versionado `channels.json`; los
+// conteos del contrato (61 métodos, 60 canales) quedan pineados acá.
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -13,19 +15,24 @@ const CHANNELS_PATH = path.join(SHIM_DIR, 'channels.json');
 const SHIM_PATH = path.join(SHIM_DIR, 'conduit-shim.js');
 
 const VALID_OWNERS = ['t2-window', 't3-daemon', 't4-io'];
+const EXPECTED_METHOD_COUNT = 61;
+const EXPECTED_CHANNEL_COUNT = 60;
 
-// Contrato vigente del shell Electron: métodos declarados en preload.js, su
-// aridad y los canales IPC que referencia (ipcRenderer.invoke/send/on).
-function readPreloadContract() {
-  const source = fs.readFileSync(path.join(GUI_DIR, 'preload.js'), 'utf8');
+// Contrato vigente del shell (reemplaza al `preload.js` retirado en T5b):
+// métodos declarados en `channels.json`, su aridad y los canales que referencia.
+function readChannelMapContract(data) {
   const channels = new Set();
-  for (const match of source.matchAll(/ipcRenderer\.(?:invoke|send|on)\('([^']+)'/g)) {
-    channels.add(match[1]);
-  }
   const arity = {};
-  for (const match of source.matchAll(/^\s{2}(\w+):\s*\(([^)]*)\)/gm)) {
-    const params = match[2].trim();
-    arity[match[1]] = params === '' ? 0 : params.split(',').length;
+  for (const [name, entry] of Object.entries(data.methods || {})) {
+    channels.add(entry.channel);
+    arity[name] = entry.arity;
+  }
+  for (const [name, eventName] of Object.entries(data.events || {})) {
+    channels.add(eventName);
+    arity[name] = 1;
+  }
+  for (const [name, entry] of Object.entries(data.nonIpcMethods || {})) {
+    arity[name] = entry && entry.arity;
   }
   return { channels, arity, methods: Object.keys(arity) };
 }
@@ -63,11 +70,7 @@ async function run() {
   console.log('--- TEST CONTRATO SHIM TAURI (window.conduitAPI) ---');
   const { check, finish } = createChecker();
 
-  const preload = readPreloadContract();
   const usedByRenderer = readRendererMethods();
-
-  check('preload.js declara los 61 métodos de window.conduitAPI', preload.methods.length === 61, `got ${preload.methods.length}`);
-  check('preload.js referencia los 60 canales IPC', preload.channels.size === 60, `got ${preload.channels.size}`);
   check('app.js usa window.conduitAPI.*', usedByRenderer.length > 0);
 
   const hasData = fs.existsSync(CHANNELS_PATH);
@@ -81,12 +84,15 @@ async function run() {
 
   const channelsData = require(CHANNELS_PATH);
   const shim = require(SHIM_PATH);
+  const preload = readChannelMapContract(channelsData);
   const methods = channelsData.methods || {};
   const events = channelsData.events || {};
   const nonIpc = channelsData.nonIpcMethods || {};
   const excluded = channelsData.excludedChannels || [];
   const owners = channelsData.owners || {};
 
+  check('el mapa declara los 61 métodos de window.conduitAPI', preload.methods.length === EXPECTED_METHOD_COUNT, `got ${preload.methods.length}`);
+  check('el mapa referencia los 60 canales IPC', preload.channels.size === EXPECTED_CHANNEL_COUNT, `got ${preload.channels.size}`);
   check('el mapa está versionado (version entero >= 1)', Number.isInteger(channelsData.version) && channelsData.version >= 1);
 
   const transport = makeTransport();
@@ -96,7 +102,7 @@ async function run() {
   const missingInShim = usedByRenderer.filter((name) => typeof api[name] !== 'function');
   check('todo window.conduitAPI.<m> usado en app.js existe en el shim', missingInShim.length === 0, missingInShim.join(','));
 
-  // 2. Todo método del shim mapea a un canal de preload.js (o está declarado como no-IPC justificado).
+  // 2. Todo método del shim mapea a un canal del mapa (o está declarado como no-IPC justificado).
   const notInPreload = [];
   const missingMethods = [];
   for (const [name, entry] of Object.entries(methods)) {
@@ -105,14 +111,14 @@ async function run() {
     }
     if (typeof api[name] !== 'function') missingMethods.push(name);
   }
-  check('cada método invoke del shim mapea a un canal presente en preload.js', notInPreload.length === 0, notInPreload.join(','));
+  check('cada método invoke del shim mapea a un canal presente en el mapa', notInPreload.length === 0, notInPreload.join(','));
 
   const badEvents = [];
   for (const [name, eventName] of Object.entries(events)) {
     if (!preload.channels.has(eventName)) badEvents.push(`${name}->${eventName}`);
     if (typeof api[name] !== 'function') badEvents.push(`${name}:missing-fn`);
   }
-  check('cada método de evento del shim usa un canal de evento de preload.js', badEvents.length === 0, badEvents.join(','));
+  check('cada método de evento del shim usa un canal de evento del mapa', badEvents.length === 0, badEvents.join(','));
 
   const unjustifiedNonIpc = Object.entries(nonIpc)
     .filter(([name, entry]) => !entry || typeof entry.reason !== 'string' || entry.reason.trim() === '' || typeof api[name] !== 'function')
@@ -123,7 +129,7 @@ async function run() {
   const undeclaredShimMethods = Object.keys(api).filter((name) => !declaredMethods.has(name));
   check('el shim no expone métodos fuera del mapa versionado', undeclaredShimMethods.length === 0, undeclaredShimMethods.join(','));
 
-  // 3. Cobertura del contrato de preload: todos sus métodos y aridades están representados.
+  // 3. Aridades declaradas en el mapa (el padding del shim se prueba en 6).
   const arityProblems = [];
   for (const name of preload.methods) {
     const expected = preload.arity[name];
@@ -132,9 +138,14 @@ async function run() {
     if (entry) declaredArity = entry.arity;
     else if (Object.prototype.hasOwnProperty.call(events, name)) declaredArity = 1;
     else if (nonIpc[name]) declaredArity = nonIpc[name].arity;
-    if (declaredArity !== expected) arityProblems.push(`${name}: shim ${declaredArity} != preload ${expected}`);
+    if (!Number.isInteger(declaredArity) || declaredArity < 0 || declaredArity !== expected) {
+      arityProblems.push(`${name}: shim ${declaredArity} != mapa ${expected}`);
+    }
   }
-  check('todos los métodos de preload están en el shim con su misma aridad', arityProblems.length === 0, arityProblems.join(','));
+  check('todos los métodos del contrato están en el mapa con aridad válida', arityProblems.length === 0, arityProblems.join(','));
+  const pinnedArity = { getMessages: 3, getStatus: 0, saveTempAttachment: 2, getPathForFile: 1 };
+  const badPinnedArity = Object.entries(pinnedArity).filter(([name, arity]) => preload.arity[name] !== arity);
+  check('las aridades clave del contrato se conservan', badPinnedArity.length === 0, badPinnedArity.map(([name]) => name).join(','));
 
   // 4. Todo canal de preload está cubierto por el shim o en la lista de exclusión justificada.
   const covered = new Set([
@@ -147,10 +158,10 @@ async function run() {
       .map((entry) => entry.channel)
   );
   const uncovered = [...preload.channels].filter((channel) => !covered.has(channel) && !justifiedExclusions.has(channel)).sort();
-  check('todo canal de preload está cubierto por el shim o excluido con justificación', uncovered.length === 0, uncovered.join(','));
-  check('toda exclusión referencia un canal real de preload.js y tiene motivo', excluded.length === justifiedExclusions.size, excluded.map((e) => `${e && e.channel}`).join(','));
+  check('todo canal del mapa está cubierto por el shim o excluido con justificación', uncovered.length === 0, uncovered.join(','));
+  check('toda exclusión referencia un canal real del mapa y tiene motivo', excluded.length === justifiedExclusions.size, excluded.map((e) => `${e && e.channel}`).join(','));
   const inventedChannels = [...covered].filter((channel) => !preload.channels.has(channel)).sort();
-  check('el shim no inventa canales ausentes de preload.js', inventedChannels.length === 0, inventedChannels.join(','));
+  check('el shim no inventa canales ausentes del mapa', inventedChannels.length === 0, inventedChannels.join(','));
 
   // 5. Mapa de dueños por tarea (lo consume el dispatcher Rust).
   const allShimChannels = [...covered];
@@ -158,7 +169,7 @@ async function run() {
   const invalidOwners = Object.entries(owners).filter(([, owner]) => !VALID_OWNERS.includes(owner)).map(([channel]) => channel);
   check('cada canal del shim declara dueño válido (t2-window/t3-daemon/t4-io)', missingOwners.length === 0 && invalidOwners.length === 0, [...missingOwners, ...invalidOwners].join(','));
   const ownersWithoutChannel = Object.keys(owners).filter((channel) => !preload.channels.has(channel)).sort();
-  check('owners no declara canales ajenos a preload.js', ownersWithoutChannel.length === 0, ownersWithoutChannel.join(','));
+  check('owners no declara canales ajenos al mapa', ownersWithoutChannel.length === 0, ownersWithoutChannel.join(','));
   const windowChannels = [...preload.channels].filter((channel) => channel.startsWith('window:')).sort();
   check('los canales window:* pertenecen a t2-window', windowChannels.length === 3 && windowChannels.every((channel) => owners[channel] === 't2-window'), windowChannels.join(','));
   const daemonChannels = ['conduit:getDaemonInfo', 'conduit:restartDaemon', 'conduit:restartApp'];

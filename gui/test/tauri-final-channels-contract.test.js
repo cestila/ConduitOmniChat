@@ -5,9 +5,10 @@
 // El comportamiento de Rust lo pinnean los tests `#[cfg(test)]` (cargo test);
 // acá se verifica el contrato que sostiene Node: que ningún método de
 // `window.conduitAPI` quede sin ruta en el dispatcher, que cada canal tenga su
-// handler, los strings exactos de `gui/main.js` presentes en los ports, las
-// dependencias declaradas, el cableado de plugins en `main.rs` y el límite
-// documentado de `getPathForFile`.
+// handler, los strings exactos de `gui/main.js`/`gui/save-attachment.js`
+// retirados en T5b (pineados acá, ya sin la referencia JS) presentes en los
+// ports, las dependencias declaradas, el cableado de plugins en `main.rs` y el
+// límite documentado de `getPathForFile`.
 const fs = require('fs');
 const path = require('path');
 const { createChecker } = require('./dom-harness');
@@ -25,8 +26,6 @@ function run() {
   const { check, finish } = createChecker();
 
   const files = {
-    mainJs: path.join(GUI_DIR, 'main.js'),
-    saveAttachmentJs: path.join(GUI_DIR, 'save-attachment.js'),
     appJs: path.join(GUI_DIR, 'src', 'app.js'),
     readme: path.join(TAURI_DIR, 'README.md'),
     cargoToml: path.join(TAURI_DIR, 'Cargo.toml'),
@@ -42,7 +41,7 @@ function run() {
   const missing = Object.entries(files)
     .filter(([, file]) => !fs.existsSync(file))
     .map(([name]) => name);
-  check('existen los módulos Rust y los JS de referencia de T4c', missing.length === 0, missing.join(','));
+  check('existen los módulos Rust y el renderer de referencia de T4c', missing.length === 0, missing.join(','));
   if (missing.length > 0) {
     finish();
     return;
@@ -129,8 +128,7 @@ function run() {
   // 4. saveAttachmentAs: flujo de save-attachment.js sobre gRPC + diálogo + copia.
   check(
     'save_attachment.rs conserva el mensaje exacto "No se pudo descargar el archivo"',
-    source.saveAttachmentJs.includes('No se pudo descargar el archivo') &&
-      source.saveAttachmentRs.includes('No se pudo descargar el archivo')
+    source.saveAttachmentRs.includes('No se pudo descargar el archivo')
   );
   check(
     'save_attachment.rs implementa el canal con descarga gRPC, getSettings, diálogo y copia',
@@ -152,23 +150,18 @@ function run() {
 
   // 5. saveVoiceNote: staging conduit-voice-* y ffmpeg con los mismos argumentos.
   check(
-    'main.js y io.rs comparten el prefijo de staging conduit-voice-',
-    source.mainJs.includes("'conduit-voice-'") && source.ioRs.includes('"conduit-voice-"')
+    'io.rs conserva el prefijo de staging conduit-voice- de main.js',
+    source.ioRs.includes('"conduit-voice-"')
   );
   check(
     'io.rs conserva los nombres voice-raw-*.webm / voice-note-*.ogg y el MIME Ogg Opus',
-    source.mainJs.includes('voice-raw-') &&
-      source.mainJs.includes('voice-note-') &&
-      source.ioRs.includes('voice-raw-') &&
+    source.ioRs.includes('voice-raw-') &&
       source.ioRs.includes('voice-note-') &&
-      source.mainJs.includes('audio/ogg; codecs=opus') &&
       source.ioRs.includes('"audio/ogg; codecs=opus"')
   );
   check(
     'io.rs porta los dos intentos de ffmpeg (copy y libopus 64k)',
-    source.mainJs.includes("'-c:a', 'copy'") &&
-      source.mainJs.includes("'-c:a', 'libopus'") &&
-      source.ioRs.includes('"copy"') &&
+    source.ioRs.includes('"copy"') &&
       source.ioRs.includes('"libopus"') &&
       source.ioRs.includes('"64k"') &&
       /Command::new\("ffmpeg"\)/.test(source.ioRs)
@@ -191,10 +184,7 @@ function run() {
   );
   check(
     'opener.rs conserva la allowlist http/https/mailto de main.js',
-    source.mainJs.includes("startsWith('http://')") &&
-      source.mainJs.includes("startsWith('mailto:')") &&
-      source.mainJs.includes('/^https?:\\/\\//i') &&
-      source.opener.includes('"http://"') &&
+    source.opener.includes('"http://"') &&
       source.opener.includes('"https://"') &&
       source.opener.includes('"mailto:"')
   );
@@ -202,24 +192,17 @@ function run() {
   // 7. fetchLinkPreview: mismos límites y errores que main.js.
   check(
     'link_preview.rs conserva el User-Agent exacto de main.js',
-    source.mainJs.includes('ConduitOmniChat/1.0 (+link-preview)') &&
-      source.link_preview.includes('"ConduitOmniChat/1.0 (+link-preview)"')
+    source.link_preview.includes('"ConduitOmniChat/1.0 (+link-preview)"')
   );
   check(
     'link_preview.rs conserva timeout 4000, slice 131072 y tope de cache 200',
-    source.mainJs.includes('AbortSignal.timeout(4000)') &&
-      source.mainJs.includes('131072') &&
-      source.mainJs.includes('linkPreviewCache.size >= 200') &&
-      /FETCH_TIMEOUT_MS: u64 = 4000/.test(source.link_preview) &&
+    /FETCH_TIMEOUT_MS: u64 = 4000/.test(source.link_preview) &&
       /MAX_HTML_CHARS: usize = 131_072/.test(source.link_preview) &&
       /MAX_CACHE_ENTRIES: usize = 200/.test(source.link_preview)
   );
   check(
     'link_preview.rs conserva los recortes 160/240/80 y la lista de hosts privados',
-    source.mainJs.includes('title.slice(0, 160)') &&
-      source.mainJs.includes('description.slice(0, 240)') &&
-      source.mainJs.includes('siteName.slice(0, 80)') &&
-      /MAX_TITLE_CHARS: usize = 160/.test(source.link_preview) &&
+    /MAX_TITLE_CHARS: usize = 160/.test(source.link_preview) &&
       /MAX_DESCRIPTION_CHARS: usize = 240/.test(source.link_preview) &&
       /MAX_SITE_NAME_CHARS: usize = 80/.test(source.link_preview) &&
       source.link_preview.includes('is_private_or_local_host') &&
@@ -232,7 +215,6 @@ function run() {
     'notifications.rs usa tauri-plugin-notification con el título OmniChat',
     /tauri_plugin_notification::/.test(source.notifications) &&
       /NotificationExt/.test(source.notifications) &&
-      source.mainJs.includes("'OmniChat'") &&
       source.notifications.includes('"OmniChat"') &&
       /\.notification\(\)/.test(source.notifications)
   );

@@ -5,8 +5,8 @@
 //
 // El comportamiento en sí lo pinnean los tests `#[cfg(test)]` de `daemon.rs`
 // (cargo test); acá se verifica el contrato que se puede sostener sin Rust: que
-// el port existe, que las cadenas salen textualmente del JS y que la tabla de
-// dueños quedó cableada.
+// el port existe, que conserva los mensajes exactos del `daemon-manager.js`
+// retirado en T5b y que la tabla de dueños quedó cableada.
 const fs = require('fs');
 const path = require('path');
 const { createChecker } = require('./dom-harness');
@@ -16,10 +16,11 @@ const RUST_DIR = path.join(GUI_DIR, 'src-tauri', 'src');
 const DAEMON_RS = path.join(RUST_DIR, 'daemon.rs');
 const DISPATCHER_RS = path.join(RUST_DIR, 'dispatcher.rs');
 const MAIN_RS = path.join(RUST_DIR, 'main.rs');
-const DAEMON_JS = path.join(GUI_DIR, 'daemon-manager.js');
 const CHANNELS_PATH = path.join(GUI_DIR, 'src-tauri', 'shim', 'channels.json');
 
-// Mensajes exactos de daemon-manager.js / main.js que el port debe conservar.
+// Mensajes exactos de `gui/daemon-manager.js`/`gui/main.js` (retirados en T5b)
+// que el port debe conservar. La referencia JS ya no existe: los strings se
+// pinnean acá y en los tests de `daemon.rs`.
 const EXACT_MESSAGES = [
   'No se encontró el binario conduitd en las rutas predeterminadas.',
   'Tiempo de espera agotado: conduitd no abrió el puerto ',
@@ -37,28 +38,27 @@ async function run() {
   console.log('--- TEST CONTRATO SIDECAR DEL DAEMON (T3) ---');
   const { check, finish } = createChecker();
 
-  const missing = [DAEMON_RS, DISPATCHER_RS, MAIN_RS, DAEMON_JS].filter((f) => !fs.existsSync(f));
-  check('existen daemon.rs, dispatcher.rs, main.rs y daemon-manager.js', missing.length === 0, missing.join(','));
+  const missing = [DAEMON_RS, DISPATCHER_RS, MAIN_RS].filter((f) => !fs.existsSync(f));
+  check('existen daemon.rs, dispatcher.rs y main.rs', missing.length === 0, missing.join(','));
   if (missing.length > 0) {
     finish();
     return;
   }
 
-  const daemonJs = fs.readFileSync(DAEMON_JS, 'utf8');
   const daemonRs = fs.readFileSync(DAEMON_RS, 'utf8');
   const dispatcherRs = fs.readFileSync(DISPATCHER_RS, 'utf8');
   const mainRs = fs.readFileSync(MAIN_RS, 'utf8');
   const channels = JSON.parse(fs.readFileSync(CHANNELS_PATH, 'utf8'));
 
-  // 1. Cada mensaje sale del JS original y está en el port con el mismo texto.
+  // 1. Cada mensaje del contrato retirado está en el port con el mismo texto.
   for (const message of EXACT_MESSAGES) {
     check(
-      `el mensaje "${message.slice(0, 42)}…" existe en daemon-manager.js y en daemon.rs`,
-      daemonJs.includes(message) && daemonRs.includes(message)
+      `el mensaje "${message.slice(0, 42)}…" existe en daemon.rs`,
+      daemonRs.includes(message)
     );
   }
 
-  // 2. Timeouts y defaults idénticos a daemon-manager.js.
+  // 2. Timeouts y defaults idénticos a daemon-manager.js (retirado en T5b).
   const timings = [
     ['puerto 50051', /DEFAULT_PORT:\s*u16\s*=\s*50051/],
     ['host 127.0.0.1', /DEFAULT_HOST:\s*&str\s*=\s*"127\.0\.0\.1"/],
@@ -70,7 +70,7 @@ async function run() {
     ['env CONDUITD_PATH', /CONDUITD_PATH/],
   ];
   for (const [label, pattern] of timings) {
-    check(`daemon.rs conserva ${label}`, pattern.test(daemonRs) && (label !== 'env CONDUITD_PATH' || daemonJs.includes('CONDUITD_PATH')));
+    check(`daemon.rs conserva ${label}`, pattern.test(daemonRs));
   }
 
   // 3. Los tres canales t3-daemon del mapa se rutean a acciones implementadas
