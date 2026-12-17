@@ -502,15 +502,21 @@ T5b. El shell Tauri se empaqueta y se publica **junto** a él.
   `deb,appimage` + Windows `nsis`) instala las deps del sistema
   (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libsoup-3.0-dev`, `librsvg2-dev`,
   `protobuf-compiler`, GStreamer), compila `conduitd` con los mismos pasos que
-  el job `electron`, parchea la versión desde el tag en `tauri.conf.json` y
-  corre `tauri build` con `createUpdaterArtifacts`. Luego normaliza los
+  el job `electron`, parchea la versión desde el tag en `tauri.conf.json`,
+  inyecta ahí la pubkey real del updater desde el secret
+  `TAURI_UPDATER_PUBLIC_KEY` (falla con `::error::` si falta o sigue el
+  placeholder `REPLACE_WITH_TAURI_UPDATER_PUBLIC_KEY`) y corre `tauri build`
+  con `createUpdaterArtifacts`. Luego normaliza los
   artefactos a `Conduit-Tauri-<version>.AppImage` / `Conduit-Tauri_<version>_amd64.deb`
   / `Conduit-Tauri-<version>-setup.exe`, sube los `.sig` y un fragmento
   `updater-<platform>.json`. El job único `publish-desktop` (needs
   `goreleaser`, `electron`, `tauri`) arma `latest.json` con
   `{ version, notes, pub_date, platforms: { linux-x86_64|windows-x86_64: { signature, url } } }`
-  y publica todos los assets de una sola vez; `nix-hashes` espera a ese job y
-  recalcula también `tauriAppImageHash`.
+  y publica todos los assets de una sola vez. Ese job depende de `tauri` pero su
+  `if` ignora el resultado de las legs Tauri (R4-001): si Tauri falla, degrada a
+  sólo-Electron, no escribe `latest.json` (sin fragmentos del updater) y publica
+  igual los assets de Electron. `nix-hashes` conserva `tauriAppImageHash` si el
+  AppImage de Tauri no se publicó.
 - **Updater firmado (`tauri-plugin-updater`).** `Cargo.toml` declara
   `tauri-plugin-updater = "2"`, `main.rs` registra
   `tauri_plugin_updater::Builder::new().build()` y administra `UpdaterState`,
@@ -521,8 +527,9 @@ T5b. El shell Tauri se empaqueta y se publica **junto** a él.
     `createUpdaterArtifacts = true`;
   - `plugins.updater.endpoints = ["https://github.com/cestila/ConduitOmniChat/releases/latest/download/latest.json"]`;
   - `plugins.updater.pubkey = "REPLACE_WITH_TAURI_UPDATER_PUBLIC_KEY"` (placeholder
-    público; la pubkey real se genera con `tauri signer generate` y se pega acá
-    o se inyecta por configuración, nunca la clave privada).
+    público en el repo; la pubkey real se genera con `tauri signer generate`, vive
+    en el secret `TAURI_UPDATER_PUBLIC_KEY`, y el job `tauri` la inyecta antes de
+    `tauri build` abortando si sigue el placeholder; nunca la clave privada).
 
   `src/updater.rs` conserva las formas exactas de `gui/main.js`:
   `checkAppUpdate` → `{ supported, updateAvailable, updateInfo? , error? }`,
@@ -540,7 +547,9 @@ T5b. El shell Tauri se empaqueta y se publica **junto** a él.
 La clave privada de firma **nunca** va al repo: en GitHub va en los secrets
 `TAURI_SIGNING_PRIVATE_KEY` (contenido o path del archivo de la clave privada) y
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (opcional), que el job `tauri` exporta al
-entorno de `tauri build`. En local se usan las mismas variables:
+entorno de `tauri build`, junto con `TAURI_UPDATER_PUBLIC_KEY` (la pubkey real que
+se inyecta en `tauri.conf.json`; sin ella el job falla). En local se usan las
+mismas variables:
 
 ```sh
 # generar el par de claves (fuera del repo; la privada no se commitea)

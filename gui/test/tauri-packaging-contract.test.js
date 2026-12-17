@@ -220,6 +220,25 @@ function run() {
       /dist\/\*/.test(source.releaseYml)
   );
   check(
+    'release.yml publica Electron aunque fallen las legs Tauri (R4-001)',
+    /needs:\s*\[[^\]]*goreleaser[^\]]*electron[^\]]*tauri[^\]]*\]/.test(source.releaseYml) &&
+      /if:\s*\$\{\{\s*!cancelled\(\)\s*&&\s*needs\.goreleaser\.result == 'success'\s*&&\s*needs\.electron\.result == 'success'\s*\}\}/.test(
+        source.releaseYml
+      ) &&
+      !/needs\.tauri\.result/.test(source.releaseYml)
+  );
+  check(
+    'release.yml no publica un latest.json vacío cuando no hubo bundles Tauri (R4-001)',
+    /if not platforms:/.test(source.releaseYml) && /raise SystemExit\(0\)/.test(source.releaseYml)
+  );
+  check(
+    'release.yml inyecta la pubkey real del updater desde CI y falla si queda el placeholder (R4-002)',
+    /TAURI_UPDATER_PUBLIC_KEY: \$\{\{ secrets\.TAURI_UPDATER_PUBLIC_KEY \}\}/.test(source.releaseYml) &&
+      source.releaseYml.includes('c.plugins.updater.pubkey=process.env.TAURI_UPDATER_PUBLIC_KEY') &&
+      /\*REPLACE_WITH\*|\*PLACEHOLDER\*/.test(source.releaseYml) &&
+      /::error::.*TAURI_UPDATER_PUBLIC_KEY/.test(source.releaseYml)
+  );
+  check(
     'nix-hashes recalcula también tauriAppImageHash',
     /tauriAppImageHash/.test(source.releaseYml) &&
       /nix-hashes:/.test(source.releaseYml)
