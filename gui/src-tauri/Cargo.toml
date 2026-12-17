@@ -17,6 +17,10 @@ tauri-plugin-dialog = "2"
 # T4c: `conduit:openPath`/`conduit:openExternal` y `conduit:showNotification`.
 tauri-plugin-opener = "2"
 tauri-plugin-notification = "2"
+# T5: backend firmado del updater (`conduit:checkAppUpdate`/`downloadAppUpdate`/
+# `installAppUpdate`); la pubkey y los endpoints viven en `tauri.conf.json` y la
+# clave privada de firma sólo en el entorno de CI.
+tauri-plugin-updater = "2"
 # T4c: `conduit:fetchLinkPreview` (HTTP + parseo de URL y meta tags).
 # `native-tls` usa el openssl que `shell.nix` ya expone por pkg-config.
 reqwest = { version = "0.13", default-features = false, features = ["native-tls"] }

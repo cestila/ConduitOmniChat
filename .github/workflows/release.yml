@@ -86,21 +86,169 @@ jobs:
             gui/dist/*.exe
             gui/dist/latest*.yml
 
-  # Un solo job publica los binarios de escritorio. Las legs del matrix sólo
-  # construyen y suben artifacts: antes cada una llamaba a action-gh-release a la
-  # vez, y la primera en finalizar dejaba a las demás con
+  # T5: shell Tauri v2 (aditivo; Electron sigue publicándose en el job `electron`).
+  # Compila los bundles deb/AppImage (Linux) y NSIS (Windows) con los updater
+  # artifacts firmados. La clave privada de firma vive en los secrets de CI
+  # (`TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) y nunca
+  # en el repo.
+  tauri:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            bundles: deb,appimage
+            platform: linux-x86_64
+          - os: windows-latest
+            bundles: nsis
+            platform: windows-x86_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: gui/package-lock.json
+      - name: install Tauri Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            libsoup-3.0-dev \
+            librsvg2-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            protobuf-compiler \
+            gstreamer1.0-plugins-base \
+            gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-bad \
+            gstreamer1.0-plugins-ugly \
+            gstreamer1.0-libav
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: gui/src-tauri -> target
+      - name: build conduitd (linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}"
+          COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo none)"
+          BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          make daemon VERSION="$VERSION" COMMIT="$COMMIT" BUILD_DATE="$BUILD_DATE"
+      - name: build conduitd (windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          VERSION="${GITHUB_REF_NAME:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}"
+          COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo none)"
+          BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          LDFLAGS="-X github.com/cestila/ConduitOmniChat/core/pkg/buildinfo.Version=${VERSION} -X github.com/cestila/ConduitOmniChat/core/pkg/buildinfo.Commit=${COMMIT} -X github.com/cestila/ConduitOmniChat/core/pkg/buildinfo.Date=${BUILD_DATE}"
+          mkdir -p bin
+          cd core && go build -ldflags "$LDFLAGS" -o ../bin/conduitd.exe ./cmd/conduitd
+      - run: npm ci
+        working-directory: gui
+      - name: version the app from the release tag
+        shell: bash
+        run: |
+          npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
+          node -e "const fs=require('fs');const p='src-tauri/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.version=process.env.GITHUB_REF_NAME.replace(/^v/,'');fs.writeFileSync(p,JSON.stringify(c,null,2)+'\n');"
+        working-directory: gui
+      - name: build Tauri bundles
+        shell: bash
+        working-directory: gui
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx --yes @tauri-apps/cli@2 build --bundles ${{ matrix.bundles }}
+      - name: stage Tauri bundles and updater fragment
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}"
+          mkdir -p tauri-dist
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            APPIMAGE=$(find gui/src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' | head -n 1)
+            DEB=$(find gui/src-tauri/target/release/bundle/deb -maxdepth 1 -name '*.deb' | head -n 1)
+            cp "$APPIMAGE" "tauri-dist/Conduit-Tauri-${VERSION}.AppImage"
+            cp "${APPIMAGE}.sig" "tauri-dist/Conduit-Tauri-${VERSION}.AppImage.sig"
+            cp "$DEB" "tauri-dist/Conduit-Tauri_${VERSION}_amd64.deb"
+            SIG=$(cat "${APPIMAGE}.sig")
+            URL="${BASE}/Conduit-Tauri-${VERSION}.AppImage"
+            PLATFORM="${{ matrix.platform }}"
+          else
+            SETUP=$(find gui/src-tauri/target/release/bundle/nsis -maxdepth 1 -name '*-setup.exe' | head -n 1)
+            cp "$SETUP" "tauri-dist/Conduit-Tauri-${VERSION}-setup.exe"
+            cp "${SETUP}.sig" "tauri-dist/Conduit-Tauri-${VERSION}-setup.exe.sig"
+            SIG=$(cat "${SETUP}.sig")
+            URL="${BASE}/Conduit-Tauri-${VERSION}-setup.exe"
+            PLATFORM="${{ matrix.platform }}"
+          fi
+          PLATFORM="$PLATFORM" SIG="$SIG" URL="$URL" node -e 'const fs=require("fs");const {PLATFORM,SIG,URL}=process.env;fs.writeFileSync("tauri-dist/updater-"+PLATFORM+".json",JSON.stringify({signature:SIG,url:URL}));'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tauri-${{ matrix.os }}
+          if-no-files-found: error
+          overwrite: true
+          path: |
+            tauri-dist/*.AppImage
+            tauri-dist/*.deb
+            tauri-dist/*.exe
+            tauri-dist/*.sig
+            tauri-dist/updater-*.json
+
+  # Un solo job publica los binarios de escritorio (Electron + Tauri). Las legs
+  # del matrix sólo construyen y suben artifacts: antes cada una llamaba a
+  # action-gh-release a la vez, y la primera en finalizar dejaba a las demás con
   # `Validation Failed: already_exists`, perdiendo sus assets en un release draft
   # huérfano (pasó en v0.4.0, que se publicó sin AppImage).
   # Depende también de `goreleaser` para que el release ya exista cuando este job
   # sube, y así nadie compite por crearlo.
-  publish-electron:
-    needs: [goreleaser, electron]
+  publish-desktop:
+    needs: [goreleaser, electron, tauri]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
+      - name: build latest.json from the Tauri updater fragments
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import glob
+          import json
+          import os
+          from datetime import datetime, timezone
+
+          version = os.environ["GITHUB_REF_NAME"].lstrip("v")
+          platforms = {}
+          for path in sorted(glob.glob("dist/updater-*.json")):
+              key = os.path.basename(path)[len("updater-"):-len(".json")]
+              with open(path, encoding="utf-8") as handle:
+                  platforms[key] = json.load(handle)
+              os.remove(path)
+
+          manifest = {
+              "version": version,
+              "notes": "",
+              "pub_date": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "platforms": platforms,
+          }
+          with open("dist/latest.json", "w", encoding="utf-8") as handle:
+              json.dump(manifest, handle, indent=2)
+          PY
       - uses: softprops/action-gh-release@v2
         with:
           files: dist/*
@@ -111,7 +259,7 @@ jobs:
   # El SRI se calcula con openssl (sha256 + base64), el mismo valor que
   # `nix-prefetch-url --type sha256 | nix hash convert --to sri`, sin instalar Nix.
   nix-hashes:
-    needs: [goreleaser, publish-electron]
+    needs: [goreleaser, publish-desktop]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -133,13 +281,14 @@ jobs:
           }
 
           APP_IMAGE=$(sri "${BASE}/Conduit-${VERSION}.AppImage" /tmp/appimage)
+          TAURI_APP_IMAGE=$(sri "${BASE}/Conduit-Tauri-${VERSION}.AppImage" /tmp/tauri-appimage)
           CONDUITD=$(sri "${BASE}/conduitd_${VERSION}_linux_amd64.tar.gz" /tmp/conduitd.tgz)
 
-          python3 - "$VERSION" "$APP_IMAGE" "$CONDUITD" <<'PY'
+          python3 - "$VERSION" "$APP_IMAGE" "$CONDUITD" "$TAURI_APP_IMAGE" <<'PY'
           import re
           import sys
 
-          version, app_image, conduitd = sys.argv[1:4]
+          version, app_image, conduitd, tauri_app_image = sys.argv[1:5]
           path = "binaries.nix"
           with open(path, encoding="utf-8") as handle:
               content = handle.read()
@@ -148,6 +297,7 @@ jobs:
               "version": version,
               "appImageHash": app_image,
               "conduitdHash": conduitd,
+              "tauriAppImageHash": tauri_app_image,
           }
           for key, value in replacements.items():
               pattern = rf'{key} = "[^"]*";'
@@ -173,5 +323,5 @@ jobs:
             artefactos publicados por este release. Lo generó el job `nix-hashes` de
             `.github/workflows/release.yml`; no editar a mano.
 
-            Sin cambios de código: sólo versión y hashes SRI del AppImage y del
-            tarball de `conduitd`.
+            Sin cambios de código: sólo versión y hashes SRI del AppImage de
+            Electron, del AppImage de Tauri y del tarball de `conduitd`.

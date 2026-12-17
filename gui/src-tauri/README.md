@@ -297,10 +297,12 @@ como trabajo posterior (ver «Límites conocidos»).
     `gui/main.js:476-484`).
   - `conduit:downloadAppUpdate` → `{ supported: false, started: false }`.
   - `conduit:installAppUpdate` → `{ supported: false, installed: false }`.
-  - Cuando el empaquetado sí soporta self-update, `check`/`download` responden la
-    misma forma con `error: "self-update backend is not available in this build"`
-    e `install` responde `error: "No downloaded update ready to install"` (el
-    string exacto de `gui/main.js`); el backend firmado de Tauri es trabajo de T5.
+  - Cuando el empaquetado sí soporta self-update, `check`/`download`/`install`
+    usan `tauri-plugin-updater` (ver «Qué agrega T5»): `check` devuelve
+    `{ supported: true, updateAvailable, updateInfo: { version, releaseDate } | null }`,
+    `download` descarga y verifica la firma antes de guardar los bytes y
+    `install` instala lo descargado o responde `error: "No downloaded update
+    ready to install"` (el string exacto de `gui/main.js:514`).
 - **Lógica pura de `save-attachment.js` → `src/save_attachment.rs`.**
   `expand_home` (`""`, `"~"`, `"~/…"`), `default_save_path` (`defaultPath` del
   diálogo, con `file_name` o el basename de `local_path`), `DOWNLOAD_FAILED_MESSAGE`
@@ -471,12 +473,127 @@ ninguno).
   (`IoShowNotification`) y `conduit:flashFrame` (`IoFlashFrame`). Todas por el
   mismo `dispatch`.
 
+## Qué agrega T5 (empaquetado, release y updater firmado)
+
+T5 es **aditivo**: Electron (`gui/main.js`, `gui/preload.js`, `electron*` y los
+scripts `build:*`) sigue siendo el shell por defecto y se sigue publicando hasta
+T5b. El shell Tauri se empaqueta y se publica **junto** a él.
+
+- **Nix (`flake.nix` + `binaries.nix`).**
+  - `packages.conduit-gui-tauri` construye `gui/src-tauri` desde fuente con
+    `rustPlatform.buildRustPackage` (`cargoRoot = "gui/src-tauri"`,
+    `cargoLock.lockFile = ./gui/src-tauri/Cargo.lock`), incluye `gui/src` y
+    `sdk/proto` en el source porque `build.rs` compila el proto y
+    `frontendDist = "../src"` embeba el renderer, y envuelve el binario con
+    `LD_LIBRARY_PATH` (webkit2gtk 4.1, gtk3, libsoup3, librsvg, glib, openssl y
+    GStreamer) y `GST_PLUGIN_SYSTEM_PATH_1_0`. `conduitd` no se embebe: se
+    resuelve por `CONDUITD_PATH` o por `PATH` (igual que el shell).
+  - `packages.conduit-gui-tauri-bin` envuelve el AppImage Tauri publicado
+    (`Conduit-Tauri-<version>.AppImage`) con el hash
+    `binaries.tauriAppImageHash`; lo recalcula el job `nix-hashes` del release
+    igual que `appImageHash`/`conduitdHash`.
+  - `devShells.default` / `devShells.conduit-tauri` exponen cargo, rustc,
+    pkg-config, protobuf/protoc, webkit2gtk 4.1, gtk3, libsoup3, librsvg, glib,
+    openssl y los plugins GStreamer base/good/bad/ugly/libav.
+  - Los outputs previos (`default` = `conduit-gui` Electron precompilado,
+    `conduit-gui`, `conduitd`, `conduit-gui-source`, `conduitd-source`) no
+    cambian.
+- **Release (`.github/workflows/release.yml`).** El job `tauri` (matrix Linux
+  `deb,appimage` + Windows `nsis`) instala las deps del sistema
+  (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libsoup-3.0-dev`, `librsvg2-dev`,
+  `protobuf-compiler`, GStreamer), compila `conduitd` con los mismos pasos que
+  el job `electron`, parchea la versión desde el tag en `tauri.conf.json` y
+  corre `tauri build` con `createUpdaterArtifacts`. Luego normaliza los
+  artefactos a `Conduit-Tauri-<version>.AppImage` / `Conduit-Tauri_<version>_amd64.deb`
+  / `Conduit-Tauri-<version>-setup.exe`, sube los `.sig` y un fragmento
+  `updater-<platform>.json`. El job único `publish-desktop` (needs
+  `goreleaser`, `electron`, `tauri`) arma `latest.json` con
+  `{ version, notes, pub_date, platforms: { linux-x86_64|windows-x86_64: { signature, url } } }`
+  y publica todos los assets de una sola vez; `nix-hashes` espera a ese job y
+  recalcula también `tauriAppImageHash`.
+- **Updater firmado (`tauri-plugin-updater`).** `Cargo.toml` declara
+  `tauri-plugin-updater = "2"`, `main.rs` registra
+  `tauri_plugin_updater::Builder::new().build()` y administra `UpdaterState`,
+  `capabilities/default.json` pide `updater:default` y `tauri.conf.json`
+  configura:
+  - `bundle.active = true`, `targets = ["deb", "appimage", "nsis"]`,
+    `icon = ["icons/icon.png", "icons/icon.ico"]` y
+    `createUpdaterArtifacts = true`;
+  - `plugins.updater.endpoints = ["https://github.com/cestila/ConduitOmniChat/releases/latest/download/latest.json"]`;
+  - `plugins.updater.pubkey = "REPLACE_WITH_TAURI_UPDATER_PUBLIC_KEY"` (placeholder
+    público; la pubkey real se genera con `tauri signer generate` y se pega acá
+    o se inyecta por configuración, nunca la clave privada).
+
+  `src/updater.rs` conserva las formas exactas de `gui/main.js`:
+  `checkAppUpdate` → `{ supported, updateAvailable, updateInfo? , error? }`,
+  `downloadAppUpdate` → `{ supported, started, downloaded?, error? }`,
+  `installAppUpdate` → `{ supported, installed, error? }`; guarda el `Update`
+  anunciado y los bytes verificados, emite `conduit:appUpdateEvent`
+  (`checking-for-update`, `update-available`, `update-not-available`,
+  `download-progress`, `update-downloaded`, `update-error`) y programa el mismo
+  chequeo en segundo plano a los 5 s del arranque que `gui/main.js:892-903`.
+  `install` detiene el daemon, instala y relanza la app 50 ms después de
+  responder (como `restartApp`).
+
+### Claves y variables de entorno (CI)
+
+La clave privada de firma **nunca** va al repo: en GitHub va en los secrets
+`TAURI_SIGNING_PRIVATE_KEY` (contenido o path del archivo de la clave privada) y
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (opcional), que el job `tauri` exporta al
+entorno de `tauri build`. En local se usan las mismas variables:
+
+```sh
+# generar el par de claves (fuera del repo; la privada no se commitea)
+npx --yes @tauri-apps/cli@2 signer generate -w ~/.config/conduit/tauri-updater.key
+
+# build firmado local (la pubkey real va en tauri.conf.json)
+export TAURI_SIGNING_PRIVATE_KEY="$HOME/.config/conduit/tauri-updater.key"
+export TAURI_SIGNING_PRIVATE_KEY_PASSWORD='<password>'
+(cd gui && npx --yes @tauri-apps/cli@2 build --bundles deb,appimage)   # Windows: --bundles nsis
+```
+
+### Comandos de build y test
+
+```sh
+# construir el binario Tauri desde fuente con el flake (Linux)
+nix build .#conduit-gui-tauri
+./result/bin/conduit-gui-tauri
+
+# dev shell del flake con cargo/rustc/protoc/webkit2gtk 4.1/GStreamer
+nix develop
+
+# chequeo y tests de Rust (132 tests; el baseline previo a T5 era 130)
+nix develop --command cargo test --manifest-path gui/src-tauri/Cargo.toml
+
+# o con el shell.nix histórico
+nix-shell gui/src-tauri/shell.nix --run 'cargo test --manifest-path gui/src-tauri/Cargo.toml'
+
+# bundle local (deb/AppImage) sin firmar: sólo para probar el empaquetado
+(cd gui && npx --yes @tauri-apps/cli@2 build --bundles deb,appimage)
+```
+
+El AppImage precompilado del release se construye con `tauri build` y el CLI
+genera `Conduit_<version>_amd64.AppImage` + `.sig`; el workflow los renombra a
+`Conduit-Tauri-<version>.AppImage` y `latest.json` apunta a ese asset (igual que
+`binaries.nix` vía `tauriAppImageHash`). Si no hay `TAURI_SIGNING_PRIVATE_KEY`,
+`tauri build` falla al crear los updater artifacts: es la protección para que
+nunca se publique un `latest.json` sin firma.
+
+### Tests de contrato
+
+`cd gui && npm test` corre **42 archivos** (41 previos + T5):
+`node test/tauri-packaging-contract.test.js` (script `test:tauri-packaging`)
+pinnea el bundle/updater de `tauri.conf.json`, el plugin updater en
+`Cargo.toml`/`main.rs`/capabilities, la ausencia del stub de self-update, el
+flake/binaries/devShell, el release aditivo con la firma por secrets y la
+documentación de T5.
+
 ## Archivos
 
 | Ruta | Qué es |
 | --- | --- |
-| `Cargo.toml` / `build.rs` | Crate `conduit-shell` (binario) con `tauri`, `tauri-build` v2, `tauri-plugin-dialog` v2 (diálogo de `pickFiles` y `saveAttachmentAs`), `tauri-plugin-opener` y `tauri-plugin-notification` (T4c), `reqwest` (`native-tls`), `url` y `regex` (T4c), `base64` (envoltorio binario), `libc` (Unix, `access(W_OK)` del updater), `webkit2gtk` (Linux, `enable-media-stream`), y el cliente gRPC de T4b: `tonic`/`prost`/`prost-reflect` (con `serde`), `tokio` (runtime propio, backoff del stream) y `qrcode` (SVG de `qr_data_url`). `build.rs` genera mensajes y descriptor set desde `../../sdk/proto/conduit.proto`. |
-| `src/main.rs` | Arranque: registra los plugins de diálogo, opener y notificaciones, `conduit` (en el pool de bloqueo) y `smoke_report`, el protocolo `local-media://` (con los grants de `MediaGrantState`), el handler de permisos, construye la ventana `main` con el initialization script del shim (o `smoke-tauri.html` en modo smoke), administra `LinkPreviewState`/`NotificationTargets`/`DaemonState`/`EventStreamState`, registra el handler de click de notificaciones, cancela la atención de ventana al recuperar foco, arranca el daemon en un hilo y, al terminar ese arranque, abre el stream gRPC; reabre el stream en `conduit:daemon-exit` y lo corta en `RunEvent::Exit`. |
+| `Cargo.toml` / `build.rs` | Crate `conduit-shell` (binario) con `tauri`, `tauri-build` v2, `tauri-plugin-dialog` v2 (diálogo de `pickFiles` y `saveAttachmentAs`), `tauri-plugin-opener` y `tauri-plugin-notification` (T4c), `tauri-plugin-updater` v2 (T5, backend firmado), `reqwest` (`native-tls`), `url` y `regex` (T4c), `base64` (envoltorio binario), `libc` (Unix, `access(W_OK)` del updater), `webkit2gtk` (Linux, `enable-media-stream`), y el cliente gRPC de T4b: `tonic`/`prost`/`prost-reflect` (con `serde`), `tokio` (runtime propio, backoff del stream) y `qrcode` (SVG de `qr_data_url`). `build.rs` genera mensajes y descriptor set desde `../../sdk/proto/conduit.proto`. |
+| `src/main.rs` | Arranque: registra los plugins de diálogo, opener, notificaciones y updater, administra `UpdaterState` y programa el chequeo en segundo plano de 5 s, `conduit` (en el pool de bloqueo) y `smoke_report`, el protocolo `local-media://` (con los grants de `MediaGrantState`), el handler de permisos, construye la ventana `main` con el initialization script del shim (o `smoke-tauri.html` en modo smoke), administra `LinkPreviewState`/`NotificationTargets`/`DaemonState`/`EventStreamState`, registra el handler de click de notificaciones, cancela la atención de ventana al recuperar foco, arranca el daemon en un hilo y, al terminar ese arranque, abre el stream gRPC; reabre el stream en `conduit:daemon-exit` y lo corta en `RunEvent::Exit`. |
 | `src/dispatcher.rs` | Tabla de ruteo por canal (dueños `t2-window` / `t3-daemon` / `t4-io`), `Action::Grpc` para los canales gRPC (T4b), `Action::Io*` para todos los canales no-gRPC (T4/T4c) y script de inicialización (mapa de canales → reescritura de `local-media://` → shim). |
 | `src/grpc.rs` | T4b: cliente gRPC (`tonic`), mapeo JSON tipo proto-loader (`prost-reflect`), errores con formato grpc-js, args por defecto, `qr_data_url`, stream `conduit:event` con `ReconnectSchedule` y `grpc::dispatch` de los 38 canales gRPC. T4c agrega `download_attachment_blocking`/`get_settings_blocking` para `saveAttachmentAs` y expone `run_blocking` a `link_preview`. |
 | `src/daemon.rs` | Sidecar `conduitd` (T3): resolución del binario, schedule de probes, máquina de estados, mensajes exactos, `DaemonManager` (spawn/log/monitor/stop) y handlers de los canales `t3-daemon`. |
@@ -484,7 +601,7 @@ ninguno).
 | `src/opener.rs` | T4c: `conduit:openPath`/`conduit:openExternal` con `tauri-plugin-opener` y la allowlist `http`/`https`/`mailto` de `gui/main.js`. |
 | `src/notifications.rs` | T4c: `conduit:showNotification` (`tauri-plugin-notification`, click `tap` → `conduit:openConversation`) y `conduit:flashFrame` (`request_user_attention`). |
 | `src/link_preview.rs` | T4c: `conduit:fetchLinkPreview` (`reqwest` + `url` + `regex`): validación de URL/host, meta tags, cache FIFO de 200 y timeout de 4 s. |
-| `src/updater.rs` | T4: port de `updater-guard.js` (`detect_packaging_mode`, `is_path_writable`, `platform_name`), `app_info` y las respuestas de `getAppInfo`/`checkAppUpdate`/`downloadAppUpdate`/`installAppUpdate`. |
+| `src/updater.rs` | T4: port de `updater-guard.js` (`detect_packaging_mode`, `is_path_writable`, `platform_name`) y `app_info`. T5: backend real con `tauri-plugin-updater` (`check`/`download`/`install`), `UpdaterState`, eventos `conduit:appUpdateEvent` y respuestas con las formas de `main.js`. |
 | `src/save_attachment.rs` | T4: lógica pura de `save-attachment.js` (`expand_home`, `default_save_path`, respuestas `canceled`/`path`/`error` y el mensaje `No se pudo descargar el archivo`). T4c: flujo completo de `conduit:saveAttachmentAs` (gRPC + diálogo + copia) con dependencias inyectadas para tests. |
 | `src/permissions.rs` | Política pura de permisos de webview (`media_permission_allowed`, `origin_from_url`, `permission_response_for`) y tests. |
 | `src/local_media.rs` | Mapping puro URL→path de `local-media://` (forma del renderer y `localhost`), allowlist de directorios (`MediaPolicy`), grants por archivo de `pickFiles` (`MediaGrants`/`MediaGrantState`), rechazo de symlinks/no-regulares/cota y respuesta del protocolo. |
@@ -494,10 +611,12 @@ ninguno).
 | `shim/local-media-url.js` | T4: reescritura shell-side de `local-media://<percent-encoded>` → `local-media://localhost/<path>` sobre `innerHTML`, `src`/`poster`, `setAttribute` e `insertAdjacentHTML`. |
 | `shim/subframe-media-guard.js` | Guardia inyectada en todos los frames (T2c, R1-003): rechaza captura de micrófono/pantalla en subframes. |
 | `shim/conduit-shim.js` | Shim de `window.conduitAPI`; cargable en Node (`require`) y autoinstalable en la webview. Envuelve binarios (`ArrayBuffer`/vistas) como `{ __conduit_binary__: base64 }`. |
-| `tauri.conf.json` | Config v2: ventana `main` con `create: false` (la crea Rust para poder inyectar el initialization script), `withGlobalTauri: true`, `frontendDist: "../src"`, `dragDropEnabled: false`. |
-| `capabilities/default.json` | Permisos de la ventana `main`: `core:default` (eventos del núcleo). |
-| `icons/icon.png` | Icono placeholder de 128×128 (tauri-codegen exige `icons/icon.png`; el branding final es T5). |
-| `shell.nix` | Entorno de desarrollo (cargo, rustc, pkg-config, protobuf/protoc para `build.rs`, webkit2gtk-4_1, gtk3, libsoup_3, librsvg, glib, openssl y plugins GStreamer bad/ugly/libav para `MediaRecorder`). |
+| `tauri.conf.json` | Config v2: ventana `main` con `create: false` (la crea Rust para poder inyectar el initialization script), `withGlobalTauri: true`, `frontendDist: "../src"`, `dragDropEnabled: false`; T5 activa `bundle` (`deb`/`appimage`/`nsis`), `createUpdaterArtifacts: true`, `icons/icon.png`+`icons/icon.ico` y `plugins.updater` (endpoint `latest.json` + pubkey placeholder). |
+| `capabilities/default.json` | Permisos de la ventana `main`: `core:default` (eventos del núcleo) y `updater:default`. |
+| `icons/icon.png` / `icons/icon.ico` | Iconos placeholder de 128×128 (tauri-codegen y el bundle; el .ico embebe el PNG). |
+| `shell.nix` | Entorno de desarrollo (cargo, rustc, pkg-config, protobuf/protoc para `build.rs`, webkit2gtk-4_1, gtk3, libsoup_3, librsvg, glib, openssl y plugins GStreamer base/good/bad/ugly/libav para `MediaRecorder`). |
+| `../../flake.nix` | Outputs `conduit-gui-tauri`/`conduit-gui-tauri-bin`, `devShells.default`/`conduit-tauri` y los outputs existentes de Electron/conduitd intactos. |
+| `../../binaries.nix` | Añade `tauriAppImageHash` (lo actualiza el job `nix-hashes`). |
 
 `build.frontendDist = "../src"` hace que `tauri-build` embeba `gui/src` en el
 binario durante la compilación (`gui/src-tauri/target/`, ignorado por git); el
@@ -791,14 +910,16 @@ los límites (`request_user_attention`, `getPathForFile`, `ffmpeg`,
   (opener real), `showNotification`/`flashFrame` (notificación/atención real),
   `saveAttachmentAs` (diálogo real) y `saveVoiceNote` (ffmpeg real) se testean a
   nivel de lógica pura y contrato; no se abrió una ventana Tauri en este slice.
-- **Self-update real:** los canales del updater devuelven las formas de
-  Electron; con un empaquetado que soporte self-update (`win32-nsis`, `darwin`,
-  `appimage`) responden error porque el backend firmado de Tauri (plugin updater
-  + endpoints + firma) es parte de T5. En dev/NixOS `selfUpdateSupported` es
-  `false`, igual que en Electron.
+- **Self-update real (T5):** el backend firmado (`tauri-plugin-updater` +
+  `latest.json` + `TAURI_SIGNING_PRIVATE_KEY` en CI) está cableado y los canales
+  ya no devuelven `self-update backend is not available`. La pubkey del repo es
+  un placeholder hasta generar el par real (`tauri signer generate`) y los
+  releases firmados sólo se exercitan al publicar un tag; en dev/NixOS
+  `selfUpdateSupported` sigue siendo `false`, igual que en Electron.
 - **`isPackaged` en Tauri:** se aproxima con `!cfg!(debug_assertions)`; un
   `cargo build --release` sin empaquetar se reporta como empaquetado. El
-  empaquetado real es T5.
+  empaquetado real (deb/AppImage/NSIS) es T5 y vive en `flake.nix` y
+  `.github/workflows/release.yml`.
 - **Adjuntos elegidos por el usuario (`pickFiles`):** se autorizan por sesión
   (grant por archivo en `MediaGrantState`), no se copian ni persisten entre
   reinicios; si el archivo se mueve o borra, responde 404. Los grants no se
@@ -885,4 +1006,5 @@ los límites (`request_user_attention`, `getPathForFile`, `ffmpeg`,
   T5).
 - `dragDropEnabled: false` reproduce el drag&drop HTML5 de Electron; el pegado de
   archivos y el drop se validan en T2b.
-- `bundle.active: false`: el empaquetado (flake, `binaries.nix`, release) es T5.
+- `bundle.active: true` desde T5: `deb`/`appimage` (Linux) y `nsis` (Windows) se
+  empaquetan en el flake y en el release; el retiro de Electron es T5b.

@@ -69,6 +69,9 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        // T5: backend firmado del updater (pubkey/endpoints en tauri.conf.json;
+        // la clave privada de firma sólo existe en el entorno de CI).
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .register_uri_scheme_protocol("local-media", |ctx, request| {
             // Allowlist por defecto + paths autorizados por el usuario en
             // `conduit:pickFiles` (T4, gap (b)).
@@ -147,8 +150,12 @@ fn main() {
             // para el click de `conduit:showNotification`.
             app.manage(link_preview::LinkPreviewState::default());
             app.manage(notifications::NotificationTargets::default());
+            app.manage(updater::UpdaterState::default());
             notifications::register_notification_actions(app.handle());
             if !smoke_mode {
+                // Mismo chequeo en segundo plano a los 5 s que `gui/main.js:892-903`.
+                updater::schedule_background_check(app.handle().clone());
+
                 let stream_handle = app.handle().clone();
                 std::thread::spawn(move || {
                     match manager.start() {

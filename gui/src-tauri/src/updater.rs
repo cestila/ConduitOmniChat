@@ -1,26 +1,78 @@
-//! Port de `gui/updater-guard.js` (T4): detección del modo de empaquetado y del
-//! soporte de auto-actualización, más los canales `conduit:getAppInfo`,
-//! `conduit:checkAppUpdate`, `conduit:downloadAppUpdate` y
-//! `conduit:installAppUpdate` con las mismas formas de respuesta que
-//! `gui/main.js`.
+//! Port de `gui/updater-guard.js` (T4) y backend firmado del updater (T5).
+//!
+//! - Detección del modo de empaquetado (`detect_packaging_mode`,
+//!   `is_path_writable`, `platform_name`) y respuesta de `conduit:getAppInfo`.
+//! - `conduit:checkAppUpdate`, `conduit:downloadAppUpdate` y
+//!   `conduit:installAppUpdate` usan `tauri-plugin-updater` (`UpdaterExt`): la
+//!   pubkey y los endpoints viven en `tauri.conf.json` y la clave privada de
+//!   firma sólo en el entorno de CI (nunca en el repo).
+//! - Los eventos `conduit:appUpdateEvent` (`checking-for-update`,
+//!   `update-available`, `update-not-available`, `download-progress`,
+//!   `update-downloaded`, `update-error`) mantienen la forma que escucha
+//!   `gui/src/app.js`.
+//! - Las respuestas de los canales conservan las formas exactas de
+//!   `gui/main.js:466-519`.
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Mutex;
+use std::time::Duration;
 
 use serde_json::{json, Value};
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_updater::{Update, UpdaterExt};
 
-/// Mensaje de error cuando el empaquetado soporta auto-update pero el backend
-/// firmado de Tauri todavía no está configurado (`bundle.active = false`, T5).
-pub const SELF_UPDATE_UNAVAILABLE: &str = "self-update backend is not available in this build";
-
-/// Mismo string que `gui/main.js:520` (`No downloaded update ready to install`).
+/// Mismo string que `gui/main.js:514` (`No downloaded update ready to install`).
 pub const NO_DOWNLOADED_UPDATE_MESSAGE: &str = "No downloaded update ready to install";
+
+/// Evento que reemplaza a `webContents.send('conduit:appUpdateEvent', ...)`.
+pub const APP_UPDATE_EVENT_NAME: &str = "conduit:appUpdateEvent";
+
+/// Atraso del chequeo en segundo plano al arrancar (`gui/main.js:893`).
+pub const BACKGROUND_CHECK_DELAY: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PackagingInfo {
     pub packaging_mode: &'static str,
     pub self_update_supported: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpdateSummary {
+    pub version: String,
+    pub release_date: String,
+    pub release_name: String,
+    pub release_notes: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InstallOutcome {
+    NotReady,
+    Installed,
+    Failed(String),
+}
+
+struct DownloadedUpdate {
+    update: Update,
+    bytes: Vec<u8>,
+}
+
+/// Estado del updater: último `Update` anunciado por `check` y bytes ya
+/// descargados y verificados por `download` (equivalente a `updateDownloaded`
+/// de `gui/main.js`).
+#[derive(Default)]
+pub struct UpdaterState {
+    available: Mutex<Option<Update>>,
+    downloaded: Mutex<Option<DownloadedUpdate>>,
+}
+
+impl UpdaterState {
+    pub fn downloaded_ready(&self) -> bool {
+        self.downloaded
+            .lock()
+            .map(|guard| guard.is_some())
+            .unwrap_or(false)
+    }
 }
 
 pub fn platform_name(os: &str) -> &str {
@@ -170,75 +222,329 @@ pub fn handle_get_app_info(app: &AppHandle) -> Result<Value, String> {
     Ok(app_info_for(app))
 }
 
-/// `gui/main.js:476-484`: sin updater (empaquetado sin self-update) responde
-/// `{ supported:false, updateAvailable:false, packagingMode }`.
-pub fn check_app_update_response(info: &Value) -> Value {
-    let supported = info
-        .get("selfUpdateSupported")
+pub fn self_update_enabled(info: &Value) -> bool {
+    info.get("selfUpdateSupported")
         .and_then(Value::as_bool)
-        .unwrap_or(false);
-    if !supported {
+        .unwrap_or(false)
+}
+
+/// Resumen puro de un `Update` para las respuestas/eventos (sin depender del
+/// tipo del plugin en los tests).
+pub fn summarize_update(
+    version: &str,
+    body: Option<&str>,
+    date: Option<&str>,
+    raw_json: &Value,
+) -> UpdateSummary {
+    let release_date = raw_json
+        .get("pub_date")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .or_else(|| date.map(str::to_string))
+        .unwrap_or_default();
+    let release_name = raw_json
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    UpdateSummary {
+        version: version.to_string(),
+        release_date,
+        release_name,
+        release_notes: body.unwrap_or_default().to_string(),
+    }
+}
+
+fn summary_from_update(update: &Update) -> UpdateSummary {
+    let date = update.date.map(|value| value.to_string());
+    summarize_update(
+        &update.version,
+        update.body.as_deref(),
+        date.as_deref(),
+        &update.raw_json,
+    )
+}
+
+/// Payload de `conduit:appUpdateEvent`: `{ type, ...data }`, la misma forma que
+/// `sendAppUpdateEvent` de `gui/main.js:36-41`.
+pub fn app_update_event(event_type: &str, data: Value) -> Value {
+    let mut payload = serde_json::Map::new();
+    payload.insert("type".to_string(), Value::String(event_type.to_string()));
+    if let Value::Object(extra) = data {
+        for (key, value) in extra {
+            payload.insert(key, value);
+        }
+    }
+    Value::Object(payload)
+}
+
+fn emit_update_event(app: &AppHandle, event_type: &str, data: Value) {
+    let _ = app.emit(APP_UPDATE_EVENT_NAME, app_update_event(event_type, data));
+}
+
+/// `gui/main.js:476-484`: sin updater (empaquetado sin self-update) responde
+/// `{ supported:false, updateAvailable:false, packagingMode }`; con soporte,
+/// refleja el resultado de `Updater::check`.
+pub fn check_app_update_response(
+    info: &Value,
+    result: Result<Option<UpdateSummary>, String>,
+) -> Value {
+    if !self_update_enabled(info) {
         return json!({
             "supported": false,
             "updateAvailable": false,
             "packagingMode": info.get("packagingMode").cloned().unwrap_or(Value::Null),
         });
     }
-    json!({
-        "supported": true,
-        "updateAvailable": false,
-        "error": SELF_UPDATE_UNAVAILABLE,
-    })
+    match result {
+        Ok(Some(summary)) => json!({
+            "supported": true,
+            "updateAvailable": true,
+            "updateInfo": {
+                "version": summary.version,
+                "releaseDate": summary.release_date,
+            },
+        }),
+        Ok(None) => json!({
+            "supported": true,
+            "updateAvailable": false,
+            "updateInfo": Value::Null,
+        }),
+        Err(err) => json!({
+            "supported": true,
+            "updateAvailable": false,
+            "error": err,
+        }),
+    }
 }
 
-/// `gui/main.js:494-505`.
-pub fn download_app_update_response(info: &Value) -> Value {
-    let supported = info
-        .get("selfUpdateSupported")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    if !supported {
+/// `gui/main.js:496-505`.
+pub fn download_app_update_response(info: &Value, result: Result<(), String>) -> Value {
+    if !self_update_enabled(info) {
         return json!({ "supported": false, "started": false });
     }
-    json!({
-        "supported": true,
-        "started": false,
-        "error": SELF_UPDATE_UNAVAILABLE,
-    })
+    match result {
+        Ok(()) => json!({ "supported": true, "started": true, "downloaded": true }),
+        Err(err) => json!({ "supported": true, "started": false, "error": err }),
+    }
 }
 
 /// `gui/main.js:507-518`.
-pub fn install_app_update_response(info: &Value) -> Value {
-    let supported = info
-        .get("selfUpdateSupported")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    if !supported {
+pub fn install_app_update_response(info: &Value, outcome: InstallOutcome) -> Value {
+    if !self_update_enabled(info) {
         return json!({ "supported": false, "installed": false });
     }
-    json!({
-        "supported": true,
-        "installed": false,
-        "error": NO_DOWNLOADED_UPDATE_MESSAGE,
-    })
+    match outcome {
+        InstallOutcome::NotReady => json!({
+            "supported": true,
+            "installed": false,
+            "error": NO_DOWNLOADED_UPDATE_MESSAGE,
+        }),
+        InstallOutcome::Installed => json!({ "supported": true, "installed": true }),
+        InstallOutcome::Failed(err) => json!({
+            "supported": true,
+            "installed": false,
+            "error": err,
+        }),
+    }
+}
+
+fn check_for_update(app: &AppHandle, background: bool) -> Result<Option<UpdateSummary>, String> {
+    emit_update_event(app, "checking-for-update", json!({}));
+    let task_app = app.clone();
+    let result = crate::grpc::run_blocking(async move {
+        let updater = task_app.updater().map_err(|err| err.to_string())?;
+        let update = updater.check().await.map_err(|err| err.to_string())?;
+        match update {
+            Some(update) => {
+                let summary = summary_from_update(&update);
+                if let Some(state) = task_app.try_state::<UpdaterState>() {
+                    if let Ok(mut available) = state.available.lock() {
+                        *available = Some(update);
+                    }
+                    if let Ok(mut downloaded) = state.downloaded.lock() {
+                        *downloaded = None;
+                    }
+                }
+                emit_update_event(
+                    &task_app,
+                    "update-available",
+                    json!({
+                        "version": summary.version,
+                        "releaseDate": summary.release_date,
+                        "releaseName": summary.release_name,
+                        "releaseNotes": summary.release_notes,
+                    }),
+                );
+                Ok(Some(summary))
+            }
+            None => {
+                if let Some(state) = task_app.try_state::<UpdaterState>() {
+                    if let Ok(mut available) = state.available.lock() {
+                        *available = None;
+                    }
+                }
+                emit_update_event(&task_app, "update-not-available", json!({ "version": "" }));
+                Ok(None)
+            }
+        }
+    });
+    if let Err(err) = &result {
+        if !background {
+            emit_update_event(app, "update-error", json!({ "message": err }));
+        }
+    }
+    result
+}
+
+/// Chequeo en segundo plano a los 5 s del arranque (`gui/main.js:892-903`):
+/// sólo corre en empaquetados con self-update y suprime `update-error`.
+pub fn schedule_background_check(app: AppHandle) {
+    let info = app_info_for(&app);
+    if !self_update_enabled(&info) {
+        return;
+    }
+    std::thread::spawn(move || {
+        std::thread::sleep(BACKGROUND_CHECK_DELAY);
+        let _ = check_for_update(&app, true);
+    });
 }
 
 pub fn handle_check_app_update(app: &AppHandle) -> Result<Value, String> {
-    Ok(check_app_update_response(&app_info_for(app)))
+    let info = app_info_for(app);
+    if !self_update_enabled(&info) {
+        return Ok(check_app_update_response(&info, Ok(None)));
+    }
+    let result = check_for_update(app, false);
+    Ok(check_app_update_response(&info, result))
 }
 
 pub fn handle_download_app_update(app: &AppHandle) -> Result<Value, String> {
-    Ok(download_app_update_response(&app_info_for(app)))
+    let info = app_info_for(app);
+    if !self_update_enabled(&info) {
+        return Ok(download_app_update_response(&info, Err(String::new())));
+    }
+    let task_app = app.clone();
+    let result = crate::grpc::run_blocking(async move {
+        let state = task_app
+            .try_state::<UpdaterState>()
+            .ok_or_else(|| "updater state unavailable".to_string())?;
+        let available = state
+            .available
+            .lock()
+            .map_err(|_| "updater state poisoned".to_string())?
+            .clone();
+        let update = match available {
+            Some(update) => update,
+            None => {
+                let updater = task_app.updater().map_err(|err| err.to_string())?;
+                updater
+                    .check()
+                    .await
+                    .map_err(|err| err.to_string())?
+                    .ok_or_else(|| "No update available to download".to_string())?
+            }
+        };
+        if let Ok(mut downloaded) = state.downloaded.lock() {
+            *downloaded = None;
+        }
+        let progress_app = task_app.clone();
+        let mut transferred = 0u64;
+        let on_chunk = move |chunk: usize, total: Option<u64>| {
+            transferred += chunk as u64;
+            let percent = match total {
+                Some(total) if total > 0 => transferred as f64 * 100.0 / total as f64,
+                _ => 0.0,
+            };
+            emit_update_event(
+                &progress_app,
+                "download-progress",
+                json!({
+                    "percent": percent,
+                    "transferred": transferred,
+                    "total": total.unwrap_or(0),
+                    "bytesPerSecond": 0,
+                }),
+            );
+        };
+        let bytes = update
+            .download(on_chunk, || {})
+            .await
+            .map_err(|err| err.to_string())?;
+        emit_update_event(
+            &task_app,
+            "download-progress",
+            json!({
+                "percent": 100.0,
+                "transferred": bytes.len(),
+                "total": bytes.len(),
+                "bytesPerSecond": 0,
+            }),
+        );
+        if let Ok(mut downloaded) = state.downloaded.lock() {
+            *downloaded = Some(DownloadedUpdate {
+                update: update.clone(),
+                bytes,
+            });
+        }
+        emit_update_event(
+            &task_app,
+            "update-downloaded",
+            json!({ "version": update.version }),
+        );
+        Ok(())
+    });
+    if let Err(err) = &result {
+        emit_update_event(app, "update-error", json!({ "message": err }));
+    }
+    Ok(download_app_update_response(&info, result))
 }
 
 pub fn handle_install_app_update(app: &AppHandle) -> Result<Value, String> {
-    Ok(install_app_update_response(&app_info_for(app)))
+    let info = app_info_for(app);
+    if !self_update_enabled(&info) {
+        return Ok(install_app_update_response(&info, InstallOutcome::NotReady));
+    }
+    let Some(state) = app.try_state::<UpdaterState>() else {
+        return Ok(install_app_update_response(&info, InstallOutcome::NotReady));
+    };
+    if !state.downloaded_ready() {
+        return Ok(install_app_update_response(&info, InstallOutcome::NotReady));
+    }
+    let pending = state
+        .downloaded
+        .lock()
+        .ok()
+        .and_then(|mut guard| guard.take());
+    let Some(pending) = pending else {
+        return Ok(install_app_update_response(&info, InstallOutcome::NotReady));
+    };
+    match pending.update.install(&pending.bytes) {
+        Ok(()) => {
+            // Igual que `cleanupAndQuit()` antes de `quitAndInstall()`.
+            if let Some(state) = app.try_state::<crate::daemon::DaemonState>() {
+                state.0.stop();
+            }
+            let handle = app.clone();
+            std::thread::spawn(move || {
+                // Dar tiempo a que el invoke responda antes de relanzar.
+                std::thread::sleep(Duration::from_millis(50));
+                handle.restart();
+            });
+            Ok(install_app_update_response(&info, InstallOutcome::Installed))
+        }
+        Err(err) => Ok(install_app_update_response(
+            &info,
+            InstallOutcome::Failed(err.to_string()),
+        )),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::test_support::TempDir;
+    use serde_json::json;
 
     fn env(pairs: &[(&str, &str)]) -> HashMap<String, String> {
         pairs
@@ -257,44 +563,75 @@ mod tests {
 
     #[test]
     fn packaging_mode_table_matches_updater_guard_js() {
-        let case = |is_packaged: bool, platform: &str, pairs: &[(&str, &str)], writable: Option<bool>| {
-            let env = env(pairs);
-            let checker = |_: &str| writable.unwrap_or(true);
-            let info = detect_packaging_mode(
-                is_packaged,
-                platform,
-                &env,
-                writable.map(|_| &checker as &dyn Fn(&str) -> bool),
-            );
-            (info.packaging_mode, info.self_update_supported)
-        };
+        let case =
+            |is_packaged: bool, platform: &str, pairs: &[(&str, &str)], writable: Option<bool>| {
+                let env = env(pairs);
+                let checker = |_: &str| writable.unwrap_or(true);
+                let info = detect_packaging_mode(
+                    is_packaged,
+                    platform,
+                    &env,
+                    writable.map(|_| &checker as &dyn Fn(&str) -> bool),
+                );
+                (info.packaging_mode, info.self_update_supported)
+            };
 
         assert_eq!(
-            case(false, "linux", &[("APPIMAGE", "/home/user/Conduit.AppImage")], None),
+            case(
+                false,
+                "linux",
+                &[("APPIMAGE", "/home/user/Conduit.AppImage")],
+                None
+            ),
             ("dev", false)
         );
         assert_eq!(case(false, "win32", &[], None), ("dev", false));
         assert_eq!(
-            case(true, "win32", &[("PORTABLE_EXECUTABLE_DIR", "D:\\Conduit")], None),
+            case(
+                true,
+                "win32",
+                &[("PORTABLE_EXECUTABLE_DIR", "D:\\Conduit")],
+                None
+            ),
             ("win32-portable", false)
         );
         assert_eq!(case(true, "win32", &[], None), ("win32-nsis", true));
         assert_eq!(case(true, "darwin", &[], None), ("darwin", true));
         assert_eq!(
-            case(true, "linux", &[("APPIMAGE", "/nix/store/abc-conduit.AppImage")], None),
+            case(
+                true,
+                "linux",
+                &[("APPIMAGE", "/nix/store/abc-conduit.AppImage")],
+                None
+            ),
             ("nix-appimage", false)
         );
         assert_eq!(
-            case(true, "linux", &[("APPIMAGE", "/home/user/Conduit.AppImage")], Some(true)),
+            case(
+                true,
+                "linux",
+                &[("APPIMAGE", "/home/user/Conduit.AppImage")],
+                Some(true)
+            ),
             ("appimage", true)
         );
         assert_eq!(
-            case(true, "linux", &[("APPIMAGE", "/home/user/Conduit.AppImage")], Some(false)),
+            case(
+                true,
+                "linux",
+                &[("APPIMAGE", "/home/user/Conduit.AppImage")],
+                Some(false)
+            ),
             ("appimage-readonly", false)
         );
         assert_eq!(case(true, "linux", &[], None), ("archive", false));
         assert_eq!(
-            case(true, "linux", &[("APPIMAGE", "/opt/conduit/Conduit.AppImage")], Some(false)),
+            case(
+                true,
+                "linux",
+                &[("APPIMAGE", "/opt/conduit/Conduit.AppImage")],
+                Some(false)
+            ),
             ("appimage-readonly", false)
         );
         assert_eq!(case(true, "freebsd", &[], None), ("unknown", false));
@@ -377,10 +714,10 @@ mod tests {
     }
 
     #[test]
-    fn updater_channels_keep_the_exact_electron_response_shapes() {
+    fn updater_channels_keep_the_electron_response_shapes() {
         let unsupported = app_info("0.2.0", "linux", true, &env(&[]));
         assert_eq!(
-            check_app_update_response(&unsupported),
+            check_app_update_response(&unsupported, Ok(None)),
             json!({
                 "supported": false,
                 "updateAvailable": false,
@@ -388,11 +725,11 @@ mod tests {
             })
         );
         assert_eq!(
-            download_app_update_response(&unsupported),
+            download_app_update_response(&unsupported, Ok(())),
             json!({ "supported": false, "started": false })
         );
         assert_eq!(
-            install_app_update_response(&unsupported),
+            install_app_update_response(&unsupported, InstallOutcome::Installed),
             json!({ "supported": false, "installed": false })
         );
 
@@ -407,24 +744,76 @@ mod tests {
         );
         assert_eq!(supported["packagingMode"], json!("appimage"));
         assert_eq!(supported["selfUpdateSupported"], json!(true));
-        assert_eq!(check_app_update_response(&supported)["supported"], json!(true));
+
+        let summary = UpdateSummary {
+            version: "0.3.0".to_string(),
+            release_date: "2026-12-17T00:00:00Z".to_string(),
+            release_name: "v0.3.0".to_string(),
+            release_notes: "notes".to_string(),
+        };
         assert_eq!(
-            check_app_update_response(&supported)["error"],
-            json!(SELF_UPDATE_UNAVAILABLE)
+            check_app_update_response(&supported, Ok(Some(summary))),
+            json!({
+                "supported": true,
+                "updateAvailable": true,
+                "updateInfo": {
+                    "version": "0.3.0",
+                    "releaseDate": "2026-12-17T00:00:00Z",
+                },
+            })
         );
         assert_eq!(
-            download_app_update_response(&supported),
-            json!({ "supported": true, "started": false, "error": SELF_UPDATE_UNAVAILABLE })
+            check_app_update_response(&supported, Ok(None)),
+            json!({
+                "supported": true,
+                "updateAvailable": false,
+                "updateInfo": null,
+            })
         );
         assert_eq!(
-            install_app_update_response(&supported),
+            check_app_update_response(&supported, Err("network error".to_string())),
+            json!({
+                "supported": true,
+                "updateAvailable": false,
+                "error": "network error",
+            })
+        );
+        assert_eq!(
+            download_app_update_response(&supported, Ok(())),
+            json!({ "supported": true, "started": true, "downloaded": true })
+        );
+        assert_eq!(
+            download_app_update_response(&supported, Err("download failed".to_string())),
+            json!({
+                "supported": true,
+                "started": false,
+                "error": "download failed",
+            })
+        );
+        assert_eq!(
+            install_app_update_response(&supported, InstallOutcome::NotReady),
             json!({
                 "supported": true,
                 "installed": false,
                 "error": "No downloaded update ready to install",
             })
         );
-        assert_eq!(NO_DOWNLOADED_UPDATE_MESSAGE, "No downloaded update ready to install");
+        assert_eq!(
+            install_app_update_response(&supported, InstallOutcome::Installed),
+            json!({ "supported": true, "installed": true })
+        );
+        assert_eq!(
+            install_app_update_response(&supported, InstallOutcome::Failed("bad sig".to_string())),
+            json!({
+                "supported": true,
+                "installed": false,
+                "error": "bad sig",
+            })
+        );
+        assert_eq!(
+            NO_DOWNLOADED_UPDATE_MESSAGE,
+            "No downloaded update ready to install"
+        );
     }
 
     #[test]
@@ -444,5 +833,66 @@ mod tests {
                 "selfUpdateSupported": false,
             })
         );
+    }
+
+    #[test]
+    fn update_summary_and_events_match_main_js_payloads() {
+        let raw = json!({
+            "pub_date": "2026-12-17T10:00:00Z",
+            "name": "Conduit v0.5.0",
+            "notes": "ignored by summary",
+        });
+        let summary = summarize_update("0.5.0", Some("release body"), None, &raw);
+        assert_eq!(
+            summary,
+            UpdateSummary {
+                version: "0.5.0".to_string(),
+                release_date: "2026-12-17T10:00:00Z".to_string(),
+                release_name: "Conduit v0.5.0".to_string(),
+                release_notes: "release body".to_string(),
+            }
+        );
+        assert_eq!(
+            summarize_update("0.5.0", None, Some("fallback-date"), &json!({})).release_date,
+            "fallback-date"
+        );
+        assert_eq!(
+            app_update_event(
+                "update-available",
+                json!({ "version": "0.5.0", "releaseDate": "2026-12-17T10:00:00Z" })
+            ),
+            json!({
+                "type": "update-available",
+                "version": "0.5.0",
+                "releaseDate": "2026-12-17T10:00:00Z",
+            })
+        );
+        assert_eq!(
+            app_update_event("checking-for-update", json!({})),
+            json!({ "type": "checking-for-update" })
+        );
+        assert_eq!(
+            app_update_event(
+                "download-progress",
+                json!({ "percent": 25.0, "transferred": 1, "total": 4, "bytesPerSecond": 0 })
+            )["type"],
+            json!("download-progress")
+        );
+        assert_eq!(
+            app_update_event("update-downloaded", json!({ "version": "0.5.0" })),
+            json!({ "type": "update-downloaded", "version": "0.5.0" })
+        );
+        assert_eq!(
+            app_update_event("update-error", json!({ "message": "boom" })),
+            json!({ "type": "update-error", "message": "boom" })
+        );
+        assert_eq!(BACKGROUND_CHECK_DELAY, Duration::from_secs(5));
+        assert_eq!(APP_UPDATE_EVENT_NAME, "conduit:appUpdateEvent");
+    }
+
+    #[test]
+    fn updater_state_starts_without_a_downloaded_update() {
+        let state = UpdaterState::default();
+        assert!(!state.downloaded_ready());
     }
 }
