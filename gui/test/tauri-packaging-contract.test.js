@@ -228,18 +228,35 @@ function run() {
       /publish-desktop/.test(source.releaseYml) &&
       /dist\/\*/.test(source.releaseYml)
   );
-  // T5b conserva la degradación aditiva de T5 (R4-001): publish-desktop ya no
-  // depende de Electron, pero sigue sin gatear por `needs.tauri.result`, así
-  // que un fallo de las legs Tauri no bloquea la publicación de los assets de
-  // goreleaser.
+  // T5b conserva la degradación aditiva de T5 (R4-001) en su forma corregida:
+  // publish-desktop ya no depende de Electron y su `if` de job ignora a
+  // propósito `needs.tauri.result`, así que un fallo de las legs Tauri no
+  // bloquea la publicación de los assets de goreleaser; pero la descarga de los
+  // artifacts Tauri sí está gateada por `needs.tauri.result == 'success'` y sin
+  // `continue-on-error`, así que un fallo real de descarga rompe el job en vez
+  // de publicar un release sin los bundles.
+  const publishDesktopJob = (
+    source.releaseYml.match(/\n  publish-desktop:\n([\s\S]*?)(?=\n  [a-z][a-z0-9-]*:\n|$)/) || [null, '']
+  )[1];
+  const publishDesktopJobIf = (publishDesktopJob.match(/\n    if: (.+)/) || [null, ''])[1].trim();
+  const downloadTauriArtifacts = (
+    publishDesktopJob.match(
+      /\n      - uses: actions\/download-artifact@v4\n([\s\S]*?)(?=\n      - |$)/
+    ) || [null, '']
+  )[1];
   check(
     'release.yml publica los assets de goreleaser aunque fallen las legs Tauri (R4-001)',
-    /needs:\s*\[[^\]]*goreleaser[^\]]*tauri[^\]]*\]/.test(source.releaseYml) &&
-      /if:\s*\$\{\{\s*!cancelled\(\)\s*&&\s*needs\.goreleaser\.result == 'success'\s*\}\}/.test(
-        source.releaseYml
-      ) &&
-      !/needs\.tauri\.result/.test(source.releaseYml) &&
-      !/needs\.electron\.result/.test(source.releaseYml)
+    /needs:\s*\[[^\]]*goreleaser[^\]]*tauri[^\]]*\]/.test(publishDesktopJob) &&
+      publishDesktopJobIf === "${{ !cancelled() && needs.goreleaser.result == 'success' }}" &&
+      !publishDesktopJobIf.includes('needs.tauri.result') &&
+      !/needs\.electron\.result/.test(source.releaseYml),
+    `job if: ${publishDesktopJobIf}`
+  );
+  check(
+    'release.yml gatea la descarga de artifacts Tauri y no se traga el fallo (R4-001)',
+    /^        if: \$\{\{ needs\.tauri\.result == 'success' \}\}$/m.test(downloadTauriArtifacts) &&
+      !/continue-on-error/.test(downloadTauriArtifacts),
+    JSON.stringify(downloadTauriArtifacts)
   );
   check(
     'release.yml no publica un latest.json vacío cuando no hubo bundles Tauri (R4-001)',
