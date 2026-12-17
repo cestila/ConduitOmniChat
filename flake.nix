@@ -48,53 +48,11 @@
         tauriGstPluginPath = pkgs.lib.makeSearchPath "lib/gstreamer-1.0" tauriGstAll;
 
         # -------------------------------------------------------------
-        # 1. Official Precompiled Binary Release (Default)
+        # 1. Official Precompiled Binary Release
         # -------------------------------------------------------------
-        conduit-gui-bin = pkgs.appimageTools.wrapType2 {
-          pname = "conduit-gui";
-          inherit version;
-
-          src = pkgs.fetchurl {
-            url = "https://github.com/cestila/ConduitOmniChat/releases/download/v${version}/Conduit-${version}.AppImage";
-            hash = binaries.appImageHash;
-          };
-
-          extraPkgs = p: [ ];
-
-          extraInstallCommands = ''
-            mkdir -p $out/share/applications
-            cat << 'DESKTOP' > $out/share/applications/conduit-gui.desktop
-[Desktop Entry]
-Name=Conduit OmniChat
-Comment=ConduitOmniChat Portable Multi-Platform GUI Client
-Exec=conduit-gui %U
-Terminal=false
-Type=Application
-Icon=conduit-gui
-Categories=Network;Chat;InstantMessaging;
-StartupWMClass=Conduit
-DESKTOP
-
-            mkdir -p $out/share/icons/hicolor/256x256/apps
-            cp ${pkgs.appimageTools.extract {
-              pname = "conduit-gui";
-              inherit version;
-              src = pkgs.fetchurl {
-                url = "https://github.com/cestila/ConduitOmniChat/releases/download/v${version}/Conduit-${version}.AppImage";
-                hash = binaries.appImageHash;
-              };
-            }}/usr/share/icons/hicolor/256x256/apps/conduit-gui.png $out/share/icons/hicolor/256x256/apps/
-          '';
-
-          meta = with pkgs.lib; {
-            description = "GUI desktop client for ConduitOmniChat (Official precompiled binary)";
-            homepage = "https://github.com/cestila/ConduitOmniChat";
-            license = licenses.asl20;
-            mainProgram = "conduit-gui";
-            platforms = [ "x86_64-linux" ];
-          };
-        };
-
+        # El shell Electron (conduit-gui-bin, AppImage Conduit-<version>.AppImage)
+        # se retiró en T5b; el binario precompilado de escritorio es ahora el
+        # AppImage del shell Tauri (conduit-gui-tauri-bin).
         conduitd-bin = pkgs.stdenv.mkDerivation {
           pname = "conduitd";
           inherit version;
@@ -163,66 +121,8 @@ DESKTOP
           };
         };
 
-        conduit-gui-source = pkgs.buildNpmPackage {
-          pname = "conduit-gui-source";
-          version = "${version}-dev";
-
-          src = pkgs.lib.cleanSourceWith {
-            src = ./gui;
-            filter = path: type:
-              let
-                base = baseNameOf path;
-              in
-                type != "socket" &&
-                base != "node_modules" &&
-                base != "dist" &&
-                base != ".git";
-          };
-
-          npmDepsHash = "sha256-BSlQJJ2drJExrv3eyZr+X0SPzlqZ0tMUpI15wg0Q6kQ=";
-          dontNpmBuild = true;
-
-          env.ELECTRON_SKIP_BINARY_DOWNLOAD = "1";
-
-          nativeBuildInputs = [ pkgs.makeWrapper ];
-
-          installPhase = ''
-            runHook preInstall
-
-            mkdir -p $out/share/conduit-gui
-            cp -r . $out/share/conduit-gui/
-
-            mkdir -p $out/bin
-            makeWrapper ${pkgs.lib.getExe pkgs.electron} $out/bin/conduit-gui \
-              --add-flags "$out/share/conduit-gui/main.js" \
-              --set-default CONDUITD_PATH "${conduitd-source}/bin/conduitd"
-
-            mkdir -p $out/share/applications
-            cat << 'DESKTOP' > $out/share/applications/conduit-gui.desktop
-[Desktop Entry]
-Name=Conduit OmniChat (Dev)
-Comment=Local-first multi-network chat client (Built from source)
-Exec=conduit-gui %U
-Terminal=false
-Type=Application
-Categories=Network;Chat;InstantMessaging;
-StartupWMClass=conduit-gui
-DESKTOP
-
-            runHook postInstall
-          '';
-
-          meta = with pkgs.lib; {
-            description = "GUI desktop client for ConduitOmniChat (Built from source)";
-            homepage = "https://github.com/cestila/ConduitOmniChat";
-            license = licenses.asl20;
-            mainProgram = "conduit-gui";
-            platforms = platforms.linux;
-          };
-        };
-
         # -------------------------------------------------------------
-        # 3. Shell Tauri v2 (T5, aditivo: Electron sigue siendo el default)
+        # 3. Shell Tauri v2 (T5; shell de escritorio único desde T5b)
         # -------------------------------------------------------------
         # Construye `gui/src-tauri` desde fuente con el mismo Cargo.lock del repo.
         # `build.rs` compila `sdk/proto/conduit.proto` y `frontendDist = ../src`
@@ -294,6 +194,8 @@ DESKTOP
 
         # Binario Tauri precompilado del release; el hash lo actualiza el job
         # `nix-hashes` de .github/workflows/release.yml en `binaries.nix`.
+        # Requiere el AppImage publicado en el release (el placeholder actual no
+        # es un hash real: el build desde fuente es `conduit-gui-tauri`).
         conduit-gui-tauri-bin = pkgs.appimageTools.wrapType2 {
           pname = "conduit-gui-tauri";
           inherit version;
@@ -356,26 +258,24 @@ DESKTOP
       in
       {
         packages = {
-          # Default: official precompiled binaries (Electron sigue siendo el default)
-          default = conduit-gui-bin;
-          conduit-gui = conduit-gui-bin;
+          # Default: shell Tauri v2 (Electron retirado en T5b)
+          default = conduit-gui-tauri-src;
+          conduit-gui = conduit-gui-tauri-src;
           conduitd = conduitd-bin;
 
-          # Optional: built from source (main branch / local modifications)
-          conduit-gui-source = conduit-gui-source;
+          # Optional: conduitd built from source (main branch / local modifications)
           conduitd-source = conduitd-source;
 
-          # T5: shell Tauri v2 (aditivo, convive con Electron)
+          # Shell Tauri v2 (T5): desde fuente y AppImage precompilado del release
           conduit-gui-tauri = conduit-gui-tauri-src;
           conduit-gui-tauri-bin = conduit-gui-tauri-bin;
         };
 
         apps = {
-          default = flake-utils.lib.mkApp { drv = conduit-gui-bin; };
-          conduit-gui = flake-utils.lib.mkApp { drv = conduit-gui-bin; };
+          default = flake-utils.lib.mkApp { drv = conduit-gui-tauri-src; };
+          conduit-gui = flake-utils.lib.mkApp { drv = conduit-gui-tauri-src; };
           conduitd = flake-utils.lib.mkApp { drv = conduitd-bin; };
 
-          conduit-gui-source = flake-utils.lib.mkApp { drv = conduit-gui-source; };
           conduitd-source = flake-utils.lib.mkApp { drv = conduitd-source; };
 
           conduit-gui-tauri = flake-utils.lib.mkApp { drv = conduit-gui-tauri-src; };

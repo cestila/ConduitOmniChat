@@ -25,68 +25,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  electron:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            builder: --linux
-          - os: windows-latest
-            builder: --win
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: core/go.mod
-          cache-dependency-path: core/go.sum
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: gui/package-lock.json
-      - name: build conduitd (linux)
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          VERSION="${GITHUB_REF_NAME:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}"
-          COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo none)"
-          BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          make daemon VERSION="$VERSION" COMMIT="$COMMIT" BUILD_DATE="$BUILD_DATE"
-      - name: build conduitd (windows)
-        if: runner.os == 'Windows'
-        shell: bash
-        env:
-          CGO_ENABLED: '0'
-        run: |
-          VERSION="${GITHUB_REF_NAME:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}"
-          COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo none)"
-          BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          LDFLAGS="-X github.com/cestila/ConduitOmniChat/core/pkg/buildinfo.Version=${VERSION} -X github.com/cestila/ConduitOmniChat/core/pkg/buildinfo.Commit=${COMMIT} -X github.com/cestila/ConduitOmniChat/core/pkg/buildinfo.Date=${BUILD_DATE}"
-          mkdir -p bin
-          cd core && go build -ldflags "$LDFLAGS" -o ../bin/conduitd.exe ./cmd/conduitd
-      - run: npm ci
-        working-directory: gui
-      - name: version the app from the release tag
-        shell: bash
-        run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
-        working-directory: gui
-      - name: package
-        run: npx electron-builder ${{ matrix.builder }} --publish never
-        working-directory: gui
-      - uses: actions/upload-artifact@v4
-        with:
-          name: electron-${{ matrix.os }}
-          if-no-files-found: ignore
-          overwrite: true
-          path: |
-            gui/dist/*.AppImage
-            gui/dist/*.tar.gz
-            gui/dist/*.exe
-            gui/dist/latest*.yml
-
-  # T5: shell Tauri v2 (aditivo; Electron sigue publicándose en el job `electron`).
+  # Shell de escritorio único desde T5b (Tauri v2; el job `electron` se retiró
+  # junto con gui/main.js y las deps electron).
   # Compila los bundles deb/AppImage (Linux) y NSIS (Windows) con los updater
   # artifacts firmados. La clave privada de firma vive en los secrets de CI
   # (`TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) y nunca
@@ -218,27 +158,30 @@ jobs:
             tauri-dist/*.sig
             tauri-dist/updater-*.json
 
-  # Un solo job publica los binarios de escritorio (Electron + Tauri). Las legs
-  # del matrix sólo construyen y suben artifacts: antes cada una llamaba a
-  # action-gh-release a la vez, y la primera en finalizar dejaba a las demás con
+  # Un solo job publica los binarios de escritorio (Tauri). Las legs del matrix
+  # sólo construyen y suben artifacts: antes cada una llamaba a action-gh-release
+  # a la vez, y la primera en finalizar dejaba a las demás con
   # `Validation Failed: already_exists`, perdiendo sus assets en un release draft
   # huérfano (pasó en v0.4.0, que se publicó sin AppImage).
   # Depende también de `goreleaser` para que el release ya exista cuando este job
   # sube, y así nadie compite por crearlo.
-  # Degradación a sólo-Electron (R4-001): las legs Tauri son aditivas, así que un
-  # fallo suyo (secret de firma ausente, bundle Linux/Windows roto) no debe
-  # saltear la publicación de los assets de Electron ya construidos; el `if`
-  # ignora a propósito el resultado de `tauri`.
+  # Degradación aditiva (R4-001, conservada tras retirar Electron en T5b): las
+  # legs Tauri son aditivas, así que un fallo suyo (secret de firma ausente,
+  # bundle Linux/Windows roto) no debe saltear la publicación de los assets de
+  # Go/goreleaser; el `if` ignora a propósito el resultado de `tauri` y, si no
+  # hay bundles Tauri, no se sube nada ni se escribe un latest.json vacío.
   publish-desktop:
-    needs: [goreleaser, electron, tauri]
-    if: ${{ !cancelled() && needs.goreleaser.result == 'success' && needs.electron.result == 'success' }}
+    needs: [goreleaser, tauri]
+    if: ${{ !cancelled() && needs.goreleaser.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
+        continue-on-error: true
         with:
           path: dist
           merge-multiple: true
       - name: build latest.json from the Tauri updater fragments
+        id: manifest
         shell: bash
         run: |
           set -euo pipefail
@@ -257,7 +200,7 @@ jobs:
               os.remove(path)
 
           if not platforms:
-              print("sin bundles Tauri en este release: se publican sólo los assets de Electron")
+              print("sin bundles Tauri en este release: se publican sólo los assets de goreleaser")
               raise SystemExit(0)
 
           manifest = {
@@ -269,7 +212,13 @@ jobs:
           with open("dist/latest.json", "w", encoding="utf-8") as handle:
               json.dump(manifest, handle, indent=2)
           PY
+          if [ -f dist/latest.json ]; then
+            echo "has_artifacts=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_artifacts=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: softprops/action-gh-release@v2
+        if: steps.manifest.outputs.has_artifacts == 'true'
         with:
           files: dist/*
           overwrite_files: true
@@ -300,27 +249,25 @@ jobs:
             echo "sha256-$(openssl dgst -sha256 -binary "$2" | openssl base64 -A)"
           }
 
-          APP_IMAGE=$(sri "${BASE}/Conduit-${VERSION}.AppImage" /tmp/appimage)
           CONDUITD=$(sri "${BASE}/conduitd_${VERSION}_linux_amd64.tar.gz" /tmp/conduitd.tgz)
           # La leg Tauri es aditiva: si no se publicó su AppImage, se conserva el
-          # hash vigente en vez de romper el bump de Electron (R4-001).
+          # hash vigente en vez de romper el bump de conduitd (R4-001).
           TAURI_APP_IMAGE=""
           if curl -fsSL --retry 3 --retry-delay 2 -o /tmp/tauri-appimage "${BASE}/Conduit-Tauri-${VERSION}.AppImage"; then
             TAURI_APP_IMAGE="sha256-$(openssl dgst -sha256 -binary /tmp/tauri-appimage | openssl base64 -A)"
           fi
 
-          python3 - "$VERSION" "$APP_IMAGE" "$CONDUITD" "$TAURI_APP_IMAGE" <<'PY'
+          python3 - "$VERSION" "$CONDUITD" "$TAURI_APP_IMAGE" <<'PY'
           import re
           import sys
 
-          version, app_image, conduitd, tauri_app_image = sys.argv[1:5]
+          version, conduitd, tauri_app_image = sys.argv[1:4]
           path = "binaries.nix"
           with open(path, encoding="utf-8") as handle:
               content = handle.read()
 
           replacements = {
               "version": version,
-              "appImageHash": app_image,
               "conduitdHash": conduitd,
           }
           if tauri_app_image:
@@ -350,4 +297,4 @@ jobs:
             `.github/workflows/release.yml`; no editar a mano.
 
             Sin cambios de código: sólo versión y hashes SRI del AppImage de
-            Electron, del AppImage de Tauri y del tarball de `conduitd`.
+            Tauri y del tarball de `conduitd`.
