@@ -1,8 +1,9 @@
 // Contrato de los canales de I/O del shell Tauri (T4, parte shell-side):
-// `conduit-client.js` sigue pendiente (port gRPC), pero `updater-guard.js` y la
-// lógica pura de `save-attachment.js` están portados, `conduit:pickFiles` y
-// `conduit:saveTempAttachment` están cableados por el dispatcher único, y el
-// shim manda binarios por el IPC JSON como envoltorio base64.
+// `updater-guard.js` y la lógica pura de `save-attachment.js` están portados,
+// `conduit:pickFiles` y `conduit:saveTempAttachment` están cableados por el
+// dispatcher único, y el shim manda binarios por el IPC JSON como envoltorio
+// base64. T4b suma los canales gRPC (`Action::Grpc` → `src/grpc.rs`) y deja
+// sólo los canales no-gRPC para T4c.
 //
 // El comportamiento de Rust lo pinnean los tests `#[cfg(test)]` (cargo test);
 // acá se verifica el contrato que sostiene Node: strings exactos de main.js /
@@ -60,6 +61,16 @@ async function run() {
     source[name] = fs.readFileSync(file, 'utf8');
   }
   const channels = JSON.parse(fs.readFileSync(CHANNELS_PATH, 'utf8'));
+  // Canales `t4-io` no-gRPC que quedan para T4c.
+  const PENDING_T4C = [
+    'conduit:saveAttachmentAs',
+    'conduit:saveVoiceNote',
+    'conduit:openPath',
+    'conduit:openExternal',
+    'conduit:fetchLinkPreview',
+    'conduit:showNotification',
+    'conduit:flashFrame',
+  ];
 
   // 1. updater-guard.js → updater.rs: mismos modos de empaquetado y mensajes.
   const packagingModes = [
@@ -163,25 +174,39 @@ async function run() {
     badRoutes.length === 0,
     badRoutes.map(([channel]) => channel).join(',')
   );
-  const ioOwned = Object.entries(channels.owners)
-    .filter(([, owner]) => owner === 't4-io')
-    .map(([channel]) => channel);
-  const implemented = new Set(Object.keys(expectedRoutes));
-  const gRpcStillPending = ioOwned.filter((channel) => !implemented.has(channel));
-  const leakedRoutes = gRpcStillPending.filter((channel) =>
+
+  // T4b: los canales gRPC propios se rutean a `Action::Grpc` (los canales de
+  // evento de `channels.json` no son métodos del contrato).
+  const grpcChannels = Object.entries(channels.owners)
+    .filter(([channel, owner]) => owner === 't4-io' && channels.methods && Object.values(channels.methods).some((entry) => entry.channel === channel))
+    .map(([channel]) => channel)
+    .filter((channel) => !(channel in expectedRoutes) && !PENDING_T4C.includes(channel));
+  const badGrpcRoutes = grpcChannels.filter((channel) => {
+    const pattern = new RegExp(`"${channel}"\\s*=>\\s*Action::Grpc\\b`);
+    return !pattern.test(source.dispatcherRs);
+  });
+  check(
+    'dispatcher.rs rutea los canales gRPC del cliente a Action::Grpc (T4b)',
+    badGrpcRoutes.length === 0,
+    badGrpcRoutes.join(',')
+  );
+  check(
+    'el port gRPC cubre los 38 canales gRPC del contrato',
+    grpcChannels.length === 38,
+    `canales=${grpcChannels.length}`
+  );
+
+  // T4c: los canales no-gRPC siguen sin ruta propia (responden
+  // `unimplemented_channel`).
+  const leakedRoutes = PENDING_T4C.filter((channel) =>
     new RegExp(`"${channel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"\\s*=>\\s*Action::(?!Unimplemented)`).test(
       source.dispatcherRs
     )
   );
   check(
-    'los canales t4-io sin port todavía no tienen ruta propia',
+    'los canales t4-io sin port todavía no tienen ruta propia (T4c)',
     leakedRoutes.length === 0,
     leakedRoutes.join(',')
-  );
-  check(
-    'quedan canales t4-io pendientes (gRPC/plugins) — el port gRPC es trabajo posterior',
-    gRpcStillPending.includes('conduit:getStatus') && gRpcStillPending.length > 0,
-    `pendientes=${gRpcStillPending.length}`
   );
 
   // 5. Envoltorio binario del shim: ArrayBuffer/vistas → { __conduit_binary__: base64 }.

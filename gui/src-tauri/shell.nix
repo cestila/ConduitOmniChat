@@ -42,6 +42,8 @@ pkgs.mkShell {
     cargo
     rustc
     pkg-config
+    # T4b: `build.rs` compila `sdk/proto/conduit.proto` con tonic-build.
+    protobuf
   ];
 
   buildInputs = nativeLibs ++ gstPlugins;

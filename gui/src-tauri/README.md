@@ -313,17 +313,78 @@ como trabajo posterior (ver «Límites conocidos»).
   `conduit:getAppInfo` (`IoGetAppInfo`), `conduit:checkAppUpdate`
   (`IoCheckAppUpdate`), `conduit:downloadAppUpdate` (`IoDownloadAppUpdate`) y
   `conduit:installAppUpdate` (`IoInstallAppUpdate`). El resto de `t4-io` sigue
-  respondiendo `unimplemented_channel: <channel>`.
+  respondiendo `unimplemented_channel: <channel>` en T4 (los canales gRPC los
+  cubre T4b, ver abajo; los no-gRPC quedan para T4c).
 - **Conteo de tests del README corregido** (55/24 → 56/25 y, con T4, 77 tests;
   ver «Tests»).
+
+## Qué agrega T4b (cliente gRPC y stream de eventos)
+
+Port de `gui/conduit-client.js` (496 líneas) a `src/grpc.rs`:
+
+- **Contrato del repo.** `build.rs` compila `sdk/proto/conduit.proto` con
+  `tonic-build` (solo mensajes: `.build_client(false).build_server(false)`) y
+  emite un `FileDescriptorSet` (`conduit_descriptor.bin`). El cliente se arma con
+  `tonic::client::Grpc<Channel>` genérico y los paths
+  `/conduit.v1.ConduitService/<Rpc>` (los 38 unary + `StreamEvents`). Se generó
+  solo mensajes porque el `connect` asociado que genera tonic-build para los
+  clientes choca con el RPC `PluginService.Connect`.
+- **Misma forma JSON que proto-loader.** Las respuestas se serializan con
+  `prost-reflect` sobre el descriptor set usando `use_proto_field_name(true)`
+  (`keepCase`), `stringify_64_bit_integers(true)` (`longs: String`), enums por
+  nombre (`PROVIDER_TELEGRAM`, `enums: String`) y `skip_default_fields(false)`
+  (`defaults: true`): escalares con su default, repetidos como `[]`, mapas como
+  `{}`. Igual que `conduit-client.js`, se desenvuelve `response.message`
+  (`sendMessage`/`editMessage`), `response.attachment` (`downloadAttachment`),
+  `response.account`/`accounts` (`addAccount`/`listAccounts`), `response.plugins`,
+  `response.contacts`, `response.conversations`, `response.messages`,
+  `response.conversation` (`startChat`), `response.contact` (`renameContact`) y
+  `response.settings` (`getSettings`/`updateSettings`).
+- **Dirección y args.** Endpoint `http://127.0.0.1:50051` (`endpoint_for`),
+  mismos defaults que el cliente JS (`limit = 50`, `offset = 0`,
+  `beforeMessageId = ''`, `pinned = true`) y los mismos fallbacks de adjuntos
+  (`path`/`file_path`, `name`/`file_name`, `mime`/`mime_type`,
+  `size`/`file_size`). `addAccount` acepta el nombre de enum del manifiesto
+  (`PROVIDER_TELEGRAM`), el nombre corto o el número.
+- **Errores exactos.** Se conservan `Cliente RPC no inicializado` (respuesta de
+  `conduit:getStatus`), `RPC client not initialized` (canales de plugins) y
+  `gRPC Stream notice:` (warning del stream). Los errores gRPC se formatean como
+  grpc-js: `<code> <CODE_NAME>: <detalle>` (p. ej.
+  `14 UNAVAILABLE: connect ECONNREFUSED 127.0.0.1:50051`), con la cadena de
+  causas del transporte incluida. Cada canal conserva su relleno de `main.js`:
+  `[]` en listas, `{}` en `getSettings`, `{ success: false }` en
+  `markConversationRead` y propagación del error en los canales que lo
+  re-lanzaban.
+- **QR de las cuentas.** `listAccounts` y `connectAccount` agregan `qr_data_url`
+  cuando la cuenta trae `qr_code` y no es ya un `data:image` (mismo criterio que
+  `gui/main.js:386`); se genera con el crate `qrcode` como
+  `data:image/svg+xml;base64,...` (Electron usaba `qrcode` npm → PNG).
+- **Stream de eventos.** `StreamEvents({ event_types: [] })` se reenvía como
+  evento Tauri `conduit:event` (`EventEnvelope` con la forma JSON de arriba), que
+  es el que `shim/conduit-shim.js` expone como `onEvent` y consume
+  `gui/src/app.js:4308`.
+- **Reconexión.** `conduit:restartDaemon` reinicia el stream sólo si el reinicio
+  fue exitoso (equivalente a `connectGrpc()` de `gui/main.js:247`);
+  `conduit:daemon-exit` también lo reabre. Si la conexión o el stream fallan, se
+  reintenta con `ReconnectSchedule` (`[500, 1000, 2000, 4000, 5000]` ms, tope 5 s,
+  `reset()` al conectar): nunca hay delay 0 ni busy loop, y `CANCELLED` no
+  reconecta (como `conduit-client.js:456`). `RunEvent::Exit` corta el stream y
+  sus reintentos.
+- **Rutas nuevas del dispatcher:** los 38 canales gRPC del contrato
+  (`conduit:getStatus` … `conduit:downloadAttachment`) rutean a `Action::Grpc` y
+  se despachan por el mismo `dispatch` a `grpc::dispatch`. Los canales no-gRPC
+  (`saveAttachmentAs`, `saveVoiceNote`, `openPath`, `openExternal`,
+  `fetchLinkPreview`, `showNotification`, `flashFrame`) siguen respondiendo
+  `unimplemented_channel: <channel>` hasta T4c.
 
 ## Archivos
 
 | Ruta | Qué es |
 | --- | --- |
-| `Cargo.toml` / `build.rs` | Crate `conduit-shell` (binario) con `tauri`, `tauri-build` v2, `tauri-plugin-dialog` v2 (diálogo de `pickFiles`), `base64` (envoltorio binario), `libc` (Unix, `access(W_OK)` del updater) y `webkit2gtk` (Linux, `enable-media-stream`). |
-| `src/main.rs` | Arranque: registra el plugin de diálogo, `conduit` (en el pool de bloqueo) y `smoke_report`, el protocolo `local-media://` (con los grants de `MediaGrantState`), el handler de permisos, construye la ventana `main` con el initialization script del shim (o `smoke-tauri.html` en modo smoke), arranca el daemon en un hilo y lo detiene en `RunEvent::Exit`. |
-| `src/dispatcher.rs` | Tabla de ruteo por canal (dueños `t2-window` / `t3-daemon` / `t4-io`) y script de inicialización (mapa de canales → reescritura de `local-media://` → shim). |
+| `Cargo.toml` / `build.rs` | Crate `conduit-shell` (binario) con `tauri`, `tauri-build` v2, `tauri-plugin-dialog` v2 (diálogo de `pickFiles`), `base64` (envoltorio binario), `libc` (Unix, `access(W_OK)` del updater), `webkit2gtk` (Linux, `enable-media-stream`), y el cliente gRPC de T4b: `tonic`/`prost`/`prost-reflect` (con `serde`), `tokio` (runtime propio, backoff del stream) y `qrcode` (SVG de `qr_data_url`). `build.rs` genera mensajes y descriptor set desde `../../sdk/proto/conduit.proto`. |
+| `src/main.rs` | Arranque: registra el plugin de diálogo, `conduit` (en el pool de bloqueo) y `smoke_report`, el protocolo `local-media://` (con los grants de `MediaGrantState`), el handler de permisos, construye la ventana `main` con el initialization script del shim (o `smoke-tauri.html` en modo smoke), arranca el daemon en un hilo y, al terminar ese arranque, abre el stream gRPC (`EventStreamState`); reabre el stream en `conduit:daemon-exit` y lo corta en `RunEvent::Exit`. |
+| `src/dispatcher.rs` | Tabla de ruteo por canal (dueños `t2-window` / `t3-daemon` / `t4-io`), `Action::Grpc` para los canales gRPC (T4b) y script de inicialización (mapa de canales → reescritura de `local-media://` → shim). |
+| `src/grpc.rs` | T4b: cliente gRPC (`tonic`), mapeo JSON tipo proto-loader (`prost-reflect`), errores con formato grpc-js, args por defecto, `qr_data_url`, stream `conduit:event` con `ReconnectSchedule` y `grpc::dispatch` de los 38 canales gRPC. |
 | `src/daemon.rs` | Sidecar `conduitd` (T3): resolución del binario, schedule de probes, máquina de estados, mensajes exactos, `DaemonManager` (spawn/log/monitor/stop) y handlers de los canales `t3-daemon`. |
 | `src/io.rs` | T4: `conduit:pickFiles` (diálogo nativo + grants de `local-media`), `conduit:saveTempAttachment` (staging `conduit-paste-*`), decodificación del envoltorio binario base64 y payload `{ path, name, size }`. |
 | `src/updater.rs` | T4: port de `updater-guard.js` (`detect_packaging_mode`, `is_path_writable`, `platform_name`), `app_info` y las respuestas de `getAppInfo`/`checkAppUpdate`/`downloadAppUpdate`/`installAppUpdate`. |
@@ -339,7 +400,7 @@ como trabajo posterior (ver «Límites conocidos»).
 | `tauri.conf.json` | Config v2: ventana `main` con `create: false` (la crea Rust para poder inyectar el initialization script), `withGlobalTauri: true`, `frontendDist: "../src"`, `dragDropEnabled: false`. |
 | `capabilities/default.json` | Permisos de la ventana `main`: `core:default` (eventos del núcleo). |
 | `icons/icon.png` | Icono placeholder de 128×128 (tauri-codegen exige `icons/icon.png`; el branding final es T5). |
-| `shell.nix` | Entorno de desarrollo (cargo, rustc, pkg-config, webkit2gtk-4_1, gtk3, libsoup_3, librsvg, glib, openssl y plugins GStreamer bad/ugly/libav para `MediaRecorder`). |
+| `shell.nix` | Entorno de desarrollo (cargo, rustc, pkg-config, protobuf/protoc para `build.rs`, webkit2gtk-4_1, gtk3, libsoup_3, librsvg, glib, openssl y plugins GStreamer bad/ugly/libav para `MediaRecorder`). |
 
 `build.frontendDist = "../src"` hace que `tauri-build` embeba `gui/src` en el
 binario durante la compilación (`gui/src-tauri/target/`, ignorado por git); el
@@ -359,6 +420,11 @@ inyecta `globalThis.__CONDUIT_SHIM_CHANNELS__ = <channels.json>` y luego
 desuscripción **síncrona**, aunque internamente usen
 `window.__TAURI__.event.listen` (promesa). El payload que llega al callback es
 `event.payload` (sin el envoltorio de Tauri).
+
+Desde T4b, `conduit:event` lo emite el shell (`src/grpc.rs`, `EVENT_NAME`) con el
+`EventEnvelope` del stream `StreamEvents` del daemon; `conduit:daemon-exit`
+sigue emitiéndose desde `src/main.rs` (sin consumidor en el renderer, igual que
+en Electron).
 
 ## Toolchain (NixOS)
 
@@ -466,9 +532,10 @@ El contrato del sidecar (T3) se verifica en dos capas:
   `DaemonRestartApp` en el mismo `dispatch`, que ningún canal `t4-io` rutea a una
   acción que no sea `Action::Io*` o `Unimplemented` y que `main.rs` registra
   `DaemonState` y detiene el daemon en `RunEvent::Exit`.
-- `cargo test` (**77 tests**: 25 en `daemon::tests`, 19 en `local_media::tests`,
-  7 en `dispatcher::tests`, 7 en `updater::tests`, 6 en `permissions::tests`,
-  5 en `smoke::tests`, 5 en `io::tests` y 3 en `save_attachment::tests`):
+- `cargo test` (**95 tests**: 25 en `daemon::tests`, 19 en `local_media::tests`,
+  17 en `grpc::tests`, 8 en `dispatcher::tests`, 7 en `updater::tests`, 6 en
+  `permissions::tests`, 5 en `smoke::tests`, 5 en `io::tests` y 3 en
+  `save_attachment::tests`):
   defaults, mensajes exactos, candidatos/resolución del binario, schedule de
   probes, máquina de estados, formas JSON de los canales y comportamiento con un
   **binario falso** (`/bin/sh -c <script>`, nunca el `conduitd` real): puerto
@@ -483,7 +550,15 @@ El contrato del sidecar (T3) se verifica en dos capas:
   `is_path_writable` con `chmod 0444`, formas exactas de
   `getAppInfo`/`checkAppUpdate`/`downloadAppUpdate`/`installAppUpdate`,
   `expand_home`/`default_save_path`/respuestas de `save-attachment.js` y el orden
-  del initialization script.
+  del initialization script. T4b suma: endpoint por defecto y con IPv6, formato
+  de los errores grpc-js y los mensajes exactos (`Cliente RPC no inicializado`,
+  `RPC client not initialized`), forma JSON del `EventEnvelope` (int64 como
+  string, enums por nombre, defaults, oneofs no fijados ausentes), schedule de
+  reconexión (secuencia, tope, reset) y `CANCELLED` sin reconexión, defaults de
+  args, fallbacks de adjuntos, `Provider` por nombre/número, round-trip
+  JSON→prost de `AppSettings`/`ProviderCredentials`, `qr_data_url` SVG y el
+  ruteo `Action::Grpc` de los 38 canales gRPC. Ningún test de `grpc.rs` abre
+  conexiones ni habla con un daemon real.
 
 El test del shim comprueba, a través del módulo `shim/conduit-shim.js`:
 
@@ -518,7 +593,19 @@ El contrato de T4 tiene dos tests JS nuevos (también al final de
   al handler de `local-media://`; que el dispatcher rutea los seis canales
   implementados y deja los pendientes en `Unimplemented`; y que el shim envuelve
   `ArrayBuffer`/vistas como `{ __conduit_binary__: base64 }` con la misma clave
-  que `io.rs`.
+  que `io.rs`. T4b actualiza la sección de canales: los 38 canales gRPC rutean a
+  `Action::Grpc` y sólo los siete canales no-gRPC de T4c quedan en
+  `Unimplemented`.
+
+El contrato de T4b suma `node test/tauri-grpc-contract.test.js` (también al final
+de `cd gui && npm test`, con script propio `test:tauri-grpc`): comprueba que
+`build.rs` compila el mismo `sdk/proto/conduit.proto`, que los 39 RPC de
+`gui/conduit-client.js` existen en el `service ConduitService` y tienen su path
+en `grpc.rs`, que los mensajes exactos de `main.js` y los rellenos por canal
+están en el port, que las respuestas se desenvuelven como el cliente JS, que
+`StreamEvents` emite `conduit:event` (el evento que ya escucha el shim), que
+`restartDaemon`/`daemon-exit` reabren el stream con backoff acotado y que los
+canales de T4c siguen sin ruta.
 
 ## Exclusiones y métodos no-IPC
 
@@ -528,35 +615,43 @@ El contrato de T4 tiene dos tests JS nuevos (también al final de
   `Error("unimplemented_method: getPathForFile ...")`; queda pendiente para T4b
   (lectura de archivos por path en Tauri).
   `gui/src/app.js:2196` ya lo envuelve en `try/catch`, así que degrada a `file.path`.
+  Queda para T4c (no es un canal gRPC).
 - `excludedChannels`: vacío. Si en el futuro un canal de `preload.js` no tiene
   equivalente Tauri, se lista ahí con `{ "channel": "...", "reason": "..." }`.
 
-## Límites conocidos (gaps para T4b/T5)
+## Límites conocidos (gaps para T4c/T5)
 
-- **Port del cliente gRPC pendiente (`gui/conduit-client.js`, T4b).** Siguen
-  respondiendo `unimplemented_channel: <channel>` todos los canales que dependen
-  del cliente gRPC: `getStatus`, `listConversations`, `getMessages`,
-  `markConversationRead`, `sendMessage`, `sendReaction`, `sendVote`,
-  `clickButton`, `editMessage`, `deleteMessage`, `pinMessage`,
-  `getPinnedMessages`, `searchMessages`, `listAccounts`, `addAccount`,
-  `removeAccount`, `connectAccount`, `disconnectAccount`, `listPlugins`,
-  `installPlugin`, `uninstallPlugin`, `updatePlugin`, `checkUpdates`,
-  `markPluginsSeen`, `togglePlugin`, `listContacts`, `getConversationDetails`,
-  `syncContacts`, `addGroupMember`, `removeGroupMember`, `setGroupMemberRole`,
-  `leaveGroup`, `searchDirectory`, `startChat`, `renameContact`, `getSettings`,
-  `updateSettings`, `downloadAttachment`, `saveAttachmentAs` y el stream
-  `conduit:event`. Falta el cliente tonic/prost (o equivalente) con el
-  `conduit.proto` de `sdk/proto/`, el `StreamEvents` que emite `conduit:event` y
-  la reconexión tras `conduit:restartDaemon` (`connectGrpc()` de `main.js:247`).
-- **Canales de plugins sin portar (T4b):** `conduit:openPath` y
+- **Cliente gRPC portado en T4b.** Los 38 canales gRPC y el stream
+  `conduit:event` están implementados en `src/grpc.rs`; el slice no se exercitó
+  contra un `conduitd` real (los tests son de lógica pura, como en T3/T4).
+- **Forma JSON: mensajes ausentes vs `null`.** proto-loader con `defaults: true`
+  emitía `null` para campos de mensaje no fijados (p. ej. `poll`, `location`);
+  `prost-reflect` los omite (ausentes). Los consumidores del renderer chequean
+  truthiness (`if (msg.poll)`), así que el comportamiento es equivalente, pero
+  `Object.keys`/`JSON.stringify` pueden diferir. Los miembros de `oneof` no
+  fijados quedan ausentes en ambos (proto-loader los saltea en el loop de
+  defaults) y el campo virtual `payload` de `oneofs: true` no se emite.
+- **`conduit:togglePlugin`:** el cliente JS mandaba `{ plugin_id, enabled }` y el
+  proto espera `enable` (proto-loader descartaba `enabled`); el port manda
+  `enable`, que es lo que lee el daemon.
+- **`conduit:updateSettings`:** ya no aplica el corrector ortográfico nativo de
+  Electron (`session.setSpellCheckerLanguages`); en Tauri/WebKit el spellcheck
+  es del motor y no hay API equivalente.
+- **`qr_data_url` en SVG:** data URL `data:image/svg+xml;base64,...` en vez del
+  PNG que generaba `qrcode` npm; el renderer lo usa en un `<img src>` y mantiene
+  el fallback a `<pre>` con `qr_code`.
+- **`conduit:daemon-exit`:** el shell reabre el stream al recibirlo, pero el
+  evento sigue sin consumidor en el renderer (`preload.js` nunca lo expuso).
+- **Canales de plugins sin portar (T4c):** `conduit:openPath`,
   `conduit:openExternal` (opener), `conduit:fetchLinkPreview` (http + caché LRU
   de 200 + bloqueo de hosts privados), `conduit:showNotification`
   (notificación + click → `conduit:openConversation`), `conduit:flashFrame`
-  (sin equivalente directo, ver L4) y `conduit:saveVoiceNote` (transcodificación
-  con `ffmpeg`; el envoltorio binario del shim ya está listo).
+  (sin equivalente directo, ver L4), `conduit:saveVoiceNote` (transcodificación
+  con `ffmpeg`; el envoltorio binario del shim ya está listo) y
+  `getPathForFile` (que no es canal).
 - **`conduit:saveAttachmentAs`:** la lógica pura está portada en
-  `src/save_attachment.rs`, pero el canal no está cableado porque necesita
-  `downloadAttachment` y `getSettings` (gRPC).
+  `src/save_attachment.rs` y su dependencia gRPC (`downloadAttachment`,
+  `getSettings`) ya existe en T4b, pero el cableado del canal queda para T4c.
 - **Self-update real:** los canales del updater devuelven las formas de
   Electron; con un empaquetado que soporte self-update (`win32-nsis`, `darwin`,
   `appimage`) responden error porque el backend firmado de Tauri (plugin updater
@@ -584,10 +679,10 @@ El contrato de T4 tiene dos tests JS nuevos (también al final de
   `saveTempAttachment` (ya soportado vía envoltorio binario); `getPathForFile`
   sigue lanzando `unimplemented_method: getPathForFile` y el renderer degrada a
   `file.path` (que en Tauri no existe), así que el drop de archivos con path
-  queda pendiente del port de diálogo/fs de Tauri (T4b).
+  queda pendiente del port de diálogo/fs de Tauri (T4c).
 - `conduit:getDaemonInfo`, `conduit:restartDaemon` y `conduit:restartApp` son T3
   y están implementados (sidecar en `src/daemon.rs`). `conduit:getStatus` es
-  T4b (respuesta gRPC), no T3.
+  T4b (respuesta gRPC) y está implementado en `src/grpc.rs`.
 - **T3 — errores de spawn:** si el binario existe pero no se puede ejecutar
   (`EACCES`/`ENOEXEC`), Node emite `proc.on('error')` y `start()` termina en el
   mensaje de timeout tras esperar los 10 s; el port registra
@@ -614,7 +709,8 @@ El contrato de T4 tiene dos tests JS nuevos (también al final de
   `app.relaunch()` + `app.exit(0)` ocurría antes de resolver el invoke (el
   renderer solía ver el rechazo); acá se responde `{ success: true }` y 50 ms
   después se llama `AppHandle::restart()`. La reconexión gRPC tras
-  `restartDaemon` (`connectGrpc()` en `main.js:247`) es parte de T4b.
+  `restartDaemon` (`connectGrpc()` en `main.js:247`) quedó resuelta en T4b
+  (`grpc::start_event_stream`).
 - **T3 — `conduit:daemon-exit`:** el shell emite el evento con `{ code, signal }`
   igual que Electron, pero `preload.js` nunca expuso un método para escucharlo;
   sigue sin consumidor en el renderer.

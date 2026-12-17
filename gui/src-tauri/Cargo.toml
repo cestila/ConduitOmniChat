@@ -9,12 +9,23 @@ rust-version = "1.77.2"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+tonic-build = "0.13"
 
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 serde_json = "1"
 base64 = "0.21"
+# Cliente gRPC del shell (T4b): transporte + códecs generados desde
+# `sdk/proto/conduit.proto`, serialización JSON tipo proto-loader con
+# `prost-reflect` y runtime tokio propio para unary calls y el stream.
+tonic = { version = "0.13", default-features = false, features = ["transport", "codegen", "prost"] }
+prost = "0.13"
+prost-reflect = { version = "0.15", features = ["serde"] }
+tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "net"] }
+# `qr_data_url` de `conduit:listAccounts`/`connectAccount` (main.js usaba el
+# paquete npm `qrcode`); SVG puro, sin dependencia de imágenes.
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

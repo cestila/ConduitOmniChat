@@ -12,9 +12,11 @@
 //!   implementa los canales de shell sin gRPC (`conduit:pickFiles`,
 //!   `conduit:saveTempAttachment`, `conduit:getAppInfo`,
 //!   `conduit:checkAppUpdate`, `conduit:downloadAppUpdate`,
-//!   `conduit:installAppUpdate`); los canales gRPC, notificaciones, opener y
-//!   link preview siguen respondiendo `unimplemented_channel` hasta el port del
-//!   cliente gRPC.
+//!   `conduit:installAppUpdate`); **T4b implementa los canales gRPC**
+//!   (`Action::Grpc` → `src/grpc.rs`); los canales no-gRPC restantes
+//!   (`saveAttachmentAs`, `saveVoiceNote`, `openPath`, `openExternal`,
+//!   `fetchLinkPreview`, `showNotification`, `flashFrame`) siguen respondiendo
+//!   `unimplemented_channel` hasta T4c.
 //!
 //! Un canal desconocido (no listado en `channels.json`) también responde
 //! `unimplemented_channel`, para no inventar comportamiento.
@@ -26,6 +28,7 @@ use serde_json::Value;
 use tauri::{Manager, WebviewWindow};
 
 use crate::daemon;
+use crate::grpc;
 use crate::io;
 use crate::updater;
 
@@ -68,6 +71,9 @@ pub enum Action {
     IoDownloadAppUpdate,
     /// T4 — `conduit:installAppUpdate`.
     IoInstallAppUpdate,
+    /// T4b — canales gRPC del cliente (`conduit-client.js`), despachados a
+    /// `grpc::dispatch` por nombre de canal.
+    Grpc,
     Unimplemented,
 }
 
@@ -114,6 +120,46 @@ pub fn route(channel: &str) -> Action {
             "conduit:checkAppUpdate" => Action::IoCheckAppUpdate,
             "conduit:downloadAppUpdate" => Action::IoDownloadAppUpdate,
             "conduit:installAppUpdate" => Action::IoInstallAppUpdate,
+            // T4b — cliente gRPC (`gui/conduit-client.js` → `src/grpc.rs`).
+            "conduit:getStatus" => Action::Grpc,
+            "conduit:listConversations" => Action::Grpc,
+            "conduit:getMessages" => Action::Grpc,
+            "conduit:markConversationRead" => Action::Grpc,
+            "conduit:sendMessage" => Action::Grpc,
+            "conduit:sendReaction" => Action::Grpc,
+            "conduit:sendVote" => Action::Grpc,
+            "conduit:clickButton" => Action::Grpc,
+            "conduit:editMessage" => Action::Grpc,
+            "conduit:deleteMessage" => Action::Grpc,
+            "conduit:pinMessage" => Action::Grpc,
+            "conduit:getPinnedMessages" => Action::Grpc,
+            "conduit:searchMessages" => Action::Grpc,
+            "conduit:listAccounts" => Action::Grpc,
+            "conduit:addAccount" => Action::Grpc,
+            "conduit:removeAccount" => Action::Grpc,
+            "conduit:connectAccount" => Action::Grpc,
+            "conduit:disconnectAccount" => Action::Grpc,
+            "conduit:listPlugins" => Action::Grpc,
+            "conduit:installPlugin" => Action::Grpc,
+            "conduit:uninstallPlugin" => Action::Grpc,
+            "conduit:updatePlugin" => Action::Grpc,
+            "conduit:checkUpdates" => Action::Grpc,
+            "conduit:markPluginsSeen" => Action::Grpc,
+            "conduit:togglePlugin" => Action::Grpc,
+            "conduit:listContacts" => Action::Grpc,
+            "conduit:getConversationDetails" => Action::Grpc,
+            "conduit:syncContacts" => Action::Grpc,
+            "conduit:addGroupMember" => Action::Grpc,
+            "conduit:removeGroupMember" => Action::Grpc,
+            "conduit:setGroupMemberRole" => Action::Grpc,
+            "conduit:leaveGroup" => Action::Grpc,
+            "conduit:searchDirectory" => Action::Grpc,
+            "conduit:startChat" => Action::Grpc,
+            "conduit:renameContact" => Action::Grpc,
+            "conduit:getSettings" => Action::Grpc,
+            "conduit:updateSettings" => Action::Grpc,
+            "conduit:downloadAttachment" => Action::Grpc,
+            // T4c: canales no-gRPC (notificaciones, opener, fs, etc.).
             _ => Action::Unimplemented,
         },
         _ => Action::Unimplemented,
@@ -162,7 +208,15 @@ pub fn dispatch(window: &WebviewWindow, channel: &str, args: &Value) -> Result<V
             .map(|_| Value::Null)
             .map_err(|err| err.to_string()),
         Action::DaemonInfo => daemon::handle_get_daemon_info(window.app_handle()),
-        Action::DaemonRestart => daemon::handle_restart_daemon(window.app_handle()),
+        Action::DaemonRestart => {
+            let result = daemon::handle_restart_daemon(window.app_handle())?;
+            // `gui/main.js:242-252`: tras reiniciar el daemon se reconecta el
+            // cliente gRPC (`connectGrpc()`) sólo si el reinicio fue exitoso.
+            if result.get("success") == Some(&Value::Bool(true)) {
+                grpc::start_event_stream(window.app_handle());
+            }
+            Ok(result)
+        }
         Action::DaemonRestartApp => daemon::handle_restart_app(window.app_handle()),
         Action::IoPickFiles => io::handle_pick_files(window.app_handle()),
         Action::IoSaveTempAttachment => io::handle_save_temp_attachment(args),
@@ -170,6 +224,7 @@ pub fn dispatch(window: &WebviewWindow, channel: &str, args: &Value) -> Result<V
         Action::IoCheckAppUpdate => updater::handle_check_app_update(window.app_handle()),
         Action::IoDownloadAppUpdate => updater::handle_download_app_update(window.app_handle()),
         Action::IoInstallAppUpdate => updater::handle_install_app_update(window.app_handle()),
+        Action::Grpc => grpc::dispatch(window.app_handle(), channel, args),
         Action::Unimplemented => Err(unimplemented_message(channel)),
     }
 }
@@ -212,12 +267,62 @@ mod tests {
     }
 
     #[test]
-    fn grpc_and_plugin_io_channels_stay_unimplemented_until_the_grpc_port() {
-        assert_eq!(route("conduit:getStatus"), Action::Unimplemented);
-        assert_eq!(route("conduit:listConversations"), Action::Unimplemented);
+    fn grpc_channels_route_to_the_grpc_client_in_t4b() {
+        for channel in [
+            "conduit:getStatus",
+            "conduit:listConversations",
+            "conduit:getMessages",
+            "conduit:markConversationRead",
+            "conduit:sendMessage",
+            "conduit:sendReaction",
+            "conduit:sendVote",
+            "conduit:clickButton",
+            "conduit:editMessage",
+            "conduit:deleteMessage",
+            "conduit:pinMessage",
+            "conduit:getPinnedMessages",
+            "conduit:searchMessages",
+            "conduit:listAccounts",
+            "conduit:addAccount",
+            "conduit:removeAccount",
+            "conduit:connectAccount",
+            "conduit:disconnectAccount",
+            "conduit:listPlugins",
+            "conduit:installPlugin",
+            "conduit:uninstallPlugin",
+            "conduit:updatePlugin",
+            "conduit:checkUpdates",
+            "conduit:markPluginsSeen",
+            "conduit:togglePlugin",
+            "conduit:listContacts",
+            "conduit:getConversationDetails",
+            "conduit:syncContacts",
+            "conduit:addGroupMember",
+            "conduit:removeGroupMember",
+            "conduit:setGroupMemberRole",
+            "conduit:leaveGroup",
+            "conduit:searchDirectory",
+            "conduit:startChat",
+            "conduit:renameContact",
+            "conduit:getSettings",
+            "conduit:updateSettings",
+            "conduit:downloadAttachment",
+        ] {
+            assert_eq!(route(channel), Action::Grpc, "channel={}", channel);
+        }
+    }
+
+    #[test]
+    fn non_grpc_io_channels_stay_unimplemented_until_t4c() {
         assert_eq!(route("conduit:saveAttachmentAs"), Action::Unimplemented);
+        assert_eq!(route("conduit:saveVoiceNote"), Action::Unimplemented);
+        assert_eq!(route("conduit:openPath"), Action::Unimplemented);
         assert_eq!(route("conduit:openExternal"), Action::Unimplemented);
+        assert_eq!(route("conduit:fetchLinkPreview"), Action::Unimplemented);
         assert_eq!(route("conduit:showNotification"), Action::Unimplemented);
+        assert_eq!(route("conduit:flashFrame"), Action::Unimplemented);
+        // Los eventos (`conduit:event`, `conduit:appUpdateEvent`,
+        // `conduit:openConversation`) no son canales de método.
         assert_eq!(route("conduit:event"), Action::Unimplemented);
     }
 

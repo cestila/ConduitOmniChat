@@ -94,13 +94,13 @@ async function run() {
     .map(([channel]) => channel);
   // T3 solo cubría los canales t3-daemon: ningún t4-io podía tener ruta propia.
   // T4 empieza a implementar t4-io en el mismo dispatcher con acciones
-  // `Action::Io*`; el resto (gRPC/plugins) sigue respondiendo
-  // `unimplemented_channel`.
+  // `Action::Io*` y T4b suma los canales gRPC con `Action::Grpc`; el resto
+  // (plugins de T4c) sigue respondiendo `unimplemented_channel`.
   const foreignIoRoutes = ioChannels.filter((channel) =>
-    new RegExp(`"${channel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"\\s*=>\\s*Action::(?!Unimplemented|Io)`).test(dispatcherRs)
+    new RegExp(`"${channel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"\\s*=>\\s*Action::(?!Unimplemented|Io|Grpc)`).test(dispatcherRs)
   );
   check(
-    'ningún canal t4-io rutea a una acción que no sea Io* o Unimplemented',
+    'ningún canal t4-io rutea a una acción que no sea Io*, Grpc o Unimplemented',
     foreignIoRoutes.length === 0,
     foreignIoRoutes.join(',')
   );

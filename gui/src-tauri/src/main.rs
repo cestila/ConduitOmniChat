@@ -2,6 +2,7 @@
 
 mod daemon;
 mod dispatcher;
+mod grpc;
 mod io;
 mod local_media;
 mod permissions;
@@ -17,7 +18,8 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindow, We
 
 /// Comando genérico único del contrato `window.conduitAPI`: todos los canales
 /// entran por acá con su nombre y sus argumentos posicionales. Corre en el pool
-/// de bloqueo porque los canales `t3-daemon` esperan al puerto del daemon.
+/// de bloqueo porque los canales `t3-daemon` esperan al puerto del daemon y los
+/// `t4-io` gRPC bloquean al hilo esperando la respuesta (`grpc::run_blocking`).
 #[tauri::command]
 async fn conduit(window: WebviewWindow, channel: String, args: Value) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || dispatcher::dispatch(&window, &channel, &args))
@@ -107,6 +109,7 @@ fn main() {
 
             // Ciclo de vida del daemon (T3): mismo arranque que `gui/main.js:870-891`.
             let handle = app.handle().clone();
+            let exit_handle = handle.clone();
             let manager = std::sync::Arc::new(daemon::DaemonManager::with_on_exit(
                 daemon::DaemonConfig::for_app(&handle),
                 Some(std::sync::Arc::new(move |outcome| {
@@ -116,27 +119,37 @@ fn main() {
                             "code": outcome.code,
                             "signal": outcome.signal,
                         });
-                        let _ = handle.emit("conduit:daemon-exit", payload);
+                        let _ = exit_handle.emit("conduit:daemon-exit", payload);
+                        // T4b: el daemon se cayó, se reabre el stream de eventos
+                        // con el backoff del cliente gRPC.
+                        grpc::handle_daemon_exit(&exit_handle);
                     }
                 })),
             ));
             app.manage(daemon::DaemonState(manager.clone()));
             app.manage(local_media::MediaGrantState::default());
+            app.manage(grpc::EventStreamState::default());
             if !smoke_mode {
-                std::thread::spawn(move || match manager.start() {
-                    Ok(result) => {
-                        if let Some(pid) = result.get("pid").and_then(Value::as_u64) {
-                            println!("{}", daemon::startup_spawned_log(pid as u32));
-                        } else {
-                            let port = result
-                                .get("port")
-                                .and_then(Value::as_u64)
-                                .unwrap_or(daemon::DEFAULT_PORT as u64)
-                                as u16;
-                            println!("{}", daemon::startup_external_log(port));
+                let stream_handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    match manager.start() {
+                        Ok(result) => {
+                            if let Some(pid) = result.get("pid").and_then(Value::as_u64) {
+                                println!("{}", daemon::startup_spawned_log(pid as u32));
+                            } else {
+                                let port = result
+                                    .get("port")
+                                    .and_then(Value::as_u64)
+                                    .unwrap_or(daemon::DEFAULT_PORT as u64)
+                                    as u16;
+                                println!("{}", daemon::startup_external_log(port));
+                            }
                         }
+                        Err(err) => eprintln!("{}", daemon::startup_error_log(&err)),
                     }
-                    Err(err) => eprintln!("{}", daemon::startup_error_log(&err)),
+                    // Mismo orden que `gui/main.js:888-889`: recién cuando el
+                    // arranque del daemon terminó se abre el stream gRPC.
+                    grpc::start_event_stream(&stream_handle);
                 });
             }
 
@@ -158,6 +171,8 @@ fn main() {
             // Equivalente a `before-quit`/`window-all-closed` de `gui/main.js`:
             // si el shell es dueño del daemon, lo detiene al salir.
             if let RunEvent::Exit = event {
+                // T4b: corta el stream de eventos y sus reintentos.
+                grpc::stop_event_stream(app_handle);
                 if let Some(state) = app_handle.try_state::<daemon::DaemonState>() {
                     state.0.stop();
                 }
