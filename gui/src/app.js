@@ -6,6 +6,7 @@ const state = {
   conversations: [],
   activeConversationId: null,
   activeFilter: 'all',
+  activeAccountId: null,
   accounts: [],
   plugins: [],
   contacts: [],
@@ -263,9 +264,12 @@ function renderConversations() {
   if (state.activeFilter !== 'all') {
     list = list.filter(c => providerKindOf(c) === state.activeFilter);
   }
+  if (state.activeAccountId) {
+    list = list.filter(c => conversationAccountId(c) === state.activeAccountId);
+  }
 
   // Comprobar si hubo cambios reales en orden, previews, títulos o unread_counts antes de tocar el DOM
-  const currentHash = list.map(c => `${c.id}:${c.title}:${c.contact_phone || ''}:${c.last_message_at_unix}:${c.unread_count}:${c.last_message_preview}:${c.left_at_unix || 0}`).join('|') + `|filter:${state.activeFilter}|srv:${state.activeServerId}|active:${state.activeConversationId}`;
+  const currentHash = list.map(c => `${c.id}:${c.title}:${c.contact_phone || ''}:${c.last_message_at_unix}:${c.unread_count}:${c.last_message_preview}:${c.left_at_unix || 0}`).join('|') + `|filter:${state.activeFilter}|acct:${state.activeAccountId}|srv:${state.activeServerId}|active:${state.activeConversationId}`;
   if (currentHash === state.lastConversationsHash) {
     return; // Nada ha cambiado, evitamos reescribir el DOM para que no haya micro-congelamientos
   }
@@ -2418,13 +2422,60 @@ function renderAccountsSidebar() {
       </div>
     `;
     pill.onclick = () => {
-      showView('view-accounts');
+      selectAccountFilter(acc, pill);
     };
+    if (state.activeAccountId === acc.id) pill.classList.add('active');
     el.accountsPills.appendChild(pill);
   });
 
   // Renderizar chips de filtro dinámicos (solo los proveedores con cuenta registrada)
   renderDynamicFilterChips(registeredProviders);
+}
+
+// Cuenta dueña de una conversación: canal activo -> cuenta; si no hay canal,
+// cae a la única cuenta del proveedor cuando es inequívoca.
+function conversationAccountId(conv) {
+  if (!conv) return '';
+  if (conv.account_id) return String(conv.account_id);
+  const channelId = String(conv.active_channel_id || '');
+  if (channelId) {
+    for (const contact of (state.contacts || [])) {
+      const channel = (contact.channels || []).find(ch => ch && ch.id === channelId);
+      if (channel && channel.account_id) return String(channel.account_id);
+    }
+  }
+  const provider = providerKindOf(conv);
+  const sameProvider = (state.accounts || []).filter(acc => providerKey(acc.provider) === provider);
+  if (sameProvider.length === 1) return String(sameProvider[0].id || '');
+  return '';
+}
+
+// Click en la cuenta del rail: filtra los chats de esa cuenta; el click repetido vuelve a "Todas".
+function selectAccountFilter(acc, pill) {
+  const nextId = state.activeAccountId === acc.id ? null : acc.id;
+  state.activeAccountId = nextId;
+  state.activeServerId = null;
+  if (nextId) {
+    setActiveProviderFilter('all');
+    if (typeof setActiveSidebarPill === 'function') setActiveSidebarPill(pill);
+  } else if (typeof setActiveSidebarPill === 'function' && el.tabAllConvs) {
+    setActiveSidebarPill(el.tabAllConvs);
+  }
+  showView('view-chat');
+  renderConversations();
+}
+
+// Cambia el filtro de proveedor y sincroniza las chips del sidebar.
+function setActiveProviderFilter(filter) {
+  state.activeFilter = filter || 'all';
+  const container = document.getElementById('chat-filters-container');
+  if (container && typeof container.querySelectorAll === 'function') {
+    container.querySelectorAll('.filter-chip').forEach(chip => {
+      if (chip && chip.classList) {
+        chip.classList.toggle('active', chip.dataset && chip.dataset.filter === state.activeFilter);
+      }
+    });
+  }
 }
 
 function renderDynamicFilterChips(providers) {
@@ -2713,6 +2764,11 @@ async function loadContacts() {
     renderContactsList();
     renderAccountsSidebar();
     renderAccountsGrid();
+    // La cuenta de una conversación puede resolverse recién ahora (canales del contacto).
+    if (state.activeAccountId) {
+      state.lastConversationsHash = '';
+      renderConversations();
+    }
     if (state.activeConversationId) {
       const activeConv = state.conversations.find(c => c.id === state.activeConversationId);
       if (activeConv) updateChannelSelector(activeConv);
@@ -2858,6 +2914,7 @@ async function startChatWithChannel(contactId, channelId) {
     } else {
       state.conversations.unshift(conv);
     }
+    state.activeAccountId = null;
     renderConversations();
 
     await selectConversation(conv.id);
@@ -5517,8 +5574,11 @@ function setupEventListeners() {
 
   // Vistas
   el.tabAllConvs.addEventListener('click', () => {
+    state.activeAccountId = null;
+    state.activeServerId = null;
     setActiveSidebarPill(el.tabAllConvs);
     showView('view-chat');
+    renderConversations();
   });
 
   el.btnOpenAccounts.addEventListener('click', () => {
@@ -5705,6 +5765,8 @@ function setActiveSidebarPill(pill) {
 }
 
 function showView(viewId) {
+  // Cambiar de vista cierra el drawer de detalles; volver al chat no.
+  if (viewId !== 'view-chat' && state.infoPanel && state.infoPanel.open) closeInfoPanel();
   document.querySelectorAll('.view-panel').forEach(p => p.classList.remove('active'));
   const target = document.getElementById(viewId);
   if (target) target.classList.add('active');

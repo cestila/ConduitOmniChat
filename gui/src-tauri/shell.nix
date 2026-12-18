@@ -46,7 +46,7 @@ pkgs.mkShell {
     protobuf
   ];
 
-  buildInputs = nativeLibs ++ gstPlugins;
+  buildInputs = nativeLibs ++ gstPlugins ++ [ pkgs.glib-networking ];
 
   # pkg-config de webkit2gtk/gtk3/libsoup vive en la salida `dev` de cada paquete.
   PKG_CONFIG_PATH = pkgs.lib.makeSearchPathOutput "dev" "lib/pkgconfig" nativeLibs;
@@ -57,6 +57,10 @@ pkgs.mkShell {
   # WebKitGTK descubre los plugins de MediaRecorder vía esta variable; se arma
   # explícita porque el setup hook de webkit2gtk solo aporta base/good.
   GST_PLUGIN_SYSTEM_PATH_1_0 = pkgs.lib.makeSearchPath "lib/gstreamer-1.0" gstAll;
+
+  # Sin el módulo TLS de glib-networking el webview no carga ningún https
+  # (íconos remotos, avatares de proveedores, previews de enlaces).
+  GIO_EXTRA_MODULES = "${pkgs.glib-networking}/lib/gio/modules";
 
   shellHook = ''
     echo "conduit-tauri-shell listo: $(cargo --version 2>/dev/null || echo 'cargo no disponible')"

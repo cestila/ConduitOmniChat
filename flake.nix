@@ -180,7 +180,8 @@ DESKTOP
           postFixup = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
             wrapProgram $out/bin/conduit-gui-tauri \
               --prefix LD_LIBRARY_PATH : ${tauriLibraryPath} \
-              --prefix GST_PLUGIN_SYSTEM_PATH_1_0 : ${tauriGstPluginPath}
+              --prefix GST_PLUGIN_SYSTEM_PATH_1_0 : ${tauriGstPluginPath} \
+              --prefix GIO_EXTRA_MODULES : ${pkgs.glib-networking}/lib/gio/modules
           '';
 
           meta = with pkgs.lib; {
@@ -245,11 +246,13 @@ DESKTOP
             protobuf
           ];
 
-          buildInputs = tauriNativeLibs ++ tauriGstPlugins;
+          buildInputs = tauriNativeLibs ++ tauriGstPlugins ++ [ pkgs.glib-networking ];
 
           PKG_CONFIG_PATH = tauriPkgConfigPath;
           LD_LIBRARY_PATH = tauriLibraryPath;
           GST_PLUGIN_SYSTEM_PATH_1_0 = tauriGstPluginPath;
+          # Módulo TLS para que el webview cargue https (avatares remotos, previews).
+          GIO_EXTRA_MODULES = "${pkgs.glib-networking}/lib/gio/modules";
 
           shellHook = ''
             echo "conduit-tauri-shell listo: $(cargo --version 2>/dev/null || echo 'cargo no disponible')"
