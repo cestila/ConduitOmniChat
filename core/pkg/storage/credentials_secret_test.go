@@ -146,3 +146,19 @@ func TestDeleteAccountRemovesSecret(t *testing.T) {
 	_, err := db.GetAccountByID(ctx, "acc-1")
 	require.Error(t, err)
 }
+
+// R4-002: si el keyring falla al leer, la cuenta no se devuelve con credenciales vacías.
+func TestGetAccountFailsLoudlyWhenKeyringUnavailable(t *testing.T) {
+	db := newAccountDB(t)
+	ctx := context.Background()
+	db.SetSecretStore(newFakeSecretStore())
+	require.NoError(t, db.SaveAccount(ctx, telegramAccount()))
+	db.SetSecretStore(&fakeSecretStore{values: map[string]string{}})
+	_, err := db.GetAccountByID(ctx, "acc-1")
+	require.Error(t, err)
+	_, err = db.ListAccounts(ctx)
+	require.Error(t, err)
+	db.SetSecretStore(nil)
+	_, err = db.GetAccountByID(ctx, "acc-1")
+	require.Error(t, err)
+}

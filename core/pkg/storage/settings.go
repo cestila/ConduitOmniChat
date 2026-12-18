@@ -81,7 +81,11 @@ func (d *DB) ListAccounts(ctx context.Context) ([]*conduitv1.ProtoAccount, error
 		acc.QrCode = qr
 		acc.StatusMessage = statusMsg
 		acc.Provider = conduitv1.Provider(conduitv1.Provider_value["PROVIDER_"+prov])
-		if parsed, err := decodeCredentials(d.resolveCredentials(acc.Id, creds)); err == nil {
+		resolved, resolveErr := d.resolveCredentials(acc.Id, creds)
+		if resolveErr != nil {
+			return nil, resolveErr
+		}
+		if parsed, err := decodeCredentials(resolved); err == nil {
 			acc.Credentials = parsed
 		}
 		list = append(list, &acc)
@@ -116,15 +120,19 @@ func (d *DB) SaveAccount(ctx context.Context, acc *conduitv1.ProtoAccount) error
 	return err
 }
 
-// DeleteAccount elimina una cuenta registrada y su secreto asociado.
+// DeleteAccount elimina una cuenta registrada y luego su secreto asociado.
+// Primero la fila de SQLite: si esa escritura falla, la cuenta sigue completa
+// con su secreto; un fallo al borrar del keyring sólo deja un secreto huérfano.
 func (d *DB) DeleteAccount(ctx context.Context, id string) error {
+	if _, err := d.conn.ExecContext(ctx, "DELETE FROM accounts WHERE id = ?", id); err != nil {
+		return err
+	}
 	if d.secrets != nil {
 		if err := d.secrets.DeleteSecret(accountSecretKey(id)); err != nil {
 			fmt.Printf("[storage] advertencia borrando credenciales de cuenta %s del keyring: %v\n", id, err)
 		}
 	}
-	_, err := d.conn.ExecContext(ctx, "DELETE FROM accounts WHERE id = ?", id)
-	return err
+	return nil
 }
 
 // UpdateAccountsStatusByProvider actualiza el estado y mensaje de todas las cuentas de un proveedor.
@@ -150,7 +158,11 @@ func (d *DB) GetAccountByID(ctx context.Context, id string) (*conduitv1.ProtoAcc
 	acc.QrCode = qr
 	acc.StatusMessage = statusMsg
 	acc.Provider = conduitv1.Provider(conduitv1.Provider_value["PROVIDER_"+prov])
-	if parsed, err := decodeCredentials(d.resolveCredentials(acc.Id, creds)); err == nil {
+	resolved, resolveErr := d.resolveCredentials(acc.Id, creds)
+	if resolveErr != nil {
+		return nil, resolveErr
+	}
+	if parsed, err := decodeCredentials(resolved); err == nil {
 		acc.Credentials = parsed
 	}
 	return &acc, nil

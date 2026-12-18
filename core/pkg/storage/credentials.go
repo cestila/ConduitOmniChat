@@ -40,20 +40,20 @@ func (d *DB) storeCredentials(accountID, credsJSON string) string {
 }
 
 // resolveCredentials devuelve el JSON de credenciales venga de SQLite o del keyring.
-func (d *DB) resolveCredentials(accountID, stored string) string {
+// Un fallo del keyring es un error explícito: devolver credenciales vacías haría
+// que la cuenta se intente conectar sin datos y fallen todas las autenticaciones.
+func (d *DB) resolveCredentials(accountID, stored string) (string, error) {
 	if stored != keyringMarker {
-		return stored
+		return stored, nil
 	}
 	if d.secrets == nil {
-		fmt.Printf("[storage] credenciales de cuenta %s en keyring pero no hay keyring disponible\n", accountID)
-		return ""
+		return "", fmt.Errorf("las credenciales de la cuenta %s viven en el keyring del SO y el keyring no está disponible", accountID)
 	}
 	secret, err := d.secrets.GetSecret(accountSecretKey(accountID))
 	if err != nil {
-		fmt.Printf("[storage] advertencia leyendo credenciales de cuenta %s del keyring: %v\n", accountID, err)
-		return ""
+		return "", fmt.Errorf("no se pudieron leer las credenciales de la cuenta %s del keyring: %w", accountID, err)
 	}
-	return secret
+	return secret, nil
 }
 
 // MigrateAccountSecrets mueve al keyring las credenciales que quedaron en texto plano

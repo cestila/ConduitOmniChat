@@ -308,14 +308,7 @@ func (d *DB) migrateContactChannelsAccountID() error {
 	}
 	rows.Close()
 	if !hasAccountID {
-		tx, err := d.conn.Begin()
-		if err != nil {
-			return err
-		}
-		defer func() { _ = tx.Rollback() }()
-
-		stmts := []string{
-			`CREATE TABLE contact_channels_new (
+		if err := d.rebuildContactChannels(`CREATE TABLE contact_channels_new (
 			id TEXT PRIMARY KEY,
 			contact_id TEXT REFERENCES contacts(id) ON DELETE CASCADE,
 			provider TEXT NOT NULL,
@@ -327,16 +320,8 @@ func (d *DB) migrateContactChannelsAccountID() error {
 			UNIQUE(provider, account_id, remote_id)
 		);`,
 			`INSERT INTO contact_channels_new (id, contact_id, provider, account_id, remote_id, handle, is_preferred, metadata)
-		 SELECT id, contact_id, provider, '', remote_id, handle, is_preferred, metadata FROM contact_channels;`,
-			`DROP TABLE contact_channels;`,
-			`ALTER TABLE contact_channels_new RENAME TO contact_channels;`,
-		}
-		for _, stmt := range stmts {
-			if _, err := tx.Exec(stmt); err != nil {
-				return err
-			}
-		}
-		if err := tx.Commit(); err != nil {
+		 SELECT id, CASE WHEN contact_id IN (SELECT id FROM contacts) THEN contact_id ELSE NULL END,
+		        provider, '', remote_id, handle, is_preferred, metadata FROM contact_channels;`); err != nil {
 			return err
 		}
 	}
@@ -368,13 +353,7 @@ func (d *DB) migrateContactChannelsNullableContactID() error {
 	if !notNull {
 		return nil
 	}
-	tx, err := d.conn.Begin()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	stmts := []string{
-		`CREATE TABLE contact_channels_new (
+	return d.rebuildContactChannels(`CREATE TABLE contact_channels_new (
 		id TEXT PRIMARY KEY,
 		contact_id TEXT REFERENCES contacts(id) ON DELETE CASCADE,
 		provider TEXT NOT NULL,
@@ -386,12 +365,41 @@ func (d *DB) migrateContactChannelsNullableContactID() error {
 		UNIQUE(provider, account_id, remote_id)
 	);`,
 		`INSERT INTO contact_channels_new (id, contact_id, provider, account_id, remote_id, handle, is_preferred, metadata)
-	 SELECT id, nullif(contact_id, ''), provider, account_id, remote_id, handle, is_preferred, metadata FROM contact_channels;`,
+	 SELECT id,
+	        CASE WHEN contact_id IN (SELECT id FROM contacts) THEN contact_id ELSE NULL END,
+	        provider, account_id, remote_id, handle, is_preferred, metadata
+	 FROM contact_channels;`)
+}
+
+// rebuildContactChannels recrea contact_channels en una conexión dedicada con
+// foreign_keys desactivado: DROP TABLE sobre una tabla referenciada por messages
+// y conversations dispararía borrados en cascada o fallaría con FK activo. Las
+// filas cuyo contact_id apunta a un contacto inexistente quedan con NULL.
+func (d *DB) rebuildContactChannels(createStmt, copyStmt string) error {
+	ctx := context.Background()
+	conn, err := d.conn.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+
+	if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys = OFF;"); err != nil {
+		return err
+	}
+	defer func() { _, _ = conn.ExecContext(ctx, "PRAGMA foreign_keys = ON;") }()
+
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, stmt := range []string{
+		createStmt,
+		copyStmt,
 		`DROP TABLE contact_channels;`,
 		`ALTER TABLE contact_channels_new RENAME TO contact_channels;`,
-	}
-	for _, stmt := range stmts {
-		if _, err := tx.Exec(stmt); err != nil {
+	} {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
 			return err
 		}
 	}
