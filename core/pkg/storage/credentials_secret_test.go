@@ -12,8 +12,9 @@ import (
 )
 
 type fakeSecretStore struct {
-	values map[string]string
-	failOn string
+	values       map[string]string
+	failOn       string
+	failDeleteOn string
 }
 
 func newFakeSecretStore() *fakeSecretStore {
@@ -37,6 +38,9 @@ func (f *fakeSecretStore) GetSecret(key string) (string, error) {
 }
 
 func (f *fakeSecretStore) DeleteSecret(key string) error {
+	if f.failDeleteOn == key {
+		return errors.New("keyring no disponible")
+	}
 	delete(f.values, key)
 	return nil
 }
@@ -161,4 +165,20 @@ func TestGetAccountFailsLoudlyWhenKeyringUnavailable(t *testing.T) {
 	db.SetSecretStore(nil)
 	_, err = db.GetAccountByID(ctx, "acc-1")
 	require.Error(t, err)
+}
+
+// R4-003: si el borrado del secreto falla, DeleteAccount lo informa en vez de callarlo.
+func TestDeleteAccountSurfacesKeyringDeleteFailure(t *testing.T) {
+	db := newAccountDB(t)
+	ctx := context.Background()
+	store := newFakeSecretStore()
+	db.SetSecretStore(store)
+	require.NoError(t, db.SaveAccount(ctx, telegramAccount()))
+	store.failDeleteOn = accountSecretKey("acc-1")
+
+	err := db.DeleteAccount(ctx, "acc-1")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "keyring")
+	_, getErr := db.GetAccountByID(ctx, "acc-1")
+	require.Error(t, getErr, "la cuenta ya no debe existir en SQLite")
 }
