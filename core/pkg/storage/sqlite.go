@@ -17,6 +17,9 @@ import (
 // DB envuelve la conexión a la base de datos SQLite.
 type DB struct {
 	conn *sql.DB
+	// secrets guarda las credenciales de las cuentas fuera de SQLite (keyring del SO).
+	// nil = fallback: las credenciales quedan en la columna accounts.credentials.
+	secrets SecretStore
 }
 
 // NewDB inicializa o abre la base de datos SQLite y ejecuta las migraciones DDL.

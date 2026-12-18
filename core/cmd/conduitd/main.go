@@ -18,6 +18,7 @@ import (
 	"github.com/cestila/ConduitOmniChat/core/pkg/domain"
 	"github.com/cestila/ConduitOmniChat/core/pkg/eventbus"
 	"github.com/cestila/ConduitOmniChat/core/pkg/identity"
+	"github.com/cestila/ConduitOmniChat/core/pkg/keyring"
 	"github.com/cestila/ConduitOmniChat/core/pkg/plugininstall"
 	"github.com/cestila/ConduitOmniChat/core/pkg/pluginmgr"
 	"github.com/cestila/ConduitOmniChat/core/pkg/rpc"
@@ -77,6 +78,20 @@ func main() {
 	}
 	defer db.Close()
 	fmt.Printf("📦 Base de datos SQLite activa en: %s\n", dbPath)
+
+	// Credenciales de cuentas en el keyring del SO cuando está disponible; si no,
+	// quedan en SQLite (entornos sin servicio de secretos, servidores headless).
+	if km := keyring.NewKeyringManager(); km.Available() {
+		db.SetSecretStore(km)
+		migrated, err := db.MigrateAccountSecrets(context.Background())
+		if err != nil {
+			fmt.Printf("⚠️ keyring: error migrando credenciales: %v\n", err)
+		} else if migrated > 0 {
+			fmt.Printf("🔐 Credenciales de %d cuenta(s) movidas al keyring del SO\n", migrated)
+		}
+	} else {
+		fmt.Println("⚠️ Keyring del SO no disponible: las credenciales de cuentas quedan en SQLite")
+	}
 
 	// Inicializar Event Bus
 	bus := eventbus.NewBus()

@@ -81,7 +81,7 @@ func (d *DB) ListAccounts(ctx context.Context) ([]*conduitv1.ProtoAccount, error
 		acc.QrCode = qr
 		acc.StatusMessage = statusMsg
 		acc.Provider = conduitv1.Provider(conduitv1.Provider_value["PROVIDER_"+prov])
-		if parsed, err := decodeCredentials(creds); err == nil {
+		if parsed, err := decodeCredentials(d.resolveCredentials(acc.Id, creds)); err == nil {
 			acc.Credentials = parsed
 		}
 		list = append(list, &acc)
@@ -111,12 +111,18 @@ func (d *DB) SaveAccount(ctx context.Context, acc *conduitv1.ProtoAccount) error
 	if err != nil {
 		return err
 	}
+	creds = d.storeCredentials(acc.Id, creds)
 	_, err = d.conn.ExecContext(ctx, query, acc.Id, provStr, acc.Label, acc.Identifier, acc.Status, acc.QrCode, creds, acc.StatusMessage)
 	return err
 }
 
-// DeleteAccount elimina una cuenta registrada.
+// DeleteAccount elimina una cuenta registrada y su secreto asociado.
 func (d *DB) DeleteAccount(ctx context.Context, id string) error {
+	if d.secrets != nil {
+		if err := d.secrets.DeleteSecret(accountSecretKey(id)); err != nil {
+			fmt.Printf("[storage] advertencia borrando credenciales de cuenta %s del keyring: %v\n", id, err)
+		}
+	}
 	_, err := d.conn.ExecContext(ctx, "DELETE FROM accounts WHERE id = ?", id)
 	return err
 }
@@ -144,7 +150,7 @@ func (d *DB) GetAccountByID(ctx context.Context, id string) (*conduitv1.ProtoAcc
 	acc.QrCode = qr
 	acc.StatusMessage = statusMsg
 	acc.Provider = conduitv1.Provider(conduitv1.Provider_value["PROVIDER_"+prov])
-	if parsed, err := decodeCredentials(creds); err == nil {
+	if parsed, err := decodeCredentials(d.resolveCredentials(acc.Id, creds)); err == nil {
 		acc.Credentials = parsed
 	}
 	return &acc, nil
