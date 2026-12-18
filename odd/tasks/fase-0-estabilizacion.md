@@ -36,11 +36,11 @@ Test runners: `cd core && go test ./...`, `cd sdk && go test ./...`, `cd gui && 
 
 - [x] **T1** (S1) | Route: inline | Core storage: `PRAGMA foreign_keys = ON` (canales sin contacto con `contact_id` NULL), limpieza de adjuntos/reacciones/archivos y recálculo de `last_message_at` en borrado, tests | Commit: ver L3
 - [x] **T2** (S2) | Route: inline | Core keyring: `SecretStore` en `storage`, `accounts.credentials` guarda marcador `keyring:v1` y el JSON vive en el keyring del SO; `MigrateAccountSecrets` migra bases existentes; fallback a SQLite si el keyring no está disponible; wiring en `cmd/conduitd/main.go`; tests | Commit: ver L4
-- [ ] **T3** (S3) | Route: pendiente | Core + GUI: `LeaveGroup` para no-admin
+- [x] **T3** (S3) | Route: inline | Core: `LeaveGroup` no exige rol owner/admin (`resolveGroupAdminTarget` recibe `requireAdmin`); capability `group_admin` sigue obligatoria. GUI: `leaveGroupGate` propio, sección de admin muestra sólo "Salir del grupo" a un member; tests core+GUI | Commit: ver L5
 - [ ] **T4** (S4) | Route: pendiente | Core RPC: reacciones, `FindMessageByID`, `GetPinnedMessagesByConversation`, FTS5 escaping, hot-toggle de `TogglePlugin`
 - [ ] **T5** (S5) | Route: pendiente | Plugin Telegram: `DeleteMessage`, `ClickButton`, `byID`, `rememberEntities`, `updates.Manager` y reconexión
 - [ ] **T6** (S6) | Route: pendiente | Plugin WhatsApp: `Pairing: true`, `qrChan`, `ButtonsMessage`, `IsFromMe`
-- [ ] **T7** (S7) | Route: pendiente | GUI: `renderAccountsPills`, listeners duplicados, `state.isSearching`, `btn-open-map`, `#daemon-status-indicator`, textos Electron
+- [x] **T7** (S7) | Route: inline | GUI: B9 `renderAccountsPills`→`renderAccountsSidebar`; B17 bloque duplicado de listeners eliminado; B18 `state.isSearching` + `openSearchResult` con scroll y resaltado; B19 `btn-open-map` usa `openExternalLink`, `#daemon-status-indicator` reinicia conduitd con confirmación, textos "Electron"→Tauri | Commit: ver L5
 - [ ] **T8** (S8) | Route: pendiente | Docs: `ARCHITECTURE.md` y `NIXOS.md` a Tauri v2
 - [ ] **T9** (S9) | Route: pendiente | Verificación completa y slices de commit
 
@@ -48,5 +48,6 @@ Test runners: `cd core && go test ./...`, `cd sdk && go test ./...`, `cd gui && 
 
 - **L1** — Pedido original del usuario: "en @ConduitOmniChat/docs/FEATURE_AUDIT_AND_ROADMAP.md tenemos unas mejoras para implementar y algunos arreglos queres que empecemos"
 - **L2** — Decisión de arranque: el usuario eligió "Fase 0 completa (8 tickets, 4 módulos)" — todo el backlog P0 de estabilización de `docs/FEATURE_AUDIT_AND_ROADMAP.md` §6 Fase 0, en slices revisables.
+- **L5** — T3+T7: los writers `gentle-ai-worker` no arrancan en este workspace multi-repo ("Writer bootstrap requires the original safe project root" / "Writer repository preparation was unavailable"); se reporta la delegación como no disponible y el trabajo se hace inline. Commit conjunto porque ambos slices tocan `gui/src/app.js`.
 - **L4** — T2: `storage.SecretStore` (interfaz) implementado por `keyring.KeyringManager`; `DB.SetSecretStore` se llama en `main.go` solo si `Available()` responde. Si el keyring falla al guardar, la credencial queda en SQLite como fallback con advertencia en log (no se pierde la cuenta). Riesgo de seguridad: commit propio.
 - **L3** — T1: activar `foreign_keys = ON` exigió hacer nullable `contact_channels.contact_id` (los grupos/temas usaban `''` como "sin contacto", que la FK rechaza) con migración de rebuild; se escriben NULL y el dominio sigue leyendo `''`. El fallback de canal de `SendMessage` ya no inventa un contacto inexistente. Los tests que insertaban referencias colgantes se corrigieron. `DeleteMessage` ahora borra fila + adjuntos/reacciones en cascada, borra archivos locales, pone NULL en `reply_to_message_id` de las respuestas y recalcula `last_message_at`.

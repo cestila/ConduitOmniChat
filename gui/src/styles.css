@@ -3923,3 +3923,16 @@ body.compact-mode .msg-avatar {
 .msg-sender-link:focus-visible {
   text-decoration: underline;
 }
+
+/* B18: resaltado temporal del mensaje encontrado desde la búsqueda */
+.message-row.msg-search-highlight {
+  animation: msg-search-highlight-fade 2.5s ease-out;
+  outline: 2px solid var(--accent, #3b82f6);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+@keyframes msg-search-highlight-fade {
+  0%, 60% { background-color: color-mix(in srgb, var(--accent, #3b82f6) 22%, transparent); }
+  100% { background-color: transparent; }
+}

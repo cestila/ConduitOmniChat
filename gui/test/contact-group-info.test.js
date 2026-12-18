@@ -342,13 +342,37 @@ async function run() {
     await tick();
   };
 
-  // ---------- 10. S1: el rol propio decide si se ofrecen las acciones ----------
+  // ---------- 10. S1/S3: el rol propio decide qué acciones se ofrecen ----------
   await openGroupPanel({ self_role: 'member' });
   const memberRoleHtml = body.innerHTML;
-  check('con rol member no se ofrece ninguna acción de admin',
-    !memberRoleHtml.includes('data-admin-action=') && !memberRoleHtml.includes('data-member-action='), memberRoleHtml.slice(0, 300));
-  check('con rol member el panel explica que hace falta ser admin',
+  check('con rol member no se ofrecen acciones de admin de miembros',
+    !memberRoleHtml.includes('data-admin-action="add"') && !memberRoleHtml.includes('data-member-action='), memberRoleHtml.slice(0, 300));
+  check('con rol member el panel explica que administrar exige ser admin',
     /data-admin-gate-reason/.test(memberRoleHtml) && /administrador/i.test(memberRoleHtml), memberRoleHtml.slice(0, 400));
+  check('con rol member se ofrece salir del grupo',
+    memberRoleHtml.includes('data-admin-action="leave"'), memberRoleHtml.slice(0, 400));
+
+  // S3: un miembro normal puede salir del grupo.
+  const memberLeaveBefore = app.calls.leaveGroup.length;
+  app.requestLeaveGroup();
+  const memberLeaveConfirm = body.innerHTML;
+  check('un miembro normal abre la confirmación de salir',
+    app.calls.leaveGroup.length === memberLeaveBefore && memberLeaveConfirm.includes('data-info-confirm="leave"'), memberLeaveConfirm.slice(0, 400));
+  fixtures.leaveGroup = async () => ({
+    conversation: { id: 'conv-group', title: 'Equipo Conduit', is_group: true, left_at_unix: 1700000400 },
+    participants: [], description: '', member_count: 0, self_role: 'unknown',
+    group_info_available: true, refresh_error: '',
+  });
+  await app.confirmInfoAction();
+  check('un miembro normal confirma y llama LeaveGroup una vez',
+    app.calls.leaveGroup.length === memberLeaveBefore + 1 && app.calls.leaveGroup[app.calls.leaveGroup.length - 1] === 'conv-group',
+    JSON.stringify(app.calls.leaveGroup));
+  delete fixtures.leaveGroup;
+  // Restaurar el estado del grupo para las secciones siguientes.
+  app.state.infoPanel.confirm = null;
+  app.state.conversations.find(c => c.id === 'conv-group').left_at_unix = 0;
+  app.state.details && app.state.details['conv-group'];
+  await openGroupPanel({ self_role: 'admin' });
 
   await openGroupPanel({ self_role: 'admin' });
   const adminRoleHtml = body.innerHTML;

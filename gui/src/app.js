@@ -1,5 +1,5 @@
 // Conduit GUI Application Client Logic
-// Bridges Electron UI with conduitd via gRPC preload API
+// Bridges the Tauri webview UI with conduitd via the gRPC shell API
 
 const state = {
   appStartTime: 0,
@@ -210,7 +210,7 @@ async function checkDaemonStatus() {
 
       if (el.settingDaemonInfoText) {
         if (daemonInfo && daemonInfo.isOwned) {
-          el.settingDaemonInfoText.textContent = `Gestionado automáticamente por Electron como Sidecar (PID ${daemonInfo.pid}, Puerto ${daemonInfo.port || 50051}).`;
+          el.settingDaemonInfoText.textContent = `Gestionado automáticamente por Tauri como Sidecar (PID ${daemonInfo.pid}, Puerto ${daemonInfo.port || 50051}).`;
         } else if (daemonInfo && daemonInfo.isRunning) {
           el.settingDaemonInfoText.textContent = `Conectado a demonio externo en 127.0.0.1:${daemonInfo.port || 50051}.`;
         } else {
@@ -1349,7 +1349,7 @@ function appendMessageBubble(msg) {
         <div class="location-header"><i class="fa-solid fa-location-dot"></i> ${escapeHTML(msg.location.title || 'Ubicación')}</div>
         ${msg.location.address ? `<div class="location-address">${escapeHTML(msg.location.address)}</div>` : ''}
         <div class="location-coords">${lat.toFixed(6)}, ${lon.toFixed(6)}</div>
-        <a class="btn-open-map" href="${escapeHTML(mapURL)}" target="_blank" data-url="${escapeHTML(mapURL)}">
+        <a class="btn-open-map" href="${escapeHTML(mapURL)}" onclick="openExternalLink(event, '${escapeHTML(mapURL)}')" data-url="${escapeHTML(mapURL)}">
           <span>Ver en mapa</span> <i class="fa-solid fa-arrow-up-right-from-square"></i>
         </a>
       </div>
@@ -2193,7 +2193,7 @@ function renderPendingAttachments() {
   state.pendingAttachments.forEach(att => container.appendChild(buildAttachmentChip(att)));
 }
 
-// Electron 33 removed File.path: the renderer must resolve it through webUtils.
+// The desktop shell removed File.path: the renderer must resolve it through webUtils.
 function resolveFilePath(file) {
   if (!file) return '';
   try {
@@ -2762,7 +2762,7 @@ window.connectAccount = async (id) => {
         state.accounts[idx] = res.account;
       }
       renderAccountsGrid();
-      renderAccountsPills();
+      renderAccountsSidebar();
     }
     await loadAccounts();
     await loadConversations();
@@ -3187,6 +3187,20 @@ function groupAdminGate(conv, details) {
   return { allowed: true, provider, directory, selfRole, reason: '' };
 }
 
+// S3: salir del grupo es un derecho de cualquier miembro, no exige rol owner/admin.
+function leaveGroupGate(conv, details) {
+  const info = details || {};
+  const provider = groupProviderId(conv, info);
+  const capabilities = providerCapabilities(provider);
+  if (conversationLeftState(conv, info)) {
+    return { allowed: false, provider, reason: 'Ya no sos miembro de este grupo.' };
+  }
+  if (capabilities.indexOf(GROUP_ADMIN_CAPABILITY) < 0) {
+    return { allowed: false, provider, reason: `El plugin "${provider}" no admite salir del grupo.` };
+  }
+  return { allowed: true, provider, reason: '' };
+}
+
 // Candidatos desde los contactos guardados con canal del mismo proveedor y cuenta.
 function savedGroupCandidates(conv, details) {
   const provider = safeProviderId(groupProviderId(conv, details));
@@ -3325,11 +3339,12 @@ function renderInfoConfirm(conv, details) {
 
 function renderGroupAdminSection(conv, details, gate) {
   const picker = state.infoPanel.addMember;
-  if (!gate.allowed) {
+  const leave = leaveGroupGate(conv, details);
+  if (!gate.allowed && !leave.allowed) {
     return `
       <div class="info-section info-admin-section">
         <h5 class="info-section-title">Administración</h5>
-        <p class="info-notice info-notice-warning" data-admin-gate-reason><i class="fa-solid fa-lock"></i> ${escapeHTML(gate.reason)}</p>
+        <p class="info-notice info-notice-warning" data-admin-gate-reason><i class="fa-solid fa-lock"></i> ${escapeHTML(gate.reason || leave.reason)}</p>
       </div>`;
   }
   const notices = [];
@@ -3344,11 +3359,12 @@ function renderGroupAdminSection(conv, details, gate) {
       <h5 class="info-section-title">Administración</h5>
       ${notices.join('')}
       ${renderInfoConfirm(conv, details)}
+      ${gate.allowed ? '' : `<p class="info-notice info-notice-warning" data-admin-gate-reason><i class="fa-solid fa-lock"></i> ${escapeHTML(gate.reason)}</p>`}
       <div class="info-admin-actions">
-        <button type="button" class="btn-card btn-secondary info-admin-action" id="btn-add-group-member" data-admin-action="add" onclick="toggleAddMemberPicker()"><i class="fa-solid fa-user-plus"></i> Agregar miembro</button>
+        ${gate.allowed ? '<button type="button" class="btn-card btn-secondary info-admin-action" id="btn-add-group-member" data-admin-action="add" onclick="toggleAddMemberPicker()"><i class="fa-solid fa-user-plus"></i> Agregar miembro</button>' : ''}
         <button type="button" class="btn-card btn-danger info-admin-action" id="btn-leave-group" data-admin-action="leave" onclick="requestLeaveGroup()"><i class="fa-solid fa-right-from-bracket"></i> Salir del grupo</button>
       </div>
-      ${picker.open ? renderAddMemberPicker(conv, details, gate) : ''}
+      ${gate.allowed && picker.open ? renderAddMemberPicker(conv, details, gate) : ''}
     </div>`;
 }
 
@@ -3481,7 +3497,7 @@ function groupPanelContext() {
   const conversationId = state.infoPanel.conversationId;
   const conv = findConversationById(conversationId);
   const details = state.infoPanel.details[conversationId] || null;
-  return { conversationId, conv, details, gate: groupAdminGate(conv, details) };
+  return { conversationId, conv, details, gate: groupAdminGate(conv, details), leave: leaveGroupGate(conv, details) };
 }
 
 // S2: el directorio es opcional; su ausencia o fallo nunca rompe el selector.
@@ -3636,7 +3652,7 @@ function requestRemoveGroupMember(remoteId) {
 // S3: salir del grupo también pide confirmación y nombra el grupo.
 function requestLeaveGroup() {
   const ctx = groupPanelContext();
-  if (!ctx.conv || !ctx.gate.allowed) return;
+  if (!ctx.conv || !ctx.leave.allowed) return;
   state.infoPanel.actionError = '';
   state.infoPanel.addMember.open = false;
   state.infoPanel.confirm = { action: 'leave', remoteId: '', name: '' };
@@ -3655,7 +3671,7 @@ async function confirmInfoAction() {
   if (confirm.action === 'remove') return removeGroupMember(confirm.remoteId);
   if (confirm.action !== 'leave') return null;
   const ctx = groupPanelContext();
-  if (!ctx.conv || !ctx.gate.allowed) return null;
+  if (!ctx.conv || !ctx.leave.allowed) return null;
   return runGroupAdminMutation(ctx.conversationId, () => window.conduitAPI.leaveGroup(ctx.conversationId));
 }
 
@@ -4834,7 +4850,7 @@ function handleDesktopNotification(msg, isHistorical) {
     }
   }
 
-  // Notificación nativa de escritorio vía Electron
+  // Notificación nativa de escritorio vía el shell Tauri
   if (window.conduitAPI && typeof window.conduitAPI.showNotification === 'function') {
     window.conduitAPI.showNotification(payload).catch(() => {});
   }
@@ -4846,11 +4862,13 @@ function handleSearch(q) {
   clearTimeout(searchDebounce);
   const query = (q || '').trim();
   if (!query) {
+    state.isSearching = false;
     el.searchClearBtn.classList.add('hidden');
     state.lastConversationsHash = '';
     loadConversations();
     return;
   }
+  state.isSearching = true;
   el.searchClearBtn.classList.remove('hidden');
 
   searchDebounce = setTimeout(async () => {
@@ -4877,6 +4895,20 @@ function handleSearch(q) {
     }
   }, 300);
 }
+
+// B18: abre el chat del resultado y resalta el mensaje encontrado.
+window.openSearchResult = async (conversationId, messageId) => {
+  if (!conversationId) return;
+  await selectConversation(conversationId);
+  if (!messageId || !el.messagesContainer) return;
+  const row = el.messagesContainer.querySelector(`.message-row[data-msg-id="${messageId}"]`);
+  if (!row) return;
+  if (typeof row.scrollIntoView === 'function') {
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  row.classList.add('msg-search-highlight');
+  setTimeout(() => row.classList.remove('msg-search-highlight'), 2500);
+};
 
 function renderSearchResults(matchedChats, matchedMsgs, query) {
   el.conversationList.innerHTML = '';
@@ -4916,7 +4948,7 @@ function renderSearchResults(matchedChats, matchedMsgs, query) {
     msgs.forEach(m => {
       const item = document.createElement('div');
       item.className = 'conversation-item search-msg-item';
-      item.onclick = () => selectConversation(m.conversation_id);
+      item.onclick = () => window.openSearchResult(m.conversation_id, m.id);
 
       const conv = (state.conversations || []).find(c => c.id === m.conversation_id);
       const convTitle = (conv && (conv.title || conv.server_name)) || m.sender_name || 'Conversación';
@@ -5384,47 +5416,6 @@ function setupEmojiPicker() {
     }
   });
 
-  const btnDismissBanner = document.getElementById('btn-dismiss-connection-banner');
-  if (btnDismissBanner) {
-    btnDismissBanner.addEventListener('click', hideConnectionBanner);
-  }
-  const btnRenameContact = document.getElementById('btn-rename-contact');
-  const renameForm = document.getElementById('rename-contact-form');
-  const renameInput = document.getElementById('rename-contact-input');
-  const btnCancelRename = document.getElementById('btn-cancel-rename-contact');
-  if (btnRenameContact && renameForm && renameInput) {
-    btnRenameContact.addEventListener('click', () => {
-      const conv = state.conversations.find(c => c.id === state.activeConversationId);
-      renameInput.value = conv && conv.title ? conv.title : '';
-      renameForm.classList.remove('hidden');
-      renameInput.focus();
-    });
-  }
-  if (btnCancelRename && renameForm) {
-    btnCancelRename.addEventListener('click', () => {
-      renameForm.classList.add('hidden');
-    });
-  }
-  if (renameForm && renameInput) {
-    renameForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const newName = renameInput.value.trim();
-      const conv = state.conversations.find(c => c.id === state.activeConversationId);
-      if (!newName || !conv || !conv.contact_id || !window.conduitAPI?.renameContact) return;
-      try {
-        const updated = await window.conduitAPI.renameContact(conv.contact_id, newName);
-        const finalName = (updated && updated.display_name) ? updated.display_name : newName;
-        conv.title = finalName;
-        el.activeChatTitle.textContent = formatConversationTitle(conv);
-        renameForm.classList.add('hidden');
-        state.lastConversationsHash = '';
-        renderConversations();
-      } catch (err) {
-        showConnectionBanner(`No se pudo renombrar el contacto: ${err.message || err}`);
-      }
-    });
-  }
-
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (state.infoPanel.open) {
@@ -5571,6 +5562,24 @@ function setupEventListeners() {
       const ok = confirm('¿Deseas reiniciar la aplicación y el demonio conduitd?');
       if (ok && window.conduitAPI.restartApp) {
         await window.conduitAPI.restartApp();
+      }
+    });
+  }
+
+  if (el.daemonStatusIndicator) {
+    el.daemonStatusIndicator.addEventListener('click', async () => {
+      if (!window.conduitAPI || !window.conduitAPI.restartDaemon) return;
+      if (!confirm('¿Reiniciar el demonio conduitd?')) return;
+      try {
+        const res = await window.conduitAPI.restartDaemon();
+        if (res && res.success) {
+          await checkDaemonStatus();
+          await loadConversations();
+        } else {
+          showConnectionBanner('Error al reiniciar conduitd: ' + (res ? res.error : 'desconocido'));
+        }
+      } catch (err) {
+        showConnectionBanner('Error al reiniciar conduitd: ' + (err.message || err));
       }
     });
   }

@@ -121,15 +121,19 @@ func groupAdminMutations() []groupAdminMutation {
 				Role:           "member",
 			})
 		}},
-		{"LeaveGroup", func(srv *Server, ctx context.Context) (*conduitv1.GetConversationDetailsResponse, error) {
-			return srv.LeaveGroup(ctx, &conduitv1.LeaveGroupRequest{ConversationId: groupAdminConversationID})
-		}},
 	}
+}
+
+// leaveGroupMutation es la salida del grupo: la permite cualquier miembro, no sólo admin.
+func leaveGroupMutation() groupAdminMutation {
+	return groupAdminMutation{"LeaveGroup", func(srv *Server, ctx context.Context) (*conduitv1.GetConversationDetailsResponse, error) {
+		return srv.LeaveGroup(ctx, &conduitv1.LeaveGroupRequest{ConversationId: groupAdminConversationID})
+	}}
 }
 
 // S1/S5: sin la capability group_admin ninguna mutación llega al plugin.
 func TestGroupAdminMutationsRequireGroupAdminCapability(t *testing.T) {
-	for _, mutation := range groupAdminMutations() {
+	for _, mutation := range append(groupAdminMutations(), leaveGroupMutation()) {
 		t.Run(mutation.name, func(t *testing.T) {
 			fixture := newGroupAdminFixture(t, domain.RoleOwner, pluginsdk.CapabilityGroupInfo)
 			_, err := mutation.call(fixture.srv, fixture.ctx)
@@ -159,6 +163,26 @@ func TestGroupAdminMutationsRequireAdminRole(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// S3: un miembro normal no puede administrar miembros, pero sí salir del grupo.
+func TestLeaveGroupAllowedForPlainMember(t *testing.T) {
+	fixture := newGroupAdminFixture(t, domain.RoleMember, pluginsdk.CapabilityGroupAdmin, pluginsdk.CapabilityGroupInfo)
+
+	_, err := fixture.srv.LeaveGroup(fixture.ctx, &conduitv1.LeaveGroupRequest{ConversationId: groupAdminConversationID})
+	if err != nil {
+		t.Fatalf("un miembro normal debía poder salir del grupo, obtuvo %v", err)
+	}
+	if fixture.client.adminCalls != 1 {
+		t.Fatalf("se esperaba una llamada al plugin, obtuvo %d", fixture.client.adminCalls)
+	}
+	if fixture.client.lastAdminReq.GetOp() != conduitv1.GroupAdminOp_GROUP_ADMIN_OP_LEAVE {
+		t.Fatalf("operación enviada = %v, se esperaba LEAVE", fixture.client.lastAdminReq.GetOp())
+	}
+	_, left, err := fixture.db.ConversationLeftAt(fixture.ctx, groupAdminConversationID)
+	if err != nil || !left {
+		t.Fatalf("la conversación debía quedar marcada como salida (left=%v, err=%v)", left, err)
 	}
 }
 

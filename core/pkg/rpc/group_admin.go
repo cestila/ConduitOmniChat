@@ -75,7 +75,9 @@ func (s *Server) LeaveGroup(ctx context.Context, req *conduitv1.LeaveGroupReques
 // el nombre que eligió el usuario al agregar a alguien: el proveedor no lo impone, así
 // que sólo se usa como respaldo cuando su snapshot no trae nombre para ese miembro.
 func (s *Server) applyGroupAdmin(ctx context.Context, conversationID string, op conduitv1.GroupAdminOp, remoteID, displayName string) (*conduitv1.GetConversationDetailsResponse, error) {
-	target, err := s.resolveGroupAdminTarget(ctx, conversationID)
+	// Salir del grupo es un derecho de cualquier miembro; administrar miembros exige owner/admin.
+	requireAdmin := op != conduitv1.GroupAdminOp_GROUP_ADMIN_OP_LEAVE
+	target, err := s.resolveGroupAdminTarget(ctx, conversationID, requireAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +140,7 @@ func (s *Server) applyGroupLeave(ctx context.Context, target *groupAdminTarget, 
 // resolveGroupAdminTarget impone el gate de S1/S5 antes de cualquier llamada al
 // proveedor: la conversación tiene que ser un grupo, el plugin declarar group_admin y
 // el rol propio ser owner/admin según el snapshot persistido.
-func (s *Server) resolveGroupAdminTarget(ctx context.Context, conversationID string) (*groupAdminTarget, error) {
+func (s *Server) resolveGroupAdminTarget(ctx context.Context, conversationID string, requireAdmin bool) (*groupAdminTarget, error) {
 	conversationID = strings.TrimSpace(conversationID)
 	if conversationID == "" {
 		return nil, status.Error(codes.InvalidArgument, "conversation_id es obligatorio")
@@ -164,12 +166,14 @@ func (s *Server) resolveGroupAdminTarget(ctx context.Context, conversationID str
 		return nil, status.Errorf(codes.FailedPrecondition, "el plugin %q no admite administrar miembros de grupos", provider)
 	}
 
-	role, err := s.selfGroupRole(ctx, conversationID)
-	if err != nil {
-		return nil, status.Error(codes.Internal, fmt.Sprintf("no se pudieron leer los participantes: %v", err))
-	}
-	if role != domain.RoleOwner && role != domain.RoleAdmin {
-		return nil, status.Error(codes.PermissionDenied, "sólo el dueño o un administrador del grupo puede administrar sus miembros")
+	if requireAdmin {
+		role, err := s.selfGroupRole(ctx, conversationID)
+		if err != nil {
+			return nil, status.Error(codes.Internal, fmt.Sprintf("no se pudieron leer los participantes: %v", err))
+		}
+		if role != domain.RoleOwner && role != domain.RoleAdmin {
+			return nil, status.Error(codes.PermissionDenied, "sólo el dueño o un administrador del grupo puede administrar sus miembros")
+		}
 	}
 
 	return &groupAdminTarget{
