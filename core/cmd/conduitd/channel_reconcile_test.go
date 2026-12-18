@@ -48,11 +48,18 @@ func (f *reconcileFixture) addConvAt(convID, provider, remoteID, serverID string
 			f.t.Fatalf("SaveChannel: %v", err)
 		}
 	}
+	var activeChannel *string
+	if withChannel {
+		activeChannel = &chanID
+	}
 	if err := f.db.EnsureConversation(f.ctx, &domain.Conversation{
 		ID: convID, IsGroup: true, Title: convID, LastMessageAt: at,
-		ActiveChannelID: &chanID, ServerID: serverID, ParentChannelID: serverID, ChannelType: "forum",
+		ActiveChannelID: activeChannel, ServerID: serverID, ParentChannelID: serverID, ChannelType: "forum",
 	}); err != nil {
 		f.t.Fatalf("EnsureConversation: %v", err)
+	}
+	if !withChannel {
+		return
 	}
 	msgID := "msg-" + convID
 	if err := f.db.SaveMessage(f.ctx, &domain.Message{

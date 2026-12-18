@@ -1,0 +1,51 @@
+# OmniChat — Fase 0: estabilización, seguridad y bugs críticos
+
+Branch: `feat/estabilizacion-p0` en `ConduitOmniChat` (apilada sobre `feat/migracion-tauri`) y en `conduit-plugin-whatsapp` / `conduit-plugin-telegram` (desde `main`).
+Test runners: `cd core && go test ./...`, `cd sdk && go test ./...`, `cd gui && npm test`, `cargo test --manifest-path gui/src-tauri/Cargo.toml`, cada plugin `go test ./...`.
+
+## Specs
+
+**S1 — `core`: activar `PRAGMA foreign_keys = ON` + limpieza de adjuntos y recálculo de `last_message_at` al borrar (B4)**
+> "`core`: activar `PRAGMA foreign_keys = ON` + limpieza de adjuntos y recálculo de `last_message_at` al borrar (`B4`)."
+
+**S2 — `core`: cablear `pkg/keyring/manager.go` para proteger `accounts.credentials` (B1)**
+> "`core`: cablear `pkg/keyring/manager.go` para proteger `accounts.credentials` (`B1`)."
+
+**S3 — `core` + `gui`: habilitar `LeaveGroup` para miembros no-admin (B11)**
+> "`core` + `gui`: habilitar `LeaveGroup` para miembros no-admin (`B11`)."
+
+**S4 — `core`: corregir `RemoveAllReactionsBySender` (B13), `FindMessageByID` (`sender_remote_id`), `GetPinnedMessagesByConversation` (B15), escaping FTS5 (B18) y hot-toggle en `TogglePlugin` (B16)**
+> "`core`: corregir `RemoveAllReactionsBySender` (`B13`), `FindMessageByID` (`sender_remote_id`), `GetPinnedMessagesByConversation` (`B15`), escaping FTS5 (`B18`) y hot-toggle en `TogglePlugin` (`B16`)."
+
+**S5 — `conduit-plugin-telegram`: corregir `DeleteMessage` con `ChannelsDeleteMessages` (B3), `ClickButton` para `quick_reply` (B12), `byID` en `publishUnreadDialogs` y `rememberEntities` en `SyncChatHistory` (B10), añadir `updates.Manager` y reconexión**
+> "`conduit-plugin-telegram`: corregir `DeleteMessage` con `ChannelsDeleteMessages` (`B3`), `ClickButton` para `quick_reply` (`B12`), `byID` en `publishUnreadDialogs` y `rememberEntities` en `SyncChatHistory` (`B10`), añadir `updates.Manager` y reconexión."
+
+**S6 — `conduit-plugin-whatsapp`: corregir `Pairing: true` y manejo completo de `qrChan`, extracción de texto en `ButtonsMessage` (B14), y `IsFromMe` en creación de encuesta**
+> "`conduit-plugin-whatsapp`: corregir `Pairing: true` y manejo completo de `qrChan`, extracción de texto en `ButtonsMessage` (`B14`), y `IsFromMe` en creación de encuesta."
+
+**S7 — `gui`: corregir `renderAccountsPills()` → `renderAccountsSidebar()` (B9), eliminar listeners duplicados (B17), activar `state.isSearching` + scroll al mensaje (B18), arreglar `btn-open-map`, `#daemon-status-indicator` y textos obsoletos de `"Electron"` (B19)**
+> "`gui`: corregir `renderAccountsPills()` → `renderAccountsSidebar()` (`B9`), eliminar listeners duplicados (`B17`), activar `state.isSearching` + scroll al mensaje (`B18`), arreglar `btn-open-map`, `#daemon-status-indicator` y textos obsoletos de `"Electron"` (`B19`)."
+
+**S8 — `docs`: actualizar `ARCHITECTURE.md` y `NIXOS.md` de Electron a Tauri v2**
+> "`docs`: actualizar `ARCHITECTURE.md` y `NIXOS.md` de Electron a Tauri v2."
+
+**S9 — Verificación de la fase**
+> "`go test ./...` en los 4 módulos + `cd gui && npm test` + `cargo test` + tests de regresión nuevos para cada bug `B1`–`B19`."
+
+## Tasks
+
+- [x] **T1** (S1) | Route: inline | Core storage: `PRAGMA foreign_keys = ON` (canales sin contacto con `contact_id` NULL), limpieza de adjuntos/reacciones/archivos y recálculo de `last_message_at` en borrado, tests | Commit: ver L3
+- [ ] **T2** (S2) | Route: pendiente | Core keyring: cablear `pkg/keyring/manager.go` para `accounts.credentials`, migración y tests
+- [ ] **T3** (S3) | Route: pendiente | Core + GUI: `LeaveGroup` para no-admin
+- [ ] **T4** (S4) | Route: pendiente | Core RPC: reacciones, `FindMessageByID`, `GetPinnedMessagesByConversation`, FTS5 escaping, hot-toggle de `TogglePlugin`
+- [ ] **T5** (S5) | Route: pendiente | Plugin Telegram: `DeleteMessage`, `ClickButton`, `byID`, `rememberEntities`, `updates.Manager` y reconexión
+- [ ] **T6** (S6) | Route: pendiente | Plugin WhatsApp: `Pairing: true`, `qrChan`, `ButtonsMessage`, `IsFromMe`
+- [ ] **T7** (S7) | Route: pendiente | GUI: `renderAccountsPills`, listeners duplicados, `state.isSearching`, `btn-open-map`, `#daemon-status-indicator`, textos Electron
+- [ ] **T8** (S8) | Route: pendiente | Docs: `ARCHITECTURE.md` y `NIXOS.md` a Tauri v2
+- [ ] **T9** (S9) | Route: pendiente | Verificación completa y slices de commit
+
+## Log
+
+- **L1** — Pedido original del usuario: "en @ConduitOmniChat/docs/FEATURE_AUDIT_AND_ROADMAP.md tenemos unas mejoras para implementar y algunos arreglos queres que empecemos"
+- **L2** — Decisión de arranque: el usuario eligió "Fase 0 completa (8 tickets, 4 módulos)" — todo el backlog P0 de estabilización de `docs/FEATURE_AUDIT_AND_ROADMAP.md` §6 Fase 0, en slices revisables.
+- **L3** — T1: activar `foreign_keys = ON` exigió hacer nullable `contact_channels.contact_id` (los grupos/temas usaban `''` como "sin contacto", que la FK rechaza) con migración de rebuild; se escriben NULL y el dominio sigue leyendo `''`. El fallback de canal de `SendMessage` ya no inventa un contacto inexistente. Los tests que insertaban referencias colgantes se corrigieron. `DeleteMessage` ahora borra fila + adjuntos/reacciones en cascada, borra archivos locales, pone NULL en `reply_to_message_id` de las respuestas y recalcula `last_message_at`.

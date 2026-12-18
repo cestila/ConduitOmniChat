@@ -136,10 +136,10 @@ func TestApplyDeleteEventWithChannel(t *testing.T) {
 	_, err := db.FindMessageByRemoteID(ctx, chanID, "rem-del-10")
 	require.Error(t, err)
 
-	// Conversación no se ve afectada
+	// La actividad de la conversación se recalcula: al no quedar mensajes queda en el epoch.
 	conv, err := db.GetConversationByID(ctx, "conv-del-1")
 	require.NoError(t, err)
-	assert.Equal(t, origTime.Unix(), conv.LastMessageAtUnix)
+	assert.Equal(t, int64(0), conv.LastMessageAtUnix)
 }
 
 func TestApplyDeleteEventFallbackWithoutChatJid(t *testing.T) {

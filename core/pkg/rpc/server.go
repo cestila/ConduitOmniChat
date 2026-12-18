@@ -313,7 +313,6 @@ func (s *Server) SendMessage(ctx context.Context, req *conduitv1.SendMessageRequ
 			// Crear un canal por defecto para evitar violación de FK
 			fallbackChan := &domain.ContactChannel{
 				ID:          uuid.New().String(),
-				ContactID:   req.ConversationId,
 				Provider:    domain.ProviderWhatsApp,
 				RemoteID:    req.ConversationId,
 				Handle:      req.ConversationId,

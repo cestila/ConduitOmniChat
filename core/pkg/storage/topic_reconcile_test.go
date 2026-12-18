@@ -167,7 +167,7 @@ func TestReconcileForumTopicsDeletesVanishedAndRehomes(t *testing.T) {
 
 	// Canal del pseudo tema con nombre de grupo.
 	if _, err := db.conn.Exec(`INSERT INTO contact_channels (id, contact_id, provider, account_id, remote_id, handle, is_preferred)
-		VALUES ('ch-foro', '', 'telegram', '', 'c1', 'Foro', 1)`); err != nil {
+		VALUES ('ch-foro', NULL, 'telegram', '', 'c1', 'Foro', 1)`); err != nil {
 		t.Fatalf("insert canal: %v", err)
 	}
 	rows := []struct {
@@ -183,7 +183,7 @@ func TestReconcileForumTopicsDeletesVanishedAndRehomes(t *testing.T) {
 	}
 	for _, r := range rows {
 		if _, err := db.conn.Exec(`INSERT INTO conversations (id, contact_id, is_group, title, last_message_at, active_channel_id, server_id, parent_channel_id, channel_type)
-			VALUES (?, NULL, 1, 'x', ?, ?, 'c1', ?, ?)`, r.id, r.last, r.activeChannel, r.parent, r.channelType); err != nil {
+			VALUES (?, NULL, 1, 'x', ?, ?, 'c1', ?, ?)`, r.id, r.last, nullIfEmpty(r.activeChannel), nullIfEmpty(r.parent), r.channelType); err != nil {
 			t.Fatalf("insert %s: %v", r.id, err)
 		}
 	}

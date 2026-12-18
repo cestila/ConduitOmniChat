@@ -461,7 +461,7 @@ func ensureTopicChannelTx(ctx context.Context, tx *sql.Tx, provider, remoteID st
 	id = "ch-" + provider + ":" + remoteID
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO contact_channels (id, contact_id, provider, account_id, remote_id, handle, is_preferred)
-		VALUES (?, '', ?, '', ?, ?, 1)
+		VALUES (?, NULL, ?, '', ?, ?, 1)
 		ON CONFLICT DO NOTHING`, id, provider, remoteID, generalTopicTitle); err != nil {
 		return "", err
 	}
