@@ -356,36 +356,7 @@ func main() {
 					}
 
 					if ev.EventType == "message.reaction" {
-						var channelID string
-						if chatTarget != "" {
-							if existingChan, _ := db.GetChannelByProviderAndRemoteID(context.Background(), string(plugCfg.Provider), chatTarget); existingChan != nil {
-								channelID = existingChan.ID
-							}
-						}
-						targetMsg, err := db.FindMessageByRemoteID(context.Background(), channelID, ev.RemoteMessageId)
-						if (err != nil || targetMsg == nil) && channelID != "" {
-							targetMsg, err = db.FindMessageByRemoteID(context.Background(), "", ev.RemoteMessageId)
-						}
-						if err == nil && targetMsg != nil {
-							sender := ev.SenderName
-							if sender == "" {
-								sender = ev.ParticipantId
-							}
-							if sender == "" {
-								sender = ev.RemoteSenderId
-							}
-							if sender == "" {
-								sender = "contact"
-							}
-							if ev.ReactionRemoved || ev.ReactionEmoji == "" {
-								_ = db.RemoveReaction(context.Background(), targetMsg.ID, sender, ev.ReactionEmoji)
-							} else {
-								_ = db.AddReaction(context.Background(), targetMsg.ID, sender, ev.ReactionEmoji)
-							}
-							reactsMap, _ := db.GetReactionsByMessageIDs(context.Background(), []string{targetMsg.ID})
-							targetMsg.Reactions = reactsMap[targetMsg.ID]
-							bus.Publish(eventbus.EventMessageUpdated, targetMsg)
-						}
+						applyReactionEvent(context.Background(), db, bus, plugCfg.Provider, ev)
 						continue
 					}
 

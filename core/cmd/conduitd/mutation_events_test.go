@@ -173,3 +173,76 @@ func TestApplyDeleteEventFallbackWithoutChatJid(t *testing.T) {
 	_, err := db.FindMessageByRemoteID(ctx, "", "rem-del-20")
 	require.Error(t, err)
 }
+
+// B13: un evento de quita con emoji vacío limpia todas las reacciones del remitente.
+func TestApplyReactionEventEmptyEmojiRemovesAllSenderReactions(t *testing.T) {
+	db := newMutationTestDB(t)
+	bus := eventbus.NewBus()
+	defer bus.Close()
+	ctx := context.Background()
+
+	origTime := time.Date(2025, 5, 10, 15, 0, 0, 0, time.UTC)
+	chanID := seedChat(t, db, domain.ProviderWhatsApp, "+5491133334444", "conv-react-1", "cont-react-1", false, origTime)
+	seedIncoming(t, db, "conv-react-1", chanID, "rem-react-1", origTime)
+	msg, err := db.FindMessageByRemoteID(ctx, chanID, "rem-react-1")
+	require.NoError(t, err)
+
+	require.NoError(t, db.AddReaction(ctx, msg.ID, "Ana", "👍"))
+	require.NoError(t, db.AddReaction(ctx, msg.ID, "Ana", "❤️"))
+	require.NoError(t, db.AddReaction(ctx, msg.ID, "Beto", "😀"))
+
+	applyReactionEvent(ctx, db, bus, domain.ProviderWhatsApp, &conduitv1.PluginEvent{
+		EventType:       "message.reaction",
+		RemoteMessageId: "rem-react-1",
+		ChatJid:         "+5491133334444",
+		SenderName:      "Ana",
+		ReactionRemoved: true,
+		ReactionEmoji:   "",
+	})
+
+	reacts, err := db.GetReactionsByMessageIDs(ctx, []string{msg.ID})
+	require.NoError(t, err)
+	for _, r := range reacts[msg.ID] {
+		assert.NotContains(t, r.Senders, "Ana", "las reacciones de Ana debían borrarse todas")
+	}
+	var betoStillThere bool
+	for _, r := range reacts[msg.ID] {
+		if r.Emoji == "😀" {
+			betoStillThere = true
+		}
+	}
+	assert.True(t, betoStillThere, "las reacciones de otro remitente no se tocan")
+}
+
+// B13: quitar un emoji puntual sólo borra ese emoji.
+func TestApplyReactionEventRemovesOnlyNamedEmoji(t *testing.T) {
+	db := newMutationTestDB(t)
+	bus := eventbus.NewBus()
+	defer bus.Close()
+	ctx := context.Background()
+
+	origTime := time.Date(2025, 5, 10, 15, 0, 0, 0, time.UTC)
+	chanID := seedChat(t, db, domain.ProviderWhatsApp, "+5491155556666", "conv-react-2", "", false, origTime)
+	seedIncoming(t, db, "conv-react-2", chanID, "rem-react-2", origTime)
+	msg, err := db.FindMessageByRemoteID(ctx, chanID, "rem-react-2")
+	require.NoError(t, err)
+	require.NoError(t, db.AddReaction(ctx, msg.ID, "Ana", "👍"))
+	require.NoError(t, db.AddReaction(ctx, msg.ID, "Ana", "❤️"))
+
+	applyReactionEvent(ctx, db, bus, domain.ProviderWhatsApp, &conduitv1.PluginEvent{
+		EventType:       "message.reaction",
+		RemoteMessageId: "rem-react-2",
+		ChatJid:         "+5491155556666",
+		SenderName:      "Ana",
+		ReactionRemoved: true,
+		ReactionEmoji:   "👍",
+	})
+
+	reacts, err := db.GetReactionsByMessageIDs(ctx, []string{msg.ID})
+	require.NoError(t, err)
+	var emojis []string
+	for _, r := range reacts[msg.ID] {
+		emojis = append(emojis, r.Emoji)
+	}
+	assert.Equal(t, []string{"❤️"}, emojis)
+}

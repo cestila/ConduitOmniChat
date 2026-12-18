@@ -141,7 +141,7 @@ func (d *DB) GetReactionsByMessageIDs(ctx context.Context, messageIDs []string) 
 func (d *DB) FindMessageByID(ctx context.Context, id string) (*domain.Message, error) {
 	query := `
 		SELECT id, conversation_id, channel_id, remote_message_id, sender_type, coalesce(body, ''),
-		       content_type, status, sent_at, coalesce(reply_to_message_id, ''), coalesce(metadata, '')
+		       content_type, status, sent_at, coalesce(reply_to_message_id, ''), coalesce(metadata, ''), coalesce(sender_remote_id, '')
 		FROM messages
 		WHERE id = ? LIMIT 1;
 	`
@@ -150,7 +150,7 @@ func (d *DB) FindMessageByID(ctx context.Context, id string) (*domain.Message, e
 	var sentAtRaw any
 	err := d.conn.QueryRowContext(ctx, query, id).Scan(
 		&m.ID, &m.ConversationID, &m.ChannelID, &m.RemoteMessageID,
-		&m.SenderType, &m.Body, &m.ContentType, &m.Status, &sentAtRaw, &replyTo, &metaStr,
+		&m.SenderType, &m.Body, &m.ContentType, &m.Status, &sentAtRaw, &replyTo, &metaStr, &m.SenderRemoteID,
 	)
 	if err != nil {
 		return nil, err
@@ -206,7 +206,7 @@ func (d *DB) FindMessageByRemoteID(ctx context.Context, channelID, remoteMessage
 	if channelID != "" {
 		query = `
 			SELECT id, conversation_id, channel_id, remote_message_id, sender_type, coalesce(body, ''),
-			       content_type, status, sent_at, coalesce(reply_to_message_id, ''), coalesce(metadata, '')
+			       content_type, status, sent_at, coalesce(reply_to_message_id, ''), coalesce(metadata, ''), coalesce(sender_remote_id, '')
 			FROM messages
 			WHERE channel_id = ? AND remote_message_id = ? LIMIT 1;
 		`
@@ -214,7 +214,7 @@ func (d *DB) FindMessageByRemoteID(ctx context.Context, channelID, remoteMessage
 	} else {
 		query = `
 			SELECT id, conversation_id, channel_id, remote_message_id, sender_type, coalesce(body, ''),
-			       content_type, status, sent_at, coalesce(reply_to_message_id, ''), coalesce(metadata, '')
+			       content_type, status, sent_at, coalesce(reply_to_message_id, ''), coalesce(metadata, ''), coalesce(sender_remote_id, '')
 			FROM messages
 			WHERE remote_message_id = ? LIMIT 1;
 		`
@@ -225,7 +225,7 @@ func (d *DB) FindMessageByRemoteID(ctx context.Context, channelID, remoteMessage
 	var sentAtRaw any
 	err := d.conn.QueryRowContext(ctx, query, args...).Scan(
 		&m.ID, &m.ConversationID, &m.ChannelID, &m.RemoteMessageID,
-		&m.SenderType, &m.Body, &m.ContentType, &m.Status, &sentAtRaw, &replyTo, &metaStr,
+		&m.SenderType, &m.Body, &m.ContentType, &m.Status, &sentAtRaw, &replyTo, &metaStr, &m.SenderRemoteID,
 	)
 	if err != nil {
 		return nil, err

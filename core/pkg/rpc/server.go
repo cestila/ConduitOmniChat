@@ -1260,13 +1260,41 @@ func (s *Server) DisconnectAccount(ctx context.Context, req *conduitv1.Disconnec
 
 // TogglePlugin activa o desactiva un plugin de forma persistente.
 func (s *Server) TogglePlugin(ctx context.Context, req *conduitv1.TogglePluginRequest) (*conduitv1.TogglePluginResponse, error) {
-	key := fmt.Sprintf("plugin_%s_enabled", req.PluginId)
+	pluginID := strings.TrimSpace(req.PluginId)
+	if pluginID == "" {
+		return nil, status.Error(codes.InvalidArgument, "plugin_id es obligatorio")
+	}
+	key := fmt.Sprintf("plugin_%s_enabled", pluginID)
 	val := "false"
 	if req.Enable {
 		val = "true"
 	}
-	_ = s.db.SetSetting(ctx, key, val)
+	if err := s.db.SetSetting(ctx, key, val); err != nil {
+		return nil, status.Errorf(codes.Internal, "no se pudo guardar el estado del plugin: %v", err)
+	}
+	// Hot toggle: activar arranca el plugin ahora y desactivar lo detiene, sin reiniciar conduitd.
+	if req.Enable {
+		if _, running := s.runningPlugin(pluginID); !running {
+			if d, ok := s.findDiscovered(pluginID); ok && d.Path != "" && !d.Running && s.loader != nil {
+				if err := s.loader(ctx, d.Path); err != nil {
+					return nil, status.Errorf(codes.Internal, "no se pudo iniciar el plugin %s: %v", pluginID, err)
+				}
+			}
+		}
+	} else if s.stopper != nil {
+		if err := s.stopper(pluginID); err != nil {
+			return nil, status.Errorf(codes.Internal, "no se pudo detener el plugin %s: %v", pluginID, err)
+		}
+	}
 	return &conduitv1.TogglePluginResponse{Success: true}, nil
+}
+
+// runningPlugin informa si el plugin está en ejecución ahora mismo.
+func (s *Server) runningPlugin(id string) (*pluginmgr.Instance, bool) {
+	if s.plugins == nil {
+		return nil, false
+	}
+	return s.plugins.GetInstance(id)
 }
 
 // GetSettings obtiene la configuración actual.

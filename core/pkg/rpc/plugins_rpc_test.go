@@ -3,6 +3,8 @@ package rpc
 import (
 	"context"
 	"errors"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -188,5 +190,63 @@ func TestInstallPluginRejectsInvalidSpecs(t *testing.T) {
 		if err != nil || resp.Success || fi.spec != "" {
 			t.Fatalf("%q: resp=%+v spec=%q", id, resp, fi.spec)
 		}
+	}
+}
+
+// B16: TogglePlugin surte efecto en caliente: desactivar detiene el plugin y
+// activar carga el binario deshabilitado sin reiniciar conduitd.
+func TestTogglePluginStopsAndLoadsHot(t *testing.T) {
+	srv, db := newMediaTestServer(t)
+	ctx := context.Background()
+	mgr := pluginmgr.NewManager()
+	defer mgr.StopAll()
+	manifest := &conduitv1.PluginManifest{Id: "stub", DisplayName: "Stub", Version: "1.0.0"}
+	mgr.RegisterInstance("stub", &pluginmgr.Instance{Name: "stub", Manifest: manifest, Path: "/bin/conduit-plugin-stub"})
+	srv.plugins = mgr
+
+	var stoppedID string
+	srv.SetPluginStopper(func(id string) error { stoppedID = id; return nil })
+
+	resp, err := srv.TogglePlugin(ctx, &conduitv1.TogglePluginRequest{PluginId: "stub", Enable: false})
+	if err != nil || !resp.GetSuccess() {
+		t.Fatalf("TogglePlugin(false): resp=%+v err=%v", resp, err)
+	}
+	if stoppedID != "stub" {
+		t.Fatalf("stopper llamado con %q, se esperaba stub", stoppedID)
+	}
+	if got := db.GetSetting(ctx, "plugin_stub_enabled", "true"); got != "false" {
+		t.Fatalf("setting = %q, se esperaba false", got)
+	}
+
+	// Activar con el plugin ya corriendo no vuelve a cargarlo.
+	var loadedPath string
+	srv.SetPluginLoader(func(_ context.Context, path string) error { loadedPath = path; return nil })
+	mgr.RegisterInstance("stub", &pluginmgr.Instance{Name: "stub", Manifest: manifest, Path: "/bin/conduit-plugin-stub"})
+	if _, err := srv.TogglePlugin(ctx, &conduitv1.TogglePluginRequest{PluginId: "stub", Enable: true}); err != nil {
+		t.Fatalf("TogglePlugin(true) con plugin corriendo: %v", err)
+	}
+	if loadedPath != "" {
+		t.Fatalf("no debía recargarse un plugin ya corriendo (loader=%q)", loadedPath)
+	}
+
+	// Activar un plugin descubierto pero deshabilitado invoca el loader con su binario.
+	binPath := filepath.Join(t.TempDir(), "conduit-plugin-stub")
+	build := exec.Command("go", "build", "-o", binPath, "./testdata/stubplugin")
+	build.Dir = filepath.Join("..", "pluginmgr")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build stub plugin: %v\n%s", err, out)
+	}
+	mgr2 := pluginmgr.NewManager()
+	defer mgr2.StopAll()
+	if _, err := mgr2.LaunchDiscovered(ctx, binPath, func(string) bool { return false }); !errors.Is(err, pluginmgr.ErrPluginDisabled) {
+		t.Fatalf("LaunchDiscovered deshabilitado: %v", err)
+	}
+	srv.plugins = mgr2
+	loadedPath = ""
+	if _, err := srv.TogglePlugin(ctx, &conduitv1.TogglePluginRequest{PluginId: "stub", Enable: true}); err != nil {
+		t.Fatalf("TogglePlugin(true) sobre deshabilitado: %v", err)
+	}
+	if loadedPath != binPath {
+		t.Fatalf("loader llamado con %q, se esperaba %q", loadedPath, binPath)
 	}
 }

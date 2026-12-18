@@ -1084,7 +1084,26 @@ func (d *DB) GetAttachmentsByMessageIDs(ctx context.Context, messageIDs []string
 }
 
 // SearchMessages realiza búsqueda de texto completo con FTS5.
+// escapeFTS5Query convierte texto libre en una consulta FTS5 segura: cada término
+// se encierra en comillas dobladas para que la sintaxis del usuario (comillas, OR,
+// NOT, paréntesis, guiones) no rompa el MATCH y se busque literalmente.
+func escapeFTS5Query(query string) string {
+	fields := strings.Fields(query)
+	if len(fields) == 0 {
+		return ""
+	}
+	terms := make([]string, 0, len(fields))
+	for _, f := range fields {
+		terms = append(terms, `"`+strings.ReplaceAll(f, `"`, `""`)+`"`)
+	}
+	return strings.Join(terms, " ")
+}
+
 func (d *DB) SearchMessages(ctx context.Context, query string, limit int) ([]domain.Message, error) {
+	safeQuery := escapeFTS5Query(query)
+	if safeQuery == "" {
+		return nil, nil
+	}
 	sqlQuery := `
 	SELECT m.id, m.conversation_id, m.channel_id, m.remote_message_id,
 	       m.sender_type, m.body, m.content_type, m.status, m.sent_at, m.received_at
@@ -1094,7 +1113,7 @@ func (d *DB) SearchMessages(ctx context.Context, query string, limit int) ([]dom
 	ORDER BY m.sent_at DESC
 	LIMIT ?;
 	`
-	rows, err := d.conn.QueryContext(ctx, sqlQuery, query, limit)
+	rows, err := d.conn.QueryContext(ctx, sqlQuery, safeQuery, limit)
 	if err != nil {
 		return nil, fmt.Errorf("error en busqueda FTS5: %w", err)
 	}
