@@ -2387,11 +2387,14 @@ async function loadAccounts() {
     state.accounts = accounts || [];
     invalidateAccountMapping();
     const hadAccountFilter = Boolean(state.activeAccountId);
+    let resetAccountFilter = false;
     if (state.activeAccountId && !(state.accounts || []).some(acc => acc.id === state.activeAccountId)) {
       state.activeAccountId = null;
+      resetAccountFilter = true;
     }
     renderAccountsSidebar();
     renderAccountsGrid();
+    if (resetAccountFilter) setActiveSidebarPill(el.tabAllConvs);
     if (hadAccountFilter) renderConversations();
   } catch (err) {
     console.error('Error loadAccounts:', err);
@@ -4482,6 +4485,8 @@ function setupRealtimeEvents() {
       } else {
         state.contacts.push(updated);
       }
+      invalidateAccountMapping();
+      if (state.activeAccountId) renderConversations();
       scheduleContactsRender();
       if (state.activeConversationId) {
         const activeConv = state.conversations.find(c => c.id === state.activeConversationId);

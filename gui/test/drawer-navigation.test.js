@@ -83,5 +83,32 @@ const conversations = [
   check('.chat-subtitle usa ellipsis', /text-overflow\s*:\s*ellipsis/.test(subtitle) && /white-space\s*:\s*nowrap/.test(subtitle), subtitle);
   check('.panel-header h2 no agrega margen que recorte el título', /margin\s*:\s*0/.test(panelH2), panelH2);
 
+  // Cableado real de .btn-close-panel y limpieza de .provider-pill (incluye el botón +)
+  const wiring = createHarness({ conversations, contacts, accounts });
+  const closeBtn = wiring.documentStub.createElement('button');
+  closeBtn.classList.add('btn-close-panel');
+  [wiring.el.tabAllConvs, wiring.el.btnOpenAccounts].forEach(p => p.classList.add('provider-pill'));
+  const origQsa = wiring.documentStub.querySelectorAll.bind(wiring.documentStub);
+  wiring.documentStub.querySelectorAll = (sel) => {
+    if (sel === '.provider-pill') return [wiring.el.tabAllConvs, wiring.el.btnOpenAccounts, ...wiring.el.accountsPills.children];
+    if (sel === '.btn-close-panel') return [closeBtn];
+    if (sel === '.view-panel') return ['view-chat', 'view-accounts'].map(id => wiring.documentStub.getElementById(id));
+    return origQsa(sel);
+  };
+  await wiring.start();
+  await wiring.selectConversation('conv-dm');
+  wiring.el.accountsPills.children[0].click();
+  await tick();
+  wiring.el.btnOpenAccounts.click();
+  await tick();
+  check('el botón + queda resaltado en la vista de administración', wiring.el.btnOpenAccounts.classList.contains('active'));
+  closeBtn.click();
+  await tick();
+  check('click en .btn-close-panel quita .active de "+", conserva cuenta activa y no marca Todos',
+    !wiring.el.btnOpenAccounts.classList.contains('active')
+      && wiring.el.accountsPills.children[0].classList.contains('active')
+      && !wiring.el.tabAllConvs.classList.contains('active')
+      && wiring.state.activeAccountId === 'acc-wa');
+
   finish();
 })();

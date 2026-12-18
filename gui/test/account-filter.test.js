@@ -168,5 +168,81 @@ const conversations = [
   check('recargar contactos sin cambios no reescribe la lista',
     childrenBefore.length > 0 && childrenAfter.length === childrenBefore.length && childrenBefore.every((n, i) => n === childrenAfter[i]));
 
+  // 8. contact_updated en vivo invalida el índice y refresca el filtro activo
+  const liveConversations = [
+    { id: 'conv-live', contact_id: 'clive', active_channel_id: 'ch-live', title: 'Chat Live', provider: 'whatsapp', is_group: false, last_message_at_unix: 2000, unread_count: 0, last_message_preview: 'hi' },
+  ];
+  const liveApp = createHarness({
+    accounts: [
+      { id: 'acc-live-1', provider: 'whatsapp', label: 'WA L1', identifier: '+1', status: 'connected' },
+      { id: 'acc-live-2', provider: 'whatsapp', label: 'WA L2', identifier: '+2', status: 'connected' },
+    ],
+    contacts: [],
+    conversations: liveConversations,
+  });
+  await liveApp.start();
+  const liveHtml = () => {
+    const node = liveApp.el.conversationList;
+    if (node._html && node._html.includes('No hay conversaciones activas')) return node._html;
+    if (node.children && node.children.length > 0) return node.children.map(c => c.innerHTML || '').join('\n');
+    return node._html || '';
+  };
+  liveApp.el.accountsPills.children[0].click();
+  await tick();
+  check('sin canal mapeado una cuenta entre varias del mismo proveedor no muestra el chat',
+    liveApp.state.activeAccountId === 'acc-live-1' && !liveHtml().includes('Chat Live'), liveHtml().slice(0, 200));
+  liveApp.emitEvent({
+    type: 'contact.updated',
+    contact_updated: {
+      contact: {
+        id: 'clive',
+        display_name: 'Contacto Live',
+        channels: [{ id: 'ch-live', provider: 'whatsapp', remote_id: '1', handle: '', account_id: 'acc-live-1' }],
+      },
+    },
+  });
+  await tick();
+  check('contact_updated en vivo invalida el índice y muestra el chat bajo su cuenta',
+    liveHtml().includes('Chat Live'), liveHtml().slice(0, 300));
+
+  // 9. loadAccounts invalida el índice, resetea el filtro si la cuenta desaparece y marca Todos
+  let dynamicAccounts = [
+    { id: 'acc-1', provider: 'whatsapp', label: 'WA 1', identifier: '+1', status: 'connected' },
+    { id: 'acc-2', provider: 'telegram', label: 'TG 2', identifier: '+2', status: 'connected' },
+  ];
+  const reloadApp = createHarness({
+    accounts: dynamicAccounts,
+    contacts: [
+      { id: 'c1', display_name: 'C1', channels: [{ id: 'ch1', provider: 'whatsapp', remote_id: '1', account_id: 'acc-1' }] },
+    ],
+    conversations: [
+      { id: 'conv-1', contact_id: 'c1', active_channel_id: 'ch1', title: 'Chat WA1', provider: 'whatsapp', is_group: false, last_message_at_unix: 2000, unread_count: 0, last_message_preview: 'hi' },
+      { id: 'conv-fb', contact_id: 'c3', title: 'Chat WA FB', provider: 'whatsapp', is_group: false, last_message_at_unix: 1000, unread_count: 0, last_message_preview: 'hi' },
+    ],
+  });
+  reloadApp.sandbox.conduitAPI.listAccounts = async () => dynamicAccounts;
+  await reloadApp.start();
+  reloadApp.el.accountsPills.children[0].click();
+  await tick();
+  dynamicAccounts = [
+    { id: 'acc-1', provider: 'whatsapp', label: 'WA 1', identifier: '+1', status: 'connected' },
+    { id: 'acc-1b', provider: 'whatsapp', label: 'WA 1B', identifier: '+1b', status: 'connected' },
+    { id: 'acc-2', provider: 'telegram', label: 'TG 2', identifier: '+2', status: 'connected' },
+  ];
+  await reloadApp.sandbox.loadAccounts();
+  await tick();
+  check('loadAccounts invalida el índice y descarta el fallback ambiguo al sumar otra cuenta del mismo proveedor',
+    reloadApp.state.activeAccountId === 'acc-1' && reloadApp.el.conversationList.children.length === 1
+      && (reloadApp.el.conversationList.children[0].innerHTML || '').includes('Chat WA1'),
+    `${reloadApp.el.conversationList.children.length} chats`);
+  reloadApp.el.accountsPills.children[2].click();
+  await tick();
+  dynamicAccounts = dynamicAccounts.filter(a => a.id !== 'acc-2');
+  await reloadApp.sandbox.loadAccounts();
+  await tick();
+  check('loadAccounts resetea activeAccountId y re-renderiza cuando la cuenta filtrada desaparece',
+    reloadApp.state.activeAccountId === null && reloadApp.el.conversationList.children.length === 2);
+  check('al resetear el filtro la pill de Todos queda marcada', reloadApp.el.tabAllConvs.classList.contains('active'));
+
   finish();
 })();
