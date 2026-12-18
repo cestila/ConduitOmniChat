@@ -2385,8 +2385,14 @@ async function loadAccounts() {
   try {
     const accounts = await window.conduitAPI.listAccounts();
     state.accounts = accounts || [];
+    invalidateAccountMapping();
+    const hadAccountFilter = Boolean(state.activeAccountId);
+    if (state.activeAccountId && !(state.accounts || []).some(acc => acc.id === state.activeAccountId)) {
+      state.activeAccountId = null;
+    }
     renderAccountsSidebar();
     renderAccountsGrid();
+    if (hadAccountFilter) renderConversations();
   } catch (err) {
     console.error('Error loadAccounts:', err);
   }
@@ -2433,20 +2439,45 @@ function renderAccountsSidebar() {
 }
 
 // Cuenta dueña de una conversación: canal activo -> cuenta; si no hay canal,
-// cae a la única cuenta del proveedor cuando es inequívoca.
+// cae a la única cuenta del proveedor cuando es inequívoca. Se resuelve con un
+// índice O(1) que se invalida cuando cambian contactos o cuentas.
+let accountMappingIndex = { built: false, channelToAccount: new Map(), providerAccounts: new Map() };
+
+function invalidateAccountMapping() {
+  accountMappingIndex = { built: false, channelToAccount: new Map(), providerAccounts: new Map() };
+}
+
+function getAccountMappingIndex() {
+  if (accountMappingIndex.built) return accountMappingIndex;
+  const channelToAccount = new Map();
+  for (const contact of (state.contacts || [])) {
+    for (const ch of (contact.channels || [])) {
+      if (ch && ch.id && ch.account_id) channelToAccount.set(String(ch.id), String(ch.account_id));
+    }
+  }
+  const providerAccounts = new Map();
+  for (const acc of (state.accounts || [])) {
+    const key = providerKey(acc.provider);
+    const list = providerAccounts.get(key) || [];
+    list.push(String(acc.id || ''));
+    providerAccounts.set(key, list);
+  }
+  accountMappingIndex = { built: true, channelToAccount, providerAccounts };
+  return accountMappingIndex;
+}
+
 function conversationAccountId(conv) {
   if (!conv) return '';
   if (conv.account_id) return String(conv.account_id);
+  const index = getAccountMappingIndex();
   const channelId = String(conv.active_channel_id || '');
   if (channelId) {
-    for (const contact of (state.contacts || [])) {
-      const channel = (contact.channels || []).find(ch => ch && ch.id === channelId);
-      if (channel && channel.account_id) return String(channel.account_id);
-    }
+    const accountId = index.channelToAccount.get(channelId);
+    if (accountId) return accountId;
   }
   const provider = providerKindOf(conv);
-  const sameProvider = (state.accounts || []).filter(acc => providerKey(acc.provider) === provider);
-  if (sameProvider.length === 1) return String(sameProvider[0].id || '');
+  const sameProvider = index.providerAccounts.get(provider) || [];
+  if (sameProvider.length === 1) return sameProvider[0];
   return '';
 }
 
@@ -2765,10 +2796,9 @@ async function loadContacts() {
     renderAccountsSidebar();
     renderAccountsGrid();
     // La cuenta de una conversación puede resolverse recién ahora (canales del contacto).
-    if (state.activeAccountId) {
-      state.lastConversationsHash = '';
-      renderConversations();
-    }
+    // El hash de renderConversations decide si hace falta reescribir el DOM.
+    invalidateAccountMapping();
+    if (state.activeAccountId) renderConversations();
     if (state.activeConversationId) {
       const activeConv = state.conversations.find(c => c.id === state.activeConversationId);
       if (activeConv) updateChannelSelector(activeConv);
@@ -5752,11 +5782,19 @@ function setupEventListeners() {
   }
 
   document.querySelectorAll('.btn-close-panel').forEach(btn => {
-    btn.addEventListener('click', () => {
-      setActiveSidebarPill(el.tabAllConvs);
-      showView('view-chat');
-    });
+    btn.addEventListener('click', closeSidePanelToChat);
   });
+}
+
+// Cierra una vista de administración volviendo al chat, sin pisar el filtro de cuenta.
+function closeSidePanelToChat() {
+  document.querySelectorAll('.provider-pill').forEach(p => p.classList.remove('active'));
+  if (state.activeAccountId) {
+    renderAccountsSidebar();
+  } else {
+    setActiveSidebarPill(el.tabAllConvs);
+  }
+  showView('view-chat');
 }
 
 function setActiveSidebarPill(pill) {

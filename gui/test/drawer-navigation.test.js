@@ -51,6 +51,19 @@ const conversations = [
   app.fireWindowEvent('keydown', { key: 'Escape' });
   check('Escape sigue cerrando el drawer', app.state.infoPanel.open === false && drawerHidden());
 
+  // Cerrar un panel de administración con el filtro de cuenta activo conserva el filtro y su pill
+  el.accountsPills.children[0].click();
+  await tick();
+  check('el filtro de cuenta quedó activo', app.state.activeAccountId === 'acc-wa', String(app.state.activeAccountId));
+  el.btnOpenAccounts.click();
+  await tick();
+  check('la vista de administración está activa antes de cerrar', app.documentStub.getElementById('view-accounts').classList.contains('active'));
+  app.closeSidePanelToChat();
+  await tick();
+  check('cerrar el panel vuelve al chat y conserva el filtro de cuenta',
+    app.state.activeAccountId === 'acc-wa' && !el.tabAllConvs.classList.contains('active'), String(app.state.activeAccountId));
+  check('la pill de la cuenta sigue marcada como activa', el.accountsPills.children[0].classList.contains('active'));
+
   // CSS: títulos largos con ellipsis y header de panel sin recorte
   const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'styles.css'), 'utf8');
   const rule = (selector) => {
