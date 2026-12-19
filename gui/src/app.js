@@ -557,7 +557,19 @@ function runInChatSearch(query) {
     : [];
   state.inChatSearch.index = 0;
   applyInChatSearchHighlights();
-  renderInChatSearchBar();
+  updateInChatSearchCounter();
+}
+
+// Actualiza sólo el contador: re-renderizar la barra completa destruiría el
+// input y se perdería el foco mientras el usuario escribe.
+function updateInChatSearchCounter() {
+  const s = state.inChatSearch;
+  const counter = s.matches.length > 0 ? `${s.index + 1}/${s.matches.length}` : '0/0';
+  const counterEl = document.getElementById('in-chat-search-counter');
+  if (counterEl) {
+    counterEl.textContent = counter;
+  }
+  return counter;
 }
 
 function applyInChatSearchHighlights() {
@@ -582,7 +594,7 @@ function stepInChatSearch(delta) {
   if (!s.matches.length) return;
   s.index = (s.index + delta + s.matches.length) % s.matches.length;
   applyInChatSearchHighlights();
-  renderInChatSearchBar();
+  updateInChatSearchCounter();
   const targetId = s.matches[s.index];
   if (el.messagesContainer && typeof el.messagesContainer.querySelector === 'function') {
     const row = el.messagesContainer.querySelector(`.message-row[data-msg-id="${targetId}"]`);
@@ -1161,6 +1173,7 @@ function renderChannelItem(conv, isSubchannel) {
       <div class="conv-header-row">
         <div class="conv-title">${conv.pinned ? '<span class="conv-pin-indicator" title="Fijado">📌</span> ' : ''}${muted ? '<span class="conv-mute-indicator" title="Silenciado">🔕</span> ' : ''}${channelPrefix}${escapeHTML(displayTitle)}</div>
         <div class="conv-time">${timeStr}</div>
+        <button type="button" class="conv-more-btn" title="Acciones del chat" aria-label="Acciones del chat">⋯</button>
       </div>
       <div class="conv-preview-row">
         <div class="conv-snippet">${escapeHTML(conv.last_message_preview || 'Sin mensajes aún')}</div>
@@ -1171,6 +1184,13 @@ function renderChannelItem(conv, isSubchannel) {
       </div>
     </div>
   `;
+  const moreBtn = typeof item.querySelector === 'function' ? item.querySelector('.conv-more-btn') : null;
+  if (moreBtn && typeof moreBtn.addEventListener === 'function') {
+    moreBtn.addEventListener('click', (evt) => {
+      if (evt && typeof evt.stopPropagation === 'function') evt.stopPropagation();
+      openConversationMenu(conv.id, evt);
+    });
+  }
   el.conversationList.appendChild(item);
 }
 
