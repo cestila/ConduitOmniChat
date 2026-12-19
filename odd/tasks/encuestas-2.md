@@ -30,12 +30,15 @@ Test runners: `cd sdk && go test ./...`, `cd core && go test ./...`, `cd gui && 
 
 - [ ] **T1** (S1, S2) | Route: inline | SDK: proto con `SendPoll`/`ClosePoll`/`GetPollVoters` (Conduit + Plugin), campos extendidos de `ProtoPoll`/`ProtoPollOption`, `CapabilityPollCreate`; `make proto`; tests del SDK
 - [x] **T2** (S3) | Route: inline | Core: tablas `polls`/`poll_options`/`poll_votes` + migración legacy desde metadata; `SendPoll`/`ClosePoll`/`GetPollVoters`; `SendVote` sobre tablas (múltiple con toggle, cierre bloqueado); metadata ya no guarda ni pisa la encuesta (B5); tests de storage y RPC | Commit: `27aa83b`
-- [ ] **T3** (S4) | Route: pendiente | Plugin WhatsApp: `conduit_wa_polls` persistente, `BuildPollCreation`, `IsFromMe` en `BuildPollVote`, `message.poll_update` local, votantes
-- [ ] **T4** (S5) | Route: pendiente | Plugin Telegram: `raw_id = ans.Option` bytes, caché persistente `PollID → Poll`, `u.Peer`/`u.TopMsgID`, `inputMediaPoll` + `messages.sendMedia`, `messages.editMessage` (cierre), `messages.getPollVotes`, quiz
-- [ ] **T5** (S6) | Route: pendiente | GUI: B6 (múltiple + cerradas), modal Crear Encuesta/Quiz, modal Ver Votantes, botón Cerrar Encuesta, retractar voto, temporizador
+- [x] **T3** (S4) | Route: inline | Plugin WhatsApp: tabla `conduit_wa_polls` en la base de sesión (persistente entre reinicios), `SendPoll` con `BuildPollCreation`, `BuildPollVote` con `isOwnJID`, emisión local de `message.poll_update` al votar, `GetPollVoters` desde la caché persistente, `ClosePoll` informa que WhatsApp no lo soporta; capability `poll_create`; tests | Commit: `e25534c` (repo WhatsApp)
+- [x] **T4** (S5) | Route: inline | Plugin Telegram: `RawId = ans.Option` bytes y votos por bytes crudos, caché `PollID → Poll` persistida en `polls-<cuenta>.json` (restaurada al conectar, cubre `u.Poll` omitido), `handlePollUpdate` aplica resultados por bytes y usa `u.Peer` para el chat, `SendPoll` con `inputMediaPoll` + `messages.sendMedia`, `ClosePoll` con `messages.editMessage`, `GetPollVoters` con `messages.getPollVotes`, quiz en creación; capability `poll_create`; tests | Commit: `3a100d3` (repo Telegram)
+- [x] **T5** (S6) | Route: inline | GUI: B6 (encuestas cerradas no votan; múltiple marcada; resultados ocultos), modal Crear Encuesta/Quiz (pregunta, opciones, múltiple, anónima, quiz+correcta+explicación, temporizador, retractar), modal Ver Votantes, botón Cerrar Encuesta, temporizador visible; canales `sendPoll`/`closePoll`/`getPollVoters` en shim/channels.json, dispatcher.rs y grpc.rs; tests `polls.test.js` | Commit: `1521754`
 - [ ] **T6** (S7) | Route: pendiente | Verificación: tests de migración SQLite, `gui/test/polls.test.js`, suite completa, review nativo y slices de commit
 
 ## Log
 
 - **L1** — Pedido original del usuario: "Ok ahora has el merge de los pr y continuamos" tras mergear la Fase 0; continuación natural del roadmap: `docs/FEATURE_AUDIT_AND_ROADMAP.md` §6 Fase 1.
 - **L2** — Punto de partida verificado: PRs #34 y #35 (ConduitOmniChat), #13 (Telegram) y #11 (WhatsApp) mergeados a `main`; ramas locales `feat/encuestas-2` creadas desde `main` en los tres repos.
+
+- **L3** — T1–T5 ejecutados: sdk `5c3e789`, core `27aa83b`, WhatsApp `e25534c`, Telegram `3a100d3`, GUI `1521754`. El port Rust de los 3 canales nuevos (dispatcher.rs/grpc.rs) no se pudo compilar en este entorno (`cargo`/`rustc` no están en PATH); los tests de contrato de la GUI (que leen el código Rust) pasan, pero queda pendiente `cargo check`/`cargo test` en un entorno con el toolchain (Nix).
+- **L4** — Los tests de contrato de la GUI tenían conteos pineados (61 métodos / 60 canales / 38 RPC gRPC / 57 canales de método): se actualizaron a 64/63/41/60 tras agregar `sendPoll`, `closePoll` y `getPollVoters`.
