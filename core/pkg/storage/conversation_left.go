@@ -74,6 +74,38 @@ func (d *DB) LeaveConversation(ctx context.Context, conversationID string, at ti
 	return tx.Commit()
 }
 
+// ApplyGroupLeave marca la salida del grupo, vacía el snapshot de participantes y
+// completa los metadatos que el proveedor devolvió, todo en una sola transacción:
+// o quedan los tres cambios o ninguno.
+func (d *DB) ApplyGroupLeave(ctx context.Context, conversationID string, at time.Time, title, description, avatarURL string) error {
+	conversationID = strings.TrimSpace(conversationID)
+	if conversationID == "" {
+		return errors.New("conversation id es obligatorio")
+	}
+	if at.IsZero() {
+		at = time.Now()
+	}
+	tx, err := d.conn.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE conversations
+		SET left_at = coalesce(left_at, ?),
+		    title = CASE WHEN ? <> '' THEN ? ELSE title END,
+		    description = CASE WHEN ? <> '' THEN ? ELSE description END,
+		    avatar_url = CASE WHEN ? <> '' THEN ? ELSE avatar_url END
+		WHERE id = ?`,
+		at.Unix(), title, title, description, description, avatarURL, avatarURL, conversationID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM conversation_participants WHERE conversation_id = ?`, conversationID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // ClearParticipants vacía el snapshot de miembros de la conversación. Es la única
 // operación que deja el snapshot en cero: salir de un grupo implica que el usuario ya
 // no pertenece a él. Los mensajes de la conversación no se tocan.

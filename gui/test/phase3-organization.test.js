@@ -78,6 +78,8 @@ const conversations = [
   app.sandbox.closeInChatSearch();
   check('cerrar búsqueda limpia el estado', app.state.inChatSearch.open === false && app.state.inChatSearch.matches.length === 0);
 
+  check('cssEscapeId escapa comillas para selectores', app.sandbox.cssEscapeId('m"1') !== 'm"1', String(app.sandbox.cssEscapeId('m"1')));
+
   // S4: atajos de teclado.
   app.state.activeConversationId = 'c2';
   const ordered = app.sandbox.visibleConversationsForShortcuts().map(c => c.id);

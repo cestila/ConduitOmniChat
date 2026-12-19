@@ -3,6 +3,7 @@ package rpc
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -726,5 +727,47 @@ func TestConversationDetailsPrefersSavedContactName(t *testing.T) {
 	}
 	if names["5491100000002"] != "" {
 		t.Fatalf("un miembro sin contacto no debe inventar nombre, obtenido %q", names["5491100000002"])
+	}
+}
+
+// S2 (pendiente menor): el límite del directorio se acota a [1..100], con
+// default 50, tanto hacia el plugin como al truncar la respuesta.
+func TestSearchDirectoryClampsLimit(t *testing.T) {
+	fixtureEntries := make([]*conduitv1.PluginDirectoryEntry, 0, 130)
+	for i := 0; i < 130; i++ {
+		fixtureEntries = append(fixtureEntries, &conduitv1.PluginDirectoryEntry{
+			RemoteId:    fmt.Sprintf("dir-%03d", i),
+			DisplayName: fmt.Sprintf("Directorio %d", i),
+		})
+	}
+	cases := []struct {
+		name      string
+		request   int32
+		wantLimit int32
+	}{
+		{"cero usa default", 0, 50},
+		{"negativo usa default", -3, 50},
+		{"excedido se acota", 500, 100},
+		{"válido se respeta", 20, 20},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, db, mgr := newGroupInfoTestServer(t)
+			ctx := context.Background()
+			seedDirectoryContacts(t, db)
+			client := &mockGroupAdminClient{dirResp: &conduitv1.PluginSearchDirectoryResponse{Entries: fixtureEntries}}
+			registerGroupPlugin(t, mgr, "whatsapp", client, pluginsdk.CapabilityContactDirectory)
+
+			resp, err := srv.SearchDirectory(ctx, &conduitv1.SearchDirectoryRequest{AccountId: "acc1", Limit: tc.request})
+			if err != nil {
+				t.Fatalf("SearchDirectory: %v", err)
+			}
+			if client.lastDirReq.GetLimit() != tc.wantLimit {
+				t.Fatalf("el plugin debía recibir limit=%d, recibió %d", tc.wantLimit, client.lastDirReq.GetLimit())
+			}
+			if len(resp.GetEntries()) > int(tc.wantLimit) {
+				t.Fatalf("la respuesta debía quedar en <= %d entradas, quedaron %d", tc.wantLimit, len(resp.GetEntries()))
+			}
+		})
 	}
 }
