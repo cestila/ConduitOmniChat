@@ -9901,14 +9901,15 @@ func (x *ForwardMessageResponse) GetErrorMessage() string {
 }
 
 type PluginForwardMessageRequest struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	RemoteChatId     string                 `protobuf:"bytes,1,opt,name=remote_chat_id,json=remoteChatId,proto3" json:"remote_chat_id,omitempty"`
-	RemoteMessageIds []string               `protobuf:"bytes,2,rep,name=remote_message_ids,json=remoteMessageIds,proto3" json:"remote_message_ids,omitempty"`
-	DropAuthor       bool                   `protobuf:"varint,3,opt,name=drop_author,json=dropAuthor,proto3" json:"drop_author,omitempty"`
-	Silent           bool                   `protobuf:"varint,4,opt,name=silent,proto3" json:"silent,omitempty"`
-	AccountId        string                 `protobuf:"bytes,5,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	RemoteChatId       string                 `protobuf:"bytes,1,opt,name=remote_chat_id,json=remoteChatId,proto3" json:"remote_chat_id,omitempty"`
+	RemoteMessageIds   []string               `protobuf:"bytes,2,rep,name=remote_message_ids,json=remoteMessageIds,proto3" json:"remote_message_ids,omitempty"`
+	DropAuthor         bool                   `protobuf:"varint,3,opt,name=drop_author,json=dropAuthor,proto3" json:"drop_author,omitempty"`
+	Silent             bool                   `protobuf:"varint,4,opt,name=silent,proto3" json:"silent,omitempty"`
+	AccountId          string                 `protobuf:"bytes,5,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	RemoteSourceChatId string                 `protobuf:"bytes,6,opt,name=remote_source_chat_id,json=remoteSourceChatId,proto3" json:"remote_source_chat_id,omitempty"` // Chat de origen de los mensajes (para el reenvío nativo)
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *PluginForwardMessageRequest) Reset() {
@@ -9972,6 +9973,13 @@ func (x *PluginForwardMessageRequest) GetSilent() bool {
 func (x *PluginForwardMessageRequest) GetAccountId() string {
 	if x != nil {
 		return x.AccountId
+	}
+	return ""
+}
+
+func (x *PluginForwardMessageRequest) GetRemoteSourceChatId() string {
+	if x != nil {
+		return x.RemoteSourceChatId
 	}
 	return ""
 }
@@ -12916,7 +12924,7 @@ const file_conduit_proto_rawDesc = "" +
 	"\x16ForwardMessageResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x124\n" +
 	"\bmessages\x18\x02 \x03(\v2\x18.conduit.v1.ProtoMessageR\bmessages\x12#\n" +
-	"\rerror_message\x18\x03 \x01(\tR\ferrorMessage\"\xc9\x01\n" +
+	"\rerror_message\x18\x03 \x01(\tR\ferrorMessage\"\xfc\x01\n" +
 	"\x1bPluginForwardMessageRequest\x12$\n" +
 	"\x0eremote_chat_id\x18\x01 \x01(\tR\fremoteChatId\x12,\n" +
 	"\x12remote_message_ids\x18\x02 \x03(\tR\x10remoteMessageIds\x12\x1f\n" +
@@ -12924,7 +12932,8 @@ const file_conduit_proto_rawDesc = "" +
 	"dropAuthor\x12\x16\n" +
 	"\x06silent\x18\x04 \x01(\bR\x06silent\x12\x1d\n" +
 	"\n" +
-	"account_id\x18\x05 \x01(\tR\taccountId\"\x8b\x01\n" +
+	"account_id\x18\x05 \x01(\tR\taccountId\x121\n" +
+	"\x15remote_source_chat_id\x18\x06 \x01(\tR\x12remoteSourceChatId\"\x8b\x01\n" +
 	"\x1cPluginForwardMessageResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12,\n" +
 	"\x12remote_message_ids\x18\x02 \x03(\tR\x10remoteMessageIds\x12#\n" +

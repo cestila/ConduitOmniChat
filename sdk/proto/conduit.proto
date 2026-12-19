@@ -1185,6 +1185,7 @@ message PluginForwardMessageRequest {
   bool drop_author = 3;
   bool silent = 4;
   string account_id = 5;
+  string remote_source_chat_id = 6; // Chat de origen de los mensajes (para el reenvío nativo)
 }
 
 message PluginForwardMessageResponse {

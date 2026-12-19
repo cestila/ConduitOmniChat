@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -227,6 +228,20 @@ func main() {
 								Status:          string(target),
 								RemoteMessageId: ev.RemoteMessageId,
 							})
+						}
+					}
+
+				case "messages.read_outbox":
+					if maxID, convErr := strconv.Atoi(strings.TrimSpace(ev.RemoteMessageId)); convErr == nil && maxID > 0 {
+						if updates, upErr := db.MarkOutgoingReadUpTo(context.Background(), string(plugCfg.Provider), maxID); upErr == nil {
+							for _, u := range updates {
+								bus.Publish(eventbus.EventMessageStatus, &conduitv1.MessageStatusEvent{
+									MessageId:       u.MessageID,
+									ConversationId:  u.ConversationID,
+									Status:          string(domain.StatusRead),
+									RemoteMessageId: u.RemoteMessageID,
+								})
+							}
 						}
 					}
 

@@ -152,16 +152,23 @@ func (s *Server) ForwardMessage(ctx context.Context, req *conduitv1.ForwardMessa
 		return nil, status.Error(codes.NotFound, "no se encontraron los mensajes a reenviar")
 	}
 
+	// Chat de origen (para que el plugin arme el reenvío nativo desde allí).
+	sourceChatID := ""
+	if first, err := s.db.GetChannelByID(ctx, sources[0].ChannelID); err == nil && first != nil {
+		sourceChatID = first.RemoteID
+	}
+
 	// 1. Reenvío nativo por el plugin (si responde bien).
 	var newRemoteIDs []string
 	nativeOK := false
 	if client, ok := s.pluginClientForChannel(targetChannel); ok && len(remoteIDs) > 0 {
 		outCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		resp, callErr := client.ForwardMessage(outCtx, &conduitv1.PluginForwardMessageRequest{
-			RemoteChatId:     targetChannel.RemoteID,
-			RemoteMessageIds: remoteIDs,
-			DropAuthor:       req.GetDropAuthor(),
-			Silent:           req.GetSilent(),
+			RemoteChatId:       targetChannel.RemoteID,
+			RemoteMessageIds:   remoteIDs,
+			DropAuthor:         req.GetDropAuthor(),
+			Silent:             req.GetSilent(),
+			RemoteSourceChatId: sourceChatID,
 		})
 		cancel()
 		if callErr == nil && resp != nil && resp.GetSuccess() && len(resp.GetRemoteMessageIds()) > 0 {
