@@ -663,7 +663,7 @@ function createHarness(fixtures = {}) {
     // Fase 3: filtros rápidos, carpetas, menú contextual de chat y búsqueda en chat
     'openConversationMenu', 'closeConversationMenu', 'renderConversationMenu', 'applyConversationMenuAction', 'updateConversationStateUI',
     'setQuickFilter', 'setActiveFolder', 'renderQuickFilterBar', 'renderFoldersBar', 'loadFolders',
-    'openInChatSearch', 'closeInChatSearch', 'runInChatSearch', 'stepInChatSearch', 'isConversationMuted',
+    'openInChatSearch', 'closeInChatSearch', 'runInChatSearch', 'stepInChatSearch', 'updateInChatSearchCounter', 'isConversationMuted',
     'visibleConversationsForShortcuts', 'cycleConversationShortcut',
     'applyLanguageAndTimezone', 'notifyShellSettings', 'formatClockTime', 'updateUnreadBadge', 'chatOrgModule',
     // Botones Interactivos

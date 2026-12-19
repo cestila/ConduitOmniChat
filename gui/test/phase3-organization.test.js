@@ -66,9 +66,11 @@ const conversations = [
     { id: 'm3', body: 'MUNDO entero' },
   ] });
   app.sandbox.openInChatSearch();
+  const barBeforeSearch = String(app.documentStub.getElementById('in-chat-search-bar').innerHTML);
   app.sandbox.runInChatSearch('mundo');
   check('búsqueda en chat encuentra coincidencias sin distinguir mayúsculas', app.state.inChatSearch.matches.join(',') === 'm1,m3', JSON.stringify(app.state.inChatSearch));
-  check('contador muestra 1/2', String(app.documentStub.getElementById('in-chat-search-bar').innerHTML).includes('1/2'));
+  check('contador muestra 1/2', String(app.documentStub.getElementById('in-chat-search-counter').textContent) === '1/2', String(app.documentStub.getElementById('in-chat-search-counter').textContent));
+  check('buscar no re-renderiza la barra (no se pierde el foco al escribir)', String(app.documentStub.getElementById('in-chat-search-bar').innerHTML) === barBeforeSearch);
   app.sandbox.stepInChatSearch(1);
   check('step avanza el índice y vuelve a 0 al final', app.state.inChatSearch.index === 1);
   app.sandbox.stepInChatSearch(1);
