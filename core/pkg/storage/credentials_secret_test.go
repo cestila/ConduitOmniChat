@@ -185,8 +185,8 @@ func TestDeleteAccountSurfacesKeyringDeleteFailure(t *testing.T) {
 	require.Error(t, getErr, "la cuenta ya no debe existir en SQLite")
 }
 
-// R3-001: una cuenta sin entradas en el keyring (sin credenciales, o con el
-// fallback en SQLite) se elimina sin intentar borrar un secreto que no existe.
+// R3-001: una cuenta sin entrada en el keyring (sin credenciales, o con el
+// fallback en SQLite) se elimina sin error: borrar una clave ausente es no-op.
 func TestDeleteAccountWithoutKeyringEntrySucceeds(t *testing.T) {
 	db := newAccountDB(t)
 	ctx := context.Background()
@@ -196,14 +196,27 @@ func TestDeleteAccountWithoutKeyringEntrySucceeds(t *testing.T) {
 	empty := &conduitv1.ProtoAccount{Id: "acc-qr", Provider: conduitv1.Provider_PROVIDER_WHATSAPP, Label: "WA", Status: "connected"}
 	require.NoError(t, db.SaveAccount(ctx, empty))
 	require.NoError(t, db.DeleteAccount(ctx, "acc-qr"))
-	assert.Empty(t, store.deleteCalls, "no debe tocarse el keyring si la cuenta no guardó credenciales allí")
 
 	// Fallback en SQLite (keyring caído al guardar): tampoco hay entrada en keyring.
 	store.failOn = accountSecretKey("acc-fb")
 	require.NoError(t, db.SaveAccount(ctx, telegramAccountWithID("acc-fb")))
 	store.failOn = ""
 	require.NoError(t, db.DeleteAccount(ctx, "acc-fb"))
-	assert.Empty(t, store.deleteCalls)
+}
+
+// Regresión: si el keyring falla tras borrar la fila, un reintento limpia el secreto.
+func TestDeleteAccountRetryCleansOrphanedSecret(t *testing.T) {
+	db := newAccountDB(t)
+	ctx := context.Background()
+	store := newFakeSecretStore()
+	db.SetSecretStore(store)
+	require.NoError(t, db.SaveAccount(ctx, telegramAccount()))
+	store.failDeleteOn = accountSecretKey("acc-1")
+
+	require.Error(t, db.DeleteAccount(ctx, "acc-1"))
+	store.failDeleteOn = ""
+	require.NoError(t, db.DeleteAccount(ctx, "acc-1"), "el reintento debe poder limpiar el secreto huérfano")
+	assert.NotContains(t, store.values, accountSecretKey("acc-1"))
 }
 
 func telegramAccountWithID(id string) *conduitv1.ProtoAccount {

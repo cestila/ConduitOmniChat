@@ -9,7 +9,8 @@ import (
 // vive en el keyring del SO en lugar de SQLite.
 const keyringMarker = "keyring:v1"
 
-// SecretStore guarda secretos fuera de SQLite (keyring del SO).
+// SecretStore guarda secretos fuera de SQLite (keyring del SO). DeleteSecret
+// debe ser idempotente: borrar una clave ausente devuelve nil.
 type SecretStore interface {
 	SetSecret(key, secret string) error
 	GetSecret(key string) (string, error)
