@@ -1445,7 +1445,9 @@ func (s *Server) SendReaction(ctx context.Context, req *conduitv1.SendReactionRe
 	}, nil
 }
 
-// SendVote registra o actualiza un voto en una encuesta y lo despacha al proveedor.
+// SendVote registra un voto (o lo retira) en la encuesta y lo despacha al
+// proveedor. Los votos viven en poll_votes: messages.metadata no se toca, así
+// no se pisan is_pinned, is_edited ni button_rows (B5).
 func (s *Server) SendVote(ctx context.Context, req *conduitv1.SendVoteRequest) (*conduitv1.SendVoteResponse, error) {
 	if strings.TrimSpace(req.MessageId) == "" {
 		return nil, status.Error(codes.InvalidArgument, "message_id es obligatorio")
@@ -1454,20 +1456,18 @@ func (s *Server) SendVote(ctx context.Context, req *conduitv1.SendVoteRequest) (
 		return nil, status.Error(codes.InvalidArgument, "debes seleccionar al menos una opción")
 	}
 
-	msg, err := s.db.FindMessageByID(ctx, req.MessageId)
-	if err != nil || msg == nil {
-		if found, fErr := s.db.FindMessageByRemoteID(ctx, "", req.MessageId); fErr == nil && found != nil {
-			msg = found
-		} else {
-			return nil, status.Errorf(codes.NotFound, "mensaje %s no encontrado", req.MessageId)
-		}
+	msg, err := s.findPollMessage(ctx, req.MessageId)
+	if err != nil {
+		return nil, err
 	}
-
-	if msg.Poll == nil {
+	poll, err := s.db.GetPoll(ctx, msg.ID)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "error leyendo encuesta: %v", err)
+	}
+	if poll == nil {
 		return nil, status.Error(codes.FailedPrecondition, "el mensaje no es una encuesta")
 	}
-
-	if msg.Poll.IsClosed {
+	if poll.IsClosed {
 		return nil, status.Error(codes.FailedPrecondition, "la encuesta está cerrada")
 	}
 
@@ -1475,88 +1475,68 @@ func (s *Server) SendVote(ctx context.Context, req *conduitv1.SendVoteRequest) (
 	for _, opt := range req.SelectedOptions {
 		selectedSet[strings.TrimSpace(opt)] = true
 	}
+	matchOption := func(opt domain.PollOption) bool {
+		return selectedSet[opt.ID] || selectedSet[opt.Text]
+	}
 
-	isSingleChoice := msg.Poll.SelectableCount == 1
-
-	for i := range msg.Poll.Options {
-		opt := &msg.Poll.Options[i]
-		matches := selectedSet[opt.ID] || selectedSet[opt.Text]
-		if isSingleChoice {
-			if matches {
-				if !opt.Chosen {
-					opt.Chosen = true
-					opt.VoteCount++
-					opt.Voters = append(opt.Voters, "me")
+	if poll.SelectableCount <= 1 {
+		var target *domain.PollOption
+		for i := range poll.Options {
+			if matchOption(poll.Options[i]) {
+				target = &poll.Options[i]
+				break
+			}
+		}
+		if target == nil {
+			return nil, status.Error(codes.InvalidArgument, "la opción seleccionada no existe en la encuesta")
+		}
+		if err := s.db.ClearVotesForVoter(ctx, msg.ID, "me"); err != nil {
+			return nil, status.Errorf(codes.Internal, "no se pudo actualizar el voto: %v", err)
+		}
+		if err := s.db.AddPollVote(ctx, msg.ID, target.ID, "me", "me"); err != nil {
+			return nil, status.Errorf(codes.Internal, "no se pudo guardar el voto: %v", err)
+		}
+	} else {
+		for i := range poll.Options {
+			opt := &poll.Options[i]
+			if !matchOption(*opt) {
+				continue
+			}
+			if opt.Chosen {
+				if err := s.db.RemovePollVote(ctx, msg.ID, opt.ID, "me"); err != nil {
+					return nil, status.Errorf(codes.Internal, "no se pudo retirar el voto: %v", err)
 				}
 			} else {
-				if opt.Chosen {
-					opt.Chosen = false
-					if opt.VoteCount > 0 {
-						opt.VoteCount--
-					}
-					var newVoters []string
-					for _, v := range opt.Voters {
-						if v != "me" {
-							newVoters = append(newVoters, v)
-						}
-					}
-					opt.Voters = newVoters
-				}
-			}
-		} else {
-			if matches {
-				if !opt.Chosen {
-					opt.Chosen = true
-					opt.VoteCount++
-					opt.Voters = append(opt.Voters, "me")
-				} else {
-					opt.Chosen = false
-					if opt.VoteCount > 0 {
-						opt.VoteCount--
-					}
-					var newVoters []string
-					for _, v := range opt.Voters {
-						if v != "me" {
-							newVoters = append(newVoters, v)
-						}
-					}
-					opt.Voters = newVoters
+				if err := s.db.AddPollVote(ctx, msg.ID, opt.ID, "me", "me"); err != nil {
+					return nil, status.Errorf(codes.Internal, "no se pudo guardar el voto: %v", err)
 				}
 			}
 		}
 	}
 
-	total := 0
-	for _, opt := range msg.Poll.Options {
-		total += opt.VoteCount
+	updatedPoll, err := s.db.GetPoll(ctx, msg.ID)
+	if err != nil || updatedPoll == nil {
+		return nil, status.Errorf(codes.Internal, "no se pudo recargar la encuesta: %v", err)
 	}
-	msg.Poll.TotalVotes = total
-
-	pollJSON, _ := json.Marshal(msg.Poll)
-	msg.Metadata = string(pollJSON)
-	_ = s.db.UpdateMessageMetadata(ctx, msg.ID, string(pollJSON))
-
+	msg.Poll = updatedPoll
 	s.bus.Publish(eventbus.EventMessageUpdated, msg)
 
 	channel, _ := s.db.GetChannelByID(ctx, msg.ChannelID)
-	if channel != nil && s.plugins != nil {
-		pluginName := string(channel.Provider)
-		if inst, ok := s.plugins.GetInstance(pluginName); ok {
-			go func() {
-				outCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-				defer cancel()
-				_, _ = inst.RPC.SendVote(outCtx, &conduitv1.PluginVoteRequest{
-					RemoteChatId:    channel.RemoteID,
-					RemoteMessageId: msg.RemoteMessageID,
-					SelectedOptions: req.SelectedOptions,
-				})
-			}()
-		}
+	if client, ok := s.pluginClientForChannel(channel); ok && channel != nil {
+		go func() {
+			outCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			_, _ = client.SendVote(outCtx, &conduitv1.PluginVoteRequest{
+				RemoteChatId:    channel.RemoteID,
+				RemoteMessageId: msg.RemoteMessageID,
+				SelectedOptions: req.SelectedOptions,
+			})
+		}()
 	}
 
 	return &conduitv1.SendVoteResponse{
 		Success: true,
-		Poll:    storage.PollDomainToProto(msg.Poll),
+		Poll:    storage.PollDomainToProto(updatedPoll),
 	}, nil
 }
 

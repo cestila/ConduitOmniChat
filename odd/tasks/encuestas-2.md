@@ -29,7 +29,7 @@ Test runners: `cd sdk && go test ./...`, `cd core && go test ./...`, `cd gui && 
 ## Tasks
 
 - [ ] **T1** (S1, S2) | Route: inline | SDK: proto con `SendPoll`/`ClosePoll`/`GetPollVoters` (Conduit + Plugin), campos extendidos de `ProtoPoll`/`ProtoPollOption`, `CapabilityPollCreate`; `make proto`; tests del SDK
-- [ ] **T2** (S3) | Route: pendiente | Core storage + RPC: tablas `polls`, `poll_options`, `poll_votes` con migración, lectura/escritura normalizada (sin pisar metadata, B5), handlers `SendPoll`, `ClosePoll`, `GetPollVoters` y `SendVote` sobre tablas
+- [x] **T2** (S3) | Route: inline | Core: tablas `polls`/`poll_options`/`poll_votes` + migración legacy desde metadata; `SendPoll`/`ClosePoll`/`GetPollVoters`; `SendVote` sobre tablas (múltiple con toggle, cierre bloqueado); metadata ya no guarda ni pisa la encuesta (B5); tests de storage y RPC | Commit: `27aa83b`
 - [ ] **T3** (S4) | Route: pendiente | Plugin WhatsApp: `conduit_wa_polls` persistente, `BuildPollCreation`, `IsFromMe` en `BuildPollVote`, `message.poll_update` local, votantes
 - [ ] **T4** (S5) | Route: pendiente | Plugin Telegram: `raw_id = ans.Option` bytes, caché persistente `PollID → Poll`, `u.Peer`/`u.TopMsgID`, `inputMediaPoll` + `messages.sendMedia`, `messages.editMessage` (cierre), `messages.getPollVotes`, quiz
 - [ ] **T5** (S6) | Route: pendiente | GUI: B6 (múltiple + cerradas), modal Crear Encuesta/Quiz, modal Ver Votantes, botón Cerrar Encuesta, retractar voto, temporizador

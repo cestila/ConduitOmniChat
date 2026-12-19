@@ -283,7 +283,12 @@ func (d *DB) migrate() error {
 		fmt.Printf("[storage] advertencia consolidando hilos duplicados: %v\n", err)
 	}
 
-	return d.EnsureAccountAndSettingsTables()
+	if err := d.EnsureAccountAndSettingsTables(); err != nil {
+		return err
+	}
+	// Tablas normalizadas de encuestas (polls, poll_options, poll_votes) y
+	// migración de las encuestas legacy guardadas en messages.metadata.
+	return d.EnsurePollTables()
 }
 
 // migrateContactChannelsAccountID reconstruye contact_channels en bases existentes para añadir
@@ -697,6 +702,9 @@ func (d *DB) SaveMessage(ctx context.Context, msg *domain.Message) error {
 		if err != nil {
 			return fmt.Errorf("error actualizando mensaje por id: %w", err)
 		}
+		if err := d.saveMessagePoll(ctx, msg.ID, msg); err != nil {
+			return err
+		}
 		_, _ = d.conn.ExecContext(ctx, "UPDATE conversations SET last_message_at = ? WHERE id = ?", sentAt, msg.ConversationID)
 		return nil
 	}
@@ -720,6 +728,9 @@ func (d *DB) SaveMessage(ctx context.Context, msg *domain.Message) error {
 			)
 			if err != nil {
 				return fmt.Errorf("error actualizando mensaje por remote_id: %w", err)
+			}
+			if err := d.saveMessagePoll(ctx, existingID, msg); err != nil {
+				return err
 			}
 			_, _ = d.conn.ExecContext(ctx, "UPDATE conversations SET last_message_at = ? WHERE id = ?", sentAt, msg.ConversationID)
 			return nil
@@ -746,6 +757,9 @@ func (d *DB) SaveMessage(ctx context.Context, msg *domain.Message) error {
 			if err != nil {
 				return fmt.Errorf("error vinculando remote_message_id a out- mensaje: %w", err)
 			}
+			if err := d.saveMessagePoll(ctx, outMsgID, msg); err != nil {
+				return err
+			}
 			_, _ = d.conn.ExecContext(ctx, "UPDATE conversations SET last_message_at = ? WHERE id = ?", sentAt, msg.ConversationID)
 			return nil
 		}
@@ -754,14 +768,8 @@ func (d *DB) SaveMessage(ctx context.Context, msg *domain.Message) error {
 	// 4. Si no existe, insertar nuevo de forma idempotente
 	if msg.Metadata == "" {
 		metaMap := make(map[string]any)
-		if msg.Poll != nil {
-			metaMap["question"] = msg.Poll.Question
-			metaMap["options"] = msg.Poll.Options
-			metaMap["selectable_count"] = msg.Poll.SelectableCount
-			metaMap["is_closed"] = msg.Poll.IsClosed
-			metaMap["total_votes"] = msg.Poll.TotalVotes
-			metaMap["is_quiz"] = msg.Poll.IsQuiz
-		}
+		// Las encuestas viven en las tablas polls/poll_options/poll_votes, no en
+		// metadata: así un voto o poll_update no pisa is_pinned/is_edited/button_rows.
 		if len(msg.ButtonRows) > 0 {
 			metaMap["button_rows"] = msg.ButtonRows
 		}
@@ -812,8 +820,23 @@ func (d *DB) SaveMessage(ctx context.Context, msg *domain.Message) error {
 		_ = d.SaveAttachment(ctx, &att)
 	}
 
+	if err := d.saveMessagePoll(ctx, msg.ID, msg); err != nil {
+		return err
+	}
+
 	// Actualizar last_message_at en la conversación
 	_, _ = d.conn.ExecContext(ctx, "UPDATE conversations SET last_message_at = ? WHERE id = ?", sentAt, msg.ConversationID)
+	return nil
+}
+
+// saveMessagePoll guarda la encuesta del mensaje en sus tablas normalizadas si la trae.
+func (d *DB) saveMessagePoll(ctx context.Context, messageID string, msg *domain.Message) error {
+	if msg == nil || msg.Poll == nil {
+		return nil
+	}
+	if err := d.UpsertPollSnapshot(ctx, messageID, msg.Poll.PollID, msg.Poll.CreatorIsMe, msg.Poll); err != nil {
+		return fmt.Errorf("error guardando encuesta: %w", err)
+	}
 	return nil
 }
 
@@ -925,14 +948,6 @@ func (d *DB) buildMessageMetadataJSON(msg *domain.Message) string {
 		return msg.Metadata
 	}
 	metaMap := make(map[string]any)
-	if msg.Poll != nil {
-		metaMap["question"] = msg.Poll.Question
-		metaMap["options"] = msg.Poll.Options
-		metaMap["selectable_count"] = msg.Poll.SelectableCount
-		metaMap["is_closed"] = msg.Poll.IsClosed
-		metaMap["total_votes"] = msg.Poll.TotalVotes
-		metaMap["is_quiz"] = msg.Poll.IsQuiz
-	}
 	if len(msg.ButtonRows) > 0 {
 		metaMap["button_rows"] = msg.ButtonRows
 	}
