@@ -542,6 +542,8 @@ func domainMsgToProto(msg *domain.Message) *conduitv1.ProtoMessage {
 		IsPinned:         msg.IsPinned,
 		Location:         protoLoc,
 		SharedContact:    protoContact,
+		IsForwarded:      msg.IsForwarded,
+		ForwardedFrom:    msg.ForwardedFrom,
 	}
 }
 
@@ -557,6 +559,8 @@ func (s *Server) StreamEvents(req *conduitv1.StreamEventsRequest, stream conduit
 	subStatus := s.bus.Subscribe(eventbus.EventMessageStatus)
 	subChannel := s.bus.Subscribe(eventbus.EventChannelConnected)
 	subConvDeleted := s.bus.Subscribe(eventbus.EventConversationDeleted)
+	subTyping := s.bus.Subscribe(eventbus.EventTyping)
+	subPresence := s.bus.Subscribe(eventbus.EventPresence)
 	defer s.bus.Unsubscribe(eventbus.EventMessageReceived, subReceived)
 	defer s.bus.Unsubscribe(eventbus.EventMessageSent, subSent)
 	defer s.bus.Unsubscribe(eventbus.EventMessageUpdated, subUpdated)
@@ -567,9 +571,31 @@ func (s *Server) StreamEvents(req *conduitv1.StreamEventsRequest, stream conduit
 	defer s.bus.Unsubscribe(eventbus.EventMessageStatus, subStatus)
 	defer s.bus.Unsubscribe(eventbus.EventChannelConnected, subChannel)
 	defer s.bus.Unsubscribe(eventbus.EventConversationDeleted, subConvDeleted)
+	defer s.bus.Unsubscribe(eventbus.EventTyping, subTyping)
+	defer s.bus.Unsubscribe(eventbus.EventPresence, subPresence)
 
 	for {
 		select {
+		case ev := <-subTyping:
+			if te, ok := ev.Payload.(*conduitv1.TypingEvent); ok {
+				if err := stream.Send(&conduitv1.EventEnvelope{
+					Type:          string(ev.Type),
+					TimestampUnix: ev.Timestamp.Unix(),
+					Payload:       &conduitv1.EventEnvelope_Typing{Typing: te},
+				}); err != nil {
+					return err
+				}
+			}
+		case ev := <-subPresence:
+			if pe, ok := ev.Payload.(*conduitv1.PresenceEvent); ok {
+				if err := stream.Send(&conduitv1.EventEnvelope{
+					Type:          string(ev.Type),
+					TimestampUnix: ev.Timestamp.Unix(),
+					Payload:       &conduitv1.EventEnvelope_Presence{Presence: pe},
+				}); err != nil {
+					return err
+				}
+			}
 		case <-stream.Context().Done():
 			return nil
 		case ev := <-subReceived:
@@ -1676,16 +1702,24 @@ func (s *Server) DeleteMessage(ctx context.Context, req *conduitv1.DeleteMessage
 
 	s.bus.Publish(eventbus.EventMessageDeleted, msg.ID)
 
+	// "Para todos": se revoca también en el proveedor; "para mí" es sólo local.
 	channel, _ := s.db.GetChannelByID(ctx, msg.ChannelID)
-	if channel != nil && s.plugins != nil {
+	if channel != nil && s.plugins != nil && req.GetForEveryone() {
 		pluginName := string(channel.Provider)
 		if inst, ok := s.plugins.GetInstance(pluginName); ok {
+			forEveryone := true
+			participantID := req.GetParticipantId()
+			if participantID == "" && msg.SenderType != domain.SenderMe {
+				participantID = msg.SenderRemoteID
+			}
 			go func() {
 				outCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 				defer cancel()
 				_, _ = inst.RPC.DeleteMessage(outCtx, &conduitv1.PluginDeleteMessageRequest{
 					RemoteChatId:    channel.RemoteID,
 					RemoteMessageId: msg.RemoteMessageID,
+					ForEveryone:     forEveryone,
+					ParticipantId:   participantID,
 				})
 			}()
 		}

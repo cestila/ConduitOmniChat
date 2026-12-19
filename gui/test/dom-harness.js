@@ -182,7 +182,7 @@ function createHarness(fixtures = {}) {
     pinnedMessages = {},
   } = fixtures;
 
-  const calls = { merge: [], identity: [], syncContacts: [], startChat: [], getConversationDetails: [], alerts: [], sendMessage: [], sendReaction: [], sendVote: [], sendPoll: [], closePoll: [], getPollVoters: [], clickButton: [], editMessage: [], deleteMessage: [], pinMessage: [], getPinnedMessages: [], installPlugin: [], uninstallPlugin: [], updatePlugin: [], togglePlugin: [], checkUpdates: [], markPluginsSeen: [], getAppInfo: [], checkAppUpdate: [], downloadAppUpdate: [], installAppUpdate: [], saveTemp: [], pickFiles: [], downloadAttachment: [], saveAttachmentAs: [], openExternal: [], openPath: [], fetchLinkPreview: [], addGroupMember: [], removeGroupMember: [], setGroupMemberRole: [], leaveGroup: [], searchDirectory: [] };
+  const calls = { merge: [], identity: [], syncContacts: [], startChat: [], getConversationDetails: [], alerts: [], sendMessage: [], sendReaction: [], sendVote: [], sendPoll: [], closePoll: [], getPollVoters: [], forwardMessage: [], sendChatAction: [], saveDraft: [], clearDraft: [], listDrafts: [], clickButton: [], editMessage: [], deleteMessage: [], pinMessage: [], getPinnedMessages: [], installPlugin: [], uninstallPlugin: [], updatePlugin: [], togglePlugin: [], checkUpdates: [], markPluginsSeen: [], getAppInfo: [], checkAppUpdate: [], downloadAppUpdate: [], installAppUpdate: [], saveTemp: [], pickFiles: [], downloadAttachment: [], saveAttachmentAs: [], openExternal: [], openPath: [], fetchLinkPreview: [], addGroupMember: [], removeGroupMember: [], setGroupMemberRole: [], leaveGroup: [], searchDirectory: [] };
   const appUpdateListeners = [];
 
   const registry = new Map();
@@ -439,9 +439,29 @@ function createHarness(fixtures = {}) {
         calls.editMessage.push([messageId, newBody]);
         return { id: messageId, body: newBody, is_edited: true };
       },
-      deleteMessage: async (messageId) => {
-        calls.deleteMessage.push([messageId]);
+      deleteMessage: async (messageId, forEveryone) => {
+        calls.deleteMessage.push([messageId, forEveryone]);
         return { success: true };
+      },
+      forwardMessage: async (messageIds, targetConversationId, dropAuthor, silent) => {
+        calls.forwardMessage.push([messageIds, targetConversationId, dropAuthor, silent]);
+        return { success: fixtures.forwardMessageSuccess === true, messages: [] };
+      },
+      sendChatAction: async (conversationId, action) => {
+        calls.sendChatAction.push([conversationId, action]);
+        return { success: true };
+      },
+      saveDraft: async (conversationId, body, replyToMessageId) => {
+        calls.saveDraft.push([conversationId, body, replyToMessageId]);
+        return { success: true };
+      },
+      clearDraft: async (conversationId) => {
+        calls.clearDraft.push([conversationId]);
+        return { success: true };
+      },
+      listDrafts: async () => {
+        calls.listDrafts.push([]);
+        return { drafts: fixtures.drafts || [] };
       },
       pinMessage: async (messageId, pinned) => {
         calls.pinMessage.push([messageId, pinned]);
@@ -604,6 +624,9 @@ function createHarness(fixtures = {}) {
     'renderMessages', 'setReplyTarget', 'clearReply', 'toggleReaction', 'isOnlyEmojis',
     // Encuestas (Polls)
     'handleVotePoll',
+    // Fase 2: reacciones completas, copia y selección múltiple
+    'copyMessageText', 'openReactionPopover', 'closeReactionPopover', 'openReactionPicker', 'closeReactionPicker',
+    'toggleSelectionMode', 'toggleMessageSelection', 'bulkCopySelected', 'bulkForwardSelected', 'bulkDeleteSelected',
     // Botones Interactivos
     'handleClickButton',
     // Edición, Borrado y Fijado

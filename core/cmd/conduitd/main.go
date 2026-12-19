@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -230,6 +231,20 @@ func main() {
 						}
 					}
 
+				case "messages.read_outbox":
+					if maxID, convErr := strconv.Atoi(strings.TrimSpace(ev.RemoteMessageId)); convErr == nil && maxID > 0 {
+						if updates, upErr := db.MarkOutgoingReadUpTo(context.Background(), string(plugCfg.Provider), maxID); upErr == nil {
+							for _, u := range updates {
+								bus.Publish(eventbus.EventMessageStatus, &conduitv1.MessageStatusEvent{
+									MessageId:       u.MessageID,
+									ConversationId:  u.ConversationID,
+									Status:          string(domain.StatusRead),
+									RemoteMessageId: u.RemoteMessageID,
+								})
+							}
+						}
+					}
+
 				case "contact.sync":
 					// Si es un grupo o tema de foro, registrar como conversación independiente SIN tocar la tabla de contactos
 					if isTopicOrGroupTarget(ev.RemoteSenderId, ev.Body, ev.ServerId, ev.ChannelType) {
@@ -307,6 +322,32 @@ func main() {
 							bus.Publish(eventbus.EventContactUpdated, contact)
 						}
 					}
+
+				case "chat.typing":
+					convID := ""
+					if ch, chErr := db.GetChannelByProviderAndRemoteID(context.Background(), string(plugCfg.Provider), ev.ChatJid); chErr == nil && ch != nil {
+						convID = db.ConversationIDByChannelID(context.Background(), ch.ID)
+					}
+					bus.Publish(eventbus.EventTyping, &conduitv1.TypingEvent{
+						ConversationId: convID,
+						RemoteChatId:   ev.ChatJid,
+						Provider:       string(plugCfg.Provider),
+						State:          ev.TypingState,
+						UntilUnix:      time.Now().Add(5 * time.Second).Unix(),
+					})
+
+				case "user.presence":
+					convID := ""
+					if ch, chErr := db.GetChannelByProviderAndRemoteID(context.Background(), string(plugCfg.Provider), ev.ChatJid); chErr == nil && ch != nil {
+						convID = db.ConversationIDByChannelID(context.Background(), ch.ID)
+					}
+					bus.Publish(eventbus.EventPresence, &conduitv1.PresenceEvent{
+						UserId:       ev.RemoteSenderId,
+						RemoteChatId: convID,
+						Provider:     string(plugCfg.Provider),
+						Status:       ev.PresenceStatus,
+						LastSeenUnix: ev.PresenceLastSeenUnix,
+					})
 
 				case "channel.sync":
 					// Sincronización de canales de servidores, supergrupos y foros jerárquicos

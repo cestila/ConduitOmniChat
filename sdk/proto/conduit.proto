@@ -95,6 +95,12 @@ service ConduitService {
   rpc SetGroupMemberRole(SetGroupMemberRoleRequest) returns (GetConversationDetailsResponse);
   rpc LeaveGroup(LeaveGroupRequest) returns (GetConversationDetailsResponse);
   rpc SearchDirectory(SearchDirectoryRequest) returns (SearchDirectoryResponse);
+  // Reenvío nativo, acciones de chat (typing), borradores
+  rpc ForwardMessage(ForwardMessageRequest) returns (ForwardMessageResponse);
+  rpc SendChatAction(SendChatActionRequest) returns (SendChatActionResponse);
+  rpc SaveDraft(SaveDraftRequest) returns (SaveDraftResponse);
+  rpc ClearDraft(ClearDraftRequest) returns (ClearDraftResponse);
+  rpc ListDrafts(ListDraftsRequest) returns (ListDraftsResponse);
 }
 
 // PluginService es la interfaz que cada plugin de canal (Telegram, WhatsApp, etc.) expone al Core.
@@ -133,6 +139,11 @@ service PluginService {
   // limit. Plugins without the contact_directory capability may return
   // Unimplemented.
   rpc SearchDirectory(PluginSearchDirectoryRequest) returns (PluginSearchDirectoryResponse);
+  // Reenvío nativo, acciones de chat (typing) y borradores en la nube.
+  rpc ForwardMessage(PluginForwardMessageRequest) returns (PluginForwardMessageResponse);
+  rpc SendChatAction(PluginChatActionRequest) returns (PluginChatActionResponse);
+  rpc SaveDraft(PluginSaveDraftRequest) returns (PluginSaveDraftResponse);
+  rpc ClearDraft(PluginClearDraftRequest) returns (PluginClearDraftResponse);
 }
 
 message GetManifestRequest {}
@@ -332,6 +343,8 @@ message ProtoMessage {
   bool is_pinned = 19;
   ProtoLocation location = 20;
   ProtoSharedContact shared_contact = 21;
+  bool is_forwarded = 22;       // Mensaje reenviado (etiqueta "Reenviado" en la GUI)
+  string forwarded_from = 23;   // Autor original si se conoce
 }
 
 // OutgoingAttachment describe un archivo local que el Core debe subir al proveedor.
@@ -371,7 +384,25 @@ message EventEnvelope {
     ConversationReadEvent conversation_read = 8; // Notificación de conversación / mensajes leídos
     ContactUpdatedEvent contact_updated = 9;
     MessageStatusEvent message_status_updated = 10; // Cambio de estado saliente (pending/sent/delivered/read/failed)
+    TypingEvent typing = 11;   // El contacto está escribiendo/grabando en un chat
+    PresenceEvent presence = 12; // Estado online/última vez de un contacto
   }
+}
+
+message TypingEvent {
+  string conversation_id = 1;
+  string remote_chat_id = 2;
+  string provider = 3;
+  string state = 4; // typing | recording_audio | uploading_photo | uploading_document | cancel
+  int64 until_unix = 5;
+}
+
+message PresenceEvent {
+  string user_id = 1;
+  string remote_chat_id = 2;
+  string provider = 3;
+  string status = 4; // online | offline | last_seen
+  int64 last_seen_unix = 5;
 }
 
 message MessageStatusEvent {
@@ -552,7 +583,9 @@ message ConnectResponse {
   bool pairing = 4;   // true cuando el plugin espera que el usuario complete el emparejamiento (p. ej. escanear un QR)
 }
 
-message DisconnectRequest {}
+message DisconnectRequest {
+  string account_id = 1;
+}
 
 message DisconnectResponse {
   bool success = 1;
@@ -564,6 +597,7 @@ message OutgoingMessageRequest {
   string reply_to_remote_id = 3;
   repeated OutgoingAttachment attachments = 4; // Archivos locales a subir al proveedor
   string content_type = 5;                     // Tipo derivado por el Core: 'text', 'image', 'audio', 'video', 'document'
+  string account_id = 6;                       // Cuenta de origen (multi-cuenta)
 }
 
 message OutgoingMessageResponse {
@@ -578,6 +612,7 @@ message SyncChatHistoryRequest {
   int64 oldest_message_timestamp_unix = 3;
   bool oldest_message_from_me = 4;
   int32 limit = 5;
+  string account_id = 6;
 }
 
 message SyncChatHistoryResponse {
@@ -585,7 +620,9 @@ message SyncChatHistoryResponse {
   string message = 2;
 }
 
-message PluginStreamRequest {}
+message PluginStreamRequest {
+  string account_id = 1;
+}
 
 message PluginEvent {
   string event_type = 1;
@@ -617,6 +654,10 @@ message PluginEvent {
   bool is_pinned = 27;              // true si el mensaje está fijado
   ProtoLocation location = 28;      // Geolocalización
   ProtoSharedContact shared_contact = 29; // Tarjeta de contacto compartida
+  string account_id = 30;           // Cuenta de origen del evento (multi-cuenta)
+  string typing_state = 31;         // Para event_type = "chat.typing": typing | recording_audio | cancel
+  string presence_status = 32;      // Para event_type = "user.presence": online | offline | last_seen
+  int64 presence_last_seen_unix = 33;
 }
 
 // Modelos y Mensajes de Cuentas Múltiples
@@ -838,6 +879,9 @@ message PluginReactionRequest {
   string remote_chat_id = 1;
   string remote_message_id = 2;
   string emoji = 3; // Emoji o vacío para remover
+  bool from_me = 4;  // Autor de la reacción es la propia cuenta
+  string participant_id = 5; // Remitente del mensaje reaccionado (grupos)
+  string account_id = 6;
 }
 
 message PluginReactionResponse {
@@ -860,6 +904,7 @@ message PluginVoteRequest {
   string remote_chat_id = 1;
   string remote_message_id = 2;
   repeated string selected_options = 3;
+  string account_id = 4;
 }
 
 message PluginVoteResponse {
@@ -922,6 +967,7 @@ message GetPollVotersResponse {
 
 message PluginSendPollRequest {
   string remote_chat_id = 1;
+  string account_id = 15;
   string question = 2;
   repeated string options = 3;
   int32 selectable_count = 4;
@@ -989,6 +1035,7 @@ message PluginClickButtonRequest {
   string remote_message_id = 2;
   string button_id = 3;
   string button_text = 4;
+  string account_id = 5;
 }
 
 message PluginClickButtonResponse {
@@ -1012,6 +1059,8 @@ message EditMessageResponse {
 
 message DeleteMessageRequest {
   string message_id = 1;
+  bool for_everyone = 2;      // true = revocar para todos; false = sólo para mí
+  string participant_id = 3;  // Remitente del mensaje (revoke de admin en grupos WA)
 }
 
 message DeleteMessageResponse {
@@ -1032,6 +1081,7 @@ message PluginEditMessageRequest {
   string remote_chat_id = 1;
   string remote_message_id = 2;
   string new_body = 3;
+  string account_id = 4;
 }
 
 message PluginEditMessageResponse {
@@ -1042,6 +1092,9 @@ message PluginEditMessageResponse {
 message PluginDeleteMessageRequest {
   string remote_chat_id = 1;
   string remote_message_id = 2;
+  bool for_everyone = 3;
+  string participant_id = 4;
+  string account_id = 5;
 }
 
 message PluginDeleteMessageResponse {
@@ -1055,6 +1108,8 @@ message PluginPinMessageRequest {
   bool pinned = 3;
   bool from_me = 4;
   string participant_id = 5;
+  string account_id = 6;
+  int32 duration_seconds = 7; // WA: 86400 / 604800 / 2592000 (0 = sin duración)
 }
 
 message PluginPinMessageResponse {
@@ -1078,6 +1133,7 @@ message PluginMarkReadRequest {
   string max_remote_id = 3;               // Telegram usa max_id para marcar historial
   string sender_jid = 4;                  // WhatsApp groups require sender JID
   repeated string remote_sender_ids = 5;  // Paralelo a remote_message_ids: remitente de cada mensaje (grupos de WhatsApp)
+  string account_id = 6;
 }
 
 message PluginMarkReadResponse {
@@ -1101,6 +1157,7 @@ message PluginDownloadMediaRequest {
   string file_name = 2;
   string mime_type = 3;
   string attachment_id = 4;
+  string account_id = 5;
 }
 
 message PluginDownloadMediaResponse {
@@ -1108,6 +1165,112 @@ message PluginDownloadMediaResponse {
   string local_path = 2;   // Ruta absoluta dentro del directorio de medios del plugin
   int64 file_size = 3;
   string error_message = 4;
+}
+
+// Reenvío nativo (ForwardMessage)
+message ForwardMessageRequest {
+  repeated string message_ids = 1;
+  string target_conversation_id = 2;
+  bool drop_author = 3; // No mostrar el autor original
+  bool silent = 4;      // Notificar silencioso (Telegram)
+}
+
+message ForwardMessageResponse {
+  bool success = 1;
+  repeated ProtoMessage messages = 2;
+  string error_message = 3;
+}
+
+message PluginForwardMessageRequest {
+  string remote_chat_id = 1;
+  repeated string remote_message_ids = 2;
+  bool drop_author = 3;
+  bool silent = 4;
+  string account_id = 5;
+  string remote_source_chat_id = 6; // Chat de origen de los mensajes (para el reenvío nativo)
+}
+
+message PluginForwardMessageResponse {
+  bool success = 1;
+  repeated string remote_message_ids = 2;
+  string error_message = 3;
+}
+
+// Acciones de chat / presencia saliente (typing, grabando, subiendo)
+message SendChatActionRequest {
+  string conversation_id = 1;
+  string action = 2; // typing | recording_audio | uploading_photo | uploading_document | cancel
+}
+
+message SendChatActionResponse {
+  bool success = 1;
+  string error_message = 2;
+}
+
+message PluginChatActionRequest {
+  string remote_chat_id = 1;
+  string action = 2;
+  string account_id = 3;
+}
+
+message PluginChatActionResponse {
+  bool success = 1;
+  string error_message = 2;
+}
+
+// Borradores por conversación (locales en SQLite; en Telegram también en la nube)
+message SaveDraftRequest {
+  string conversation_id = 1;
+  string body = 2;
+  string reply_to_message_id = 3;
+}
+
+message SaveDraftResponse {
+  bool success = 1;
+  string error_message = 2;
+}
+
+message ClearDraftRequest {
+  string conversation_id = 1;
+}
+
+message ClearDraftResponse {
+  bool success = 1;
+}
+
+message ListDraftsRequest {}
+
+message Draft {
+  string conversation_id = 1;
+  string body = 2;
+  string reply_to_message_id = 3;
+  int64 updated_at_unix = 4;
+}
+
+message ListDraftsResponse {
+  repeated Draft drafts = 1;
+}
+
+message PluginSaveDraftRequest {
+  string remote_chat_id = 1;
+  string body = 2;
+  string reply_to_message_id = 3;
+  string account_id = 4;
+}
+
+message PluginSaveDraftResponse {
+  bool success = 1;
+  string error_message = 2;
+}
+
+message PluginClearDraftRequest {
+  string remote_chat_id = 1;
+  string account_id = 2;
+}
+
+message PluginClearDraftResponse {
+  bool success = 1;
+  string error_message = 2;
 }
 
 // GroupParticipant is one member of a group conversation, as served to clients.

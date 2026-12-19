@@ -139,6 +139,8 @@ type Message struct {
 	RemoteMessageID  string         `json:"remote_message_id"`
 	SenderType       SenderType     `json:"sender_type"`
 	SenderRemoteID   string         `json:"sender_remote_id,omitempty"` // Remitente remoto (participante en grupos)
+	IsForwarded      bool           `json:"is_forwarded,omitempty"`     // Reenviado (etiqueta en la GUI)
+	ForwardedFrom    string         `json:"forwarded_from,omitempty"`   // Autor original si se conoce
 	Body             string         `json:"body"`
 	ContentType      ContentType    `json:"content_type"`
 	Status           MessageStatus  `json:"status"`
@@ -248,4 +250,12 @@ type Attachment struct {
 	Checksum       string         `json:"checksum,omitempty"`
 	RemoteRef      string         `json:"-"` // receta opaca del plugin; nunca se expone a clientes
 	ExpiresAt      *time.Time     `json:"expires_at,omitempty"`
+}
+
+// Draft es un borrador local de mensaje por conversación.
+type Draft struct {
+	ConversationID   string `json:"conversation_id"`
+	Body             string `json:"body"`
+	ReplyToMessageID string `json:"reply_to_message_id,omitempty"`
+	UpdatedAtUnix    int64  `json:"updated_at_unix"`
 }

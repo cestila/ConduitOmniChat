@@ -65,6 +65,11 @@ const (
 	ConduitService_SetGroupMemberRole_FullMethodName     = "/conduit.v1.ConduitService/SetGroupMemberRole"
 	ConduitService_LeaveGroup_FullMethodName             = "/conduit.v1.ConduitService/LeaveGroup"
 	ConduitService_SearchDirectory_FullMethodName        = "/conduit.v1.ConduitService/SearchDirectory"
+	ConduitService_ForwardMessage_FullMethodName         = "/conduit.v1.ConduitService/ForwardMessage"
+	ConduitService_SendChatAction_FullMethodName         = "/conduit.v1.ConduitService/SendChatAction"
+	ConduitService_SaveDraft_FullMethodName              = "/conduit.v1.ConduitService/SaveDraft"
+	ConduitService_ClearDraft_FullMethodName             = "/conduit.v1.ConduitService/ClearDraft"
+	ConduitService_ListDrafts_FullMethodName             = "/conduit.v1.ConduitService/ListDrafts"
 )
 
 // ConduitServiceClient is the client API for ConduitService service.
@@ -143,6 +148,12 @@ type ConduitServiceClient interface {
 	SetGroupMemberRole(ctx context.Context, in *SetGroupMemberRoleRequest, opts ...grpc.CallOption) (*GetConversationDetailsResponse, error)
 	LeaveGroup(ctx context.Context, in *LeaveGroupRequest, opts ...grpc.CallOption) (*GetConversationDetailsResponse, error)
 	SearchDirectory(ctx context.Context, in *SearchDirectoryRequest, opts ...grpc.CallOption) (*SearchDirectoryResponse, error)
+	// Reenvío nativo, acciones de chat (typing), borradores
+	ForwardMessage(ctx context.Context, in *ForwardMessageRequest, opts ...grpc.CallOption) (*ForwardMessageResponse, error)
+	SendChatAction(ctx context.Context, in *SendChatActionRequest, opts ...grpc.CallOption) (*SendChatActionResponse, error)
+	SaveDraft(ctx context.Context, in *SaveDraftRequest, opts ...grpc.CallOption) (*SaveDraftResponse, error)
+	ClearDraft(ctx context.Context, in *ClearDraftRequest, opts ...grpc.CallOption) (*ClearDraftResponse, error)
+	ListDrafts(ctx context.Context, in *ListDraftsRequest, opts ...grpc.CallOption) (*ListDraftsResponse, error)
 }
 
 type conduitServiceClient struct {
@@ -622,6 +633,56 @@ func (c *conduitServiceClient) SearchDirectory(ctx context.Context, in *SearchDi
 	return out, nil
 }
 
+func (c *conduitServiceClient) ForwardMessage(ctx context.Context, in *ForwardMessageRequest, opts ...grpc.CallOption) (*ForwardMessageResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ForwardMessageResponse)
+	err := c.cc.Invoke(ctx, ConduitService_ForwardMessage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) SendChatAction(ctx context.Context, in *SendChatActionRequest, opts ...grpc.CallOption) (*SendChatActionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SendChatActionResponse)
+	err := c.cc.Invoke(ctx, ConduitService_SendChatAction_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) SaveDraft(ctx context.Context, in *SaveDraftRequest, opts ...grpc.CallOption) (*SaveDraftResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SaveDraftResponse)
+	err := c.cc.Invoke(ctx, ConduitService_SaveDraft_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) ClearDraft(ctx context.Context, in *ClearDraftRequest, opts ...grpc.CallOption) (*ClearDraftResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ClearDraftResponse)
+	err := c.cc.Invoke(ctx, ConduitService_ClearDraft_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) ListDrafts(ctx context.Context, in *ListDraftsRequest, opts ...grpc.CallOption) (*ListDraftsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListDraftsResponse)
+	err := c.cc.Invoke(ctx, ConduitService_ListDrafts_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ConduitServiceServer is the server API for ConduitService service.
 // All implementations must embed UnimplementedConduitServiceServer
 // for forward compatibility.
@@ -698,6 +759,12 @@ type ConduitServiceServer interface {
 	SetGroupMemberRole(context.Context, *SetGroupMemberRoleRequest) (*GetConversationDetailsResponse, error)
 	LeaveGroup(context.Context, *LeaveGroupRequest) (*GetConversationDetailsResponse, error)
 	SearchDirectory(context.Context, *SearchDirectoryRequest) (*SearchDirectoryResponse, error)
+	// Reenvío nativo, acciones de chat (typing), borradores
+	ForwardMessage(context.Context, *ForwardMessageRequest) (*ForwardMessageResponse, error)
+	SendChatAction(context.Context, *SendChatActionRequest) (*SendChatActionResponse, error)
+	SaveDraft(context.Context, *SaveDraftRequest) (*SaveDraftResponse, error)
+	ClearDraft(context.Context, *ClearDraftRequest) (*ClearDraftResponse, error)
+	ListDrafts(context.Context, *ListDraftsRequest) (*ListDraftsResponse, error)
 	mustEmbedUnimplementedConduitServiceServer()
 }
 
@@ -845,6 +912,21 @@ func (UnimplementedConduitServiceServer) LeaveGroup(context.Context, *LeaveGroup
 }
 func (UnimplementedConduitServiceServer) SearchDirectory(context.Context, *SearchDirectoryRequest) (*SearchDirectoryResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SearchDirectory not implemented")
+}
+func (UnimplementedConduitServiceServer) ForwardMessage(context.Context, *ForwardMessageRequest) (*ForwardMessageResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ForwardMessage not implemented")
+}
+func (UnimplementedConduitServiceServer) SendChatAction(context.Context, *SendChatActionRequest) (*SendChatActionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SendChatAction not implemented")
+}
+func (UnimplementedConduitServiceServer) SaveDraft(context.Context, *SaveDraftRequest) (*SaveDraftResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SaveDraft not implemented")
+}
+func (UnimplementedConduitServiceServer) ClearDraft(context.Context, *ClearDraftRequest) (*ClearDraftResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ClearDraft not implemented")
+}
+func (UnimplementedConduitServiceServer) ListDrafts(context.Context, *ListDraftsRequest) (*ListDraftsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListDrafts not implemented")
 }
 func (UnimplementedConduitServiceServer) mustEmbedUnimplementedConduitServiceServer() {}
 func (UnimplementedConduitServiceServer) testEmbeddedByValue()                        {}
@@ -1688,6 +1770,96 @@ func _ConduitService_SearchDirectory_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ConduitService_ForwardMessage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ForwardMessageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).ForwardMessage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_ForwardMessage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).ForwardMessage(ctx, req.(*ForwardMessageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_SendChatAction_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SendChatActionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).SendChatAction(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_SendChatAction_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).SendChatAction(ctx, req.(*SendChatActionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_SaveDraft_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SaveDraftRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).SaveDraft(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_SaveDraft_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).SaveDraft(ctx, req.(*SaveDraftRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_ClearDraft_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ClearDraftRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).ClearDraft(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_ClearDraft_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).ClearDraft(ctx, req.(*ClearDraftRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_ListDrafts_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListDraftsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).ListDrafts(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_ListDrafts_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).ListDrafts(ctx, req.(*ListDraftsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ConduitService_ServiceDesc is the grpc.ServiceDesc for ConduitService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1875,6 +2047,26 @@ var ConduitService_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "SearchDirectory",
 			Handler:    _ConduitService_SearchDirectory_Handler,
 		},
+		{
+			MethodName: "ForwardMessage",
+			Handler:    _ConduitService_ForwardMessage_Handler,
+		},
+		{
+			MethodName: "SendChatAction",
+			Handler:    _ConduitService_SendChatAction_Handler,
+		},
+		{
+			MethodName: "SaveDraft",
+			Handler:    _ConduitService_SaveDraft_Handler,
+		},
+		{
+			MethodName: "ClearDraft",
+			Handler:    _ConduitService_ClearDraft_Handler,
+		},
+		{
+			MethodName: "ListDrafts",
+			Handler:    _ConduitService_ListDrafts_Handler,
+		},
 	},
 	Streams: []grpc.StreamDesc{
 		{
@@ -1908,6 +2100,10 @@ const (
 	PluginService_GetManifest_FullMethodName          = "/conduit.v1.PluginService/GetManifest"
 	PluginService_GroupAdmin_FullMethodName           = "/conduit.v1.PluginService/GroupAdmin"
 	PluginService_SearchDirectory_FullMethodName      = "/conduit.v1.PluginService/SearchDirectory"
+	PluginService_ForwardMessage_FullMethodName       = "/conduit.v1.PluginService/ForwardMessage"
+	PluginService_SendChatAction_FullMethodName       = "/conduit.v1.PluginService/SendChatAction"
+	PluginService_SaveDraft_FullMethodName            = "/conduit.v1.PluginService/SaveDraft"
+	PluginService_ClearDraft_FullMethodName           = "/conduit.v1.PluginService/ClearDraft"
 )
 
 // PluginServiceClient is the client API for PluginService service.
@@ -1950,6 +2146,11 @@ type PluginServiceClient interface {
 	// limit. Plugins without the contact_directory capability may return
 	// Unimplemented.
 	SearchDirectory(ctx context.Context, in *PluginSearchDirectoryRequest, opts ...grpc.CallOption) (*PluginSearchDirectoryResponse, error)
+	// Reenvío nativo, acciones de chat (typing) y borradores en la nube.
+	ForwardMessage(ctx context.Context, in *PluginForwardMessageRequest, opts ...grpc.CallOption) (*PluginForwardMessageResponse, error)
+	SendChatAction(ctx context.Context, in *PluginChatActionRequest, opts ...grpc.CallOption) (*PluginChatActionResponse, error)
+	SaveDraft(ctx context.Context, in *PluginSaveDraftRequest, opts ...grpc.CallOption) (*PluginSaveDraftResponse, error)
+	ClearDraft(ctx context.Context, in *PluginClearDraftRequest, opts ...grpc.CallOption) (*PluginClearDraftResponse, error)
 }
 
 type pluginServiceClient struct {
@@ -2179,6 +2380,46 @@ func (c *pluginServiceClient) SearchDirectory(ctx context.Context, in *PluginSea
 	return out, nil
 }
 
+func (c *pluginServiceClient) ForwardMessage(ctx context.Context, in *PluginForwardMessageRequest, opts ...grpc.CallOption) (*PluginForwardMessageResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginForwardMessageResponse)
+	err := c.cc.Invoke(ctx, PluginService_ForwardMessage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginServiceClient) SendChatAction(ctx context.Context, in *PluginChatActionRequest, opts ...grpc.CallOption) (*PluginChatActionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginChatActionResponse)
+	err := c.cc.Invoke(ctx, PluginService_SendChatAction_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginServiceClient) SaveDraft(ctx context.Context, in *PluginSaveDraftRequest, opts ...grpc.CallOption) (*PluginSaveDraftResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginSaveDraftResponse)
+	err := c.cc.Invoke(ctx, PluginService_SaveDraft_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginServiceClient) ClearDraft(ctx context.Context, in *PluginClearDraftRequest, opts ...grpc.CallOption) (*PluginClearDraftResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginClearDraftResponse)
+	err := c.cc.Invoke(ctx, PluginService_ClearDraft_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PluginServiceServer is the server API for PluginService service.
 // All implementations must embed UnimplementedPluginServiceServer
 // for forward compatibility.
@@ -2219,6 +2460,11 @@ type PluginServiceServer interface {
 	// limit. Plugins without the contact_directory capability may return
 	// Unimplemented.
 	SearchDirectory(context.Context, *PluginSearchDirectoryRequest) (*PluginSearchDirectoryResponse, error)
+	// Reenvío nativo, acciones de chat (typing) y borradores en la nube.
+	ForwardMessage(context.Context, *PluginForwardMessageRequest) (*PluginForwardMessageResponse, error)
+	SendChatAction(context.Context, *PluginChatActionRequest) (*PluginChatActionResponse, error)
+	SaveDraft(context.Context, *PluginSaveDraftRequest) (*PluginSaveDraftResponse, error)
+	ClearDraft(context.Context, *PluginClearDraftRequest) (*PluginClearDraftResponse, error)
 	mustEmbedUnimplementedPluginServiceServer()
 }
 
@@ -2291,6 +2537,18 @@ func (UnimplementedPluginServiceServer) GroupAdmin(context.Context, *PluginGroup
 }
 func (UnimplementedPluginServiceServer) SearchDirectory(context.Context, *PluginSearchDirectoryRequest) (*PluginSearchDirectoryResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SearchDirectory not implemented")
+}
+func (UnimplementedPluginServiceServer) ForwardMessage(context.Context, *PluginForwardMessageRequest) (*PluginForwardMessageResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ForwardMessage not implemented")
+}
+func (UnimplementedPluginServiceServer) SendChatAction(context.Context, *PluginChatActionRequest) (*PluginChatActionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SendChatAction not implemented")
+}
+func (UnimplementedPluginServiceServer) SaveDraft(context.Context, *PluginSaveDraftRequest) (*PluginSaveDraftResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SaveDraft not implemented")
+}
+func (UnimplementedPluginServiceServer) ClearDraft(context.Context, *PluginClearDraftRequest) (*PluginClearDraftResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ClearDraft not implemented")
 }
 func (UnimplementedPluginServiceServer) mustEmbedUnimplementedPluginServiceServer() {}
 func (UnimplementedPluginServiceServer) testEmbeddedByValue()                       {}
@@ -2684,6 +2942,78 @@ func _PluginService_SearchDirectory_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PluginService_ForwardMessage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PluginForwardMessageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).ForwardMessage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_ForwardMessage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).ForwardMessage(ctx, req.(*PluginForwardMessageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PluginService_SendChatAction_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PluginChatActionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).SendChatAction(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_SendChatAction_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).SendChatAction(ctx, req.(*PluginChatActionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PluginService_SaveDraft_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PluginSaveDraftRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).SaveDraft(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_SaveDraft_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).SaveDraft(ctx, req.(*PluginSaveDraftRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PluginService_ClearDraft_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PluginClearDraftRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).ClearDraft(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_ClearDraft_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).ClearDraft(ctx, req.(*PluginClearDraftRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // PluginService_ServiceDesc is the grpc.ServiceDesc for PluginService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -2770,6 +3100,22 @@ var PluginService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SearchDirectory",
 			Handler:    _PluginService_SearchDirectory_Handler,
+		},
+		{
+			MethodName: "ForwardMessage",
+			Handler:    _PluginService_ForwardMessage_Handler,
+		},
+		{
+			MethodName: "SendChatAction",
+			Handler:    _PluginService_SendChatAction_Handler,
+		},
+		{
+			MethodName: "SaveDraft",
+			Handler:    _PluginService_SaveDraft_Handler,
+		},
+		{
+			MethodName: "ClearDraft",
+			Handler:    _PluginService_ClearDraft_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

@@ -16,6 +16,18 @@ listed under an **SDK** heading inside each version.
 
 ### Added
 
+- Messaging and presence parity: native message forwarding (with fallback and a
+  "Reenviado" label), delete for me vs for everyone, chat actions (typing /
+  recording) for both directions, per-conversation drafts synced best-effort
+  with the provider, complete reaction picker with reactor popover and custom
+  emoji support, message copy and multi-select (copy / forward / delete), and
+  Telegram outbox read receipts.
+- SDK: `ForwardMessage`, `SendChatAction`, draft RPCs, typing/presence events,
+  `account_id` propagation, `from_me`/`participant_id` reactions and
+  `ProtoMessage.{is_forwarded,forwarded_from}`.
+
+### Added
+
 - Polls 2.0: create polls and quizzes (multiple choice, anonymous, retract,
   hide results until close, timer, quiz answer and explanation), close your own
   polls, and see who voted each option. Polls are stored in normalized tables

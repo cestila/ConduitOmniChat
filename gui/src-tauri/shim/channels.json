@@ -65,7 +65,27 @@
     },
     "deleteMessage": {
       "channel": "conduit:deleteMessage",
+      "arity": 2
+    },
+    "forwardMessage": {
+      "channel": "conduit:forwardMessage",
+      "arity": 4
+    },
+    "sendChatAction": {
+      "channel": "conduit:sendChatAction",
+      "arity": 2
+    },
+    "saveDraft": {
+      "channel": "conduit:saveDraft",
+      "arity": 3
+    },
+    "clearDraft": {
+      "channel": "conduit:clearDraft",
       "arity": 1
+    },
+    "listDrafts": {
+      "channel": "conduit:listDrafts",
+      "arity": 0
     },
     "pinMessage": {
       "channel": "conduit:pinMessage",
@@ -273,6 +293,11 @@
     "conduit:clickButton": "t4-io",
     "conduit:editMessage": "t4-io",
     "conduit:deleteMessage": "t4-io",
+    "conduit:forwardMessage": "t4-io",
+    "conduit:sendChatAction": "t4-io",
+    "conduit:saveDraft": "t4-io",
+    "conduit:clearDraft": "t4-io",
+    "conduit:listDrafts": "t4-io",
     "conduit:pinMessage": "t4-io",
     "conduit:getPinnedMessages": "t4-io",
     "conduit:searchMessages": "t4-io",
