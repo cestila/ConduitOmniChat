@@ -40,6 +40,31 @@ func (d *DB) storeCredentials(accountID, credsJSON string) string {
 	return keyringMarker
 }
 
+// storeCredentialsWithRollback guarda el secreto en el keyring y devuelve una
+// función de compensación: si la escritura en SQLite falla, se restaura el
+// secreto anterior (o se borra el nuevo) para que SQLite y keyring no queden
+// desincronizados.
+func (d *DB) storeCredentialsWithRollback(accountID, credsJSON string) (string, func()) {
+	if credsJSON == "" || credsJSON == keyringMarker || d.secrets == nil {
+		return credsJSON, func() {}
+	}
+	key := accountSecretKey(accountID)
+	previous, previousErr := d.secrets.GetSecret(key)
+	hadPrevious := previousErr == nil
+	if err := d.secrets.SetSecret(key, credsJSON); err != nil {
+		fmt.Printf("[storage] advertencia guardando credenciales de cuenta %s en keyring: %v\n", accountID, err)
+		return credsJSON, func() {}
+	}
+	rollback := func() {
+		if hadPrevious {
+			_ = d.secrets.SetSecret(key, previous)
+			return
+		}
+		_ = d.secrets.DeleteSecret(key)
+	}
+	return keyringMarker, rollback
+}
+
 // resolveCredentials devuelve el JSON de credenciales venga de SQLite o del keyring.
 // Un fallo del keyring es un error explícito: devolver credenciales vacías haría
 // que la cuenta se intente conectar sin datos y fallen todas las autenticaciones.
