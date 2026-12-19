@@ -336,6 +336,17 @@ fn arg_string(args: &Value, index: usize) -> String {
     }
 }
 
+fn arg_i64(args: &Value, index: usize, default: i64) -> i64 {
+    match args.get(index) {
+        Some(Value::Number(number)) => number
+            .as_i64()
+            .or_else(|| number.as_f64().map(|value| value as i64))
+            .unwrap_or(default),
+        Some(Value::String(text)) => text.trim().parse::<i64>().unwrap_or(default),
+        _ => default,
+    }
+}
+
 fn arg_i32(args: &Value, index: usize, default: i32) -> i32 {
     match args.get(index) {
         Some(Value::Number(number)) => number
@@ -773,6 +784,52 @@ async fn call_channel(channel: &str, args: &Value, app_version: &str) -> Result<
                     .await
                     .map_err(|err| logged_error("sendVote", &err))?;
             message_to_json("conduit.v1.SendVoteResponse", &response)
+        }
+        "conduit:sendPoll" => {
+            let request = proto::SendPollRequest {
+                conversation_id: arg_string(args, 0),
+                question: arg_string(args, 1),
+                options: arg_string_list(args, 2),
+                selectable_count: arg_i32(args, 3, 1),
+                is_anonymous: arg_bool(args, 4, false),
+                is_quiz: arg_bool(args, 5, false),
+                correct_option_ids: arg_string_list(args, 6),
+                explanation: arg_string(args, 7),
+                close_at_unix: arg_i64(args, 8, 0),
+                allow_retract: arg_bool(args, 9, true),
+                hide_results_until_close: arg_bool(args, 10, false),
+                shuffle_options: arg_bool(args, 11, false),
+                title: arg_string(args, 12),
+                reply_to_message_id: String::new(),
+            };
+            let response: proto::SendPollResponse =
+                unary("/conduit.v1.ConduitService/SendPoll", request)
+                    .await
+                    .map_err(|err| logged_error("sendPoll", &err))?;
+            optional_message_to_json("conduit.v1.ProtoMessage", &response.message)
+        }
+        "conduit:closePoll" => {
+            let request = proto::ClosePollRequest {
+                message_id: arg_string(args, 0),
+            };
+            let response: proto::ClosePollResponse =
+                unary("/conduit.v1.ConduitService/ClosePoll", request)
+                    .await
+                    .map_err(|err| logged_error("closePoll", &err))?;
+            message_to_json("conduit.v1.ClosePollResponse", &response)
+        }
+        "conduit:getPollVoters" => {
+            let request = proto::GetPollVotersRequest {
+                message_id: arg_string(args, 0),
+                option_id: arg_string(args, 1),
+                limit: arg_i32(args, 2, 50),
+                offset: 0,
+            };
+            let response: proto::GetPollVotersResponse =
+                unary("/conduit.v1.ConduitService/GetPollVoters", request)
+                    .await
+                    .map_err(|err| logged_error("getPollVoters", &err))?;
+            message_to_json("conduit.v1.GetPollVotersResponse", &response)
         }
         "conduit:clickButton" => {
             let request = proto::ClickButtonRequest {

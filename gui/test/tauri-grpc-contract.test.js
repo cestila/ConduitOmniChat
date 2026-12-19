@@ -163,9 +163,9 @@ function run() {
 
   // 5. Desenvuelo de respuestas como conduit-client.js (response.message, etc.).
   check(
-    'sendMessage/editMessage devuelven response.message',
+    'sendMessage/editMessage/sendPoll devuelven response.message',
     /optional_message_to_json\("conduit\.v1\.ProtoMessage", &response\.message\)/.test(source.grpcRs) &&
-      (source.grpcRs.match(/optional_message_to_json\("conduit\.v1\.ProtoMessage", &response\.message\)/g) || []).length === 2
+      (source.grpcRs.match(/optional_message_to_json\("conduit\.v1\.ProtoMessage", &response\.message\)/g) || []).length === 3
   );
   check(
     'downloadAttachment devuelve response.attachment',

@@ -174,8 +174,8 @@ async function run() {
     badGrpcRoutes.join(',')
   );
   check(
-    'el port gRPC cubre los 38 canales gRPC del contrato',
-    grpcChannels.length === 38,
+    'el port gRPC cubre los 41 canales gRPC del contrato (38 + sendPoll/closePoll/getPollVoters)',
+    grpcChannels.length === 41,
     `canales=${grpcChannels.length}`
   );
 

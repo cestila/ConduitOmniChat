@@ -11,6 +11,8 @@ const state = {
   plugins: [],
   contacts: [],
   isSearching: false,
+  pollVoters: { open: false, messageId: '', optionId: '', voters: [] },
+  createPoll: { open: false, error: '' },
   activeServerId: null, // Servidor/supergrupo abierto en modo drill-down (null = lista unificada)
   messageCache: new Map(), // convId -> { messages: [], lastFetch: number }
   pinnedMessages: new Map(), // convId -> ProtoMessage[]
@@ -84,6 +86,7 @@ const el = {
   btnCancelEdit: document.getElementById('btn-cancel-edit'),
   btnAttachFile: document.getElementById('btn-attach-file'),
   btnEmojiPicker: document.getElementById('btn-emoji-picker'),
+  btnCreatePoll: document.getElementById('btn-create-poll'),
   emojiPanel: document.getElementById('emoji-panel'),
   chatSearchInput: document.getElementById('chat-search-input'),
   searchClearBtn: document.getElementById('search-clear-btn'),
@@ -1005,6 +1008,9 @@ async function selectConversation(convId) {
     }
   }
   updateChannelSelector(conv);
+  if (el.btnCreatePoll) {
+    el.btnCreatePoll.classList.toggle('hidden', !providerSupportsPollCreate(conv));
+  }
   // S4: un grupo abandonado deja el composer bloqueado con motivo visible.
   updateComposerLeftState();
 
@@ -1657,37 +1663,77 @@ function attachReactionListeners(container, messageId) {
 // Polls Management
 // ==========================================================================
 
+const POLL_CREATE_CAPABILITY = 'poll_create';
+
+function providerSupportsPollCreate(conv) {
+  if (!conv) return false;
+  const provider = safeProviderId(providerKindOf(conv));
+  return providerCapabilities(provider).indexOf(POLL_CREATE_CAPABILITY) >= 0;
+}
+
+function getCachedPoll(messageId) {
+  if (!messageId || !state.messageCache || typeof state.messageCache.forEach !== 'function') return null;
+  let found = null;
+  state.messageCache.forEach(entry => {
+    const msgs = (entry && entry.messages) || [];
+    const m = msgs.find(x => x && (x.id === messageId || x.remote_message_id === messageId));
+    if (m && m.poll) found = m.poll;
+  });
+  return found;
+}
+
+function formatPollCloseTime(unix) {
+  const n = Number(unix) || 0;
+  if (n <= 0) return '';
+  try {
+    return new Date(n * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  } catch (_) {
+    return '';
+  }
+}
+
 function renderPollHTML(poll, messageId) {
   if (!poll) return '';
   const totalVotes = Number(poll.total_votes) || 0;
   const isClosed = Boolean(poll.is_closed);
   const isMultiple = (Number(poll.selectable_count) || 1) > 1;
+  const hideResults = Boolean(poll.hide_results_until_close) && !isClosed;
+  const closeAt = formatPollCloseTime(poll.close_at_unix);
+  const canClose = !isClosed && Boolean(poll.creator_is_me);
 
   const optionsHTML = (poll.options || []).map(opt => {
     const vCount = Number(opt.vote_count) || 0;
     const percent = totalVotes > 0 ? Math.round((vCount / totalVotes) * 100) : 0;
     const isChosen = Boolean(opt.chosen);
+    const optId = opt.id !== undefined && opt.id !== null ? String(opt.id) : String(opt.text || '');
+    const results = hideResults ? 'Resultados ocultos hasta el cierre' : `${percent}% (${vCount})`;
+    const votersBtn = (!hideResults && vCount > 0)
+      ? `<button type="button" class="poll-voters-btn" data-voters-opt="${escapeHTML(optId)}" title="Ver quién votó">Ver votantes</button>`
+      : '';
     return `
-      <div class="poll-option-row ${isChosen ? 'chosen' : ''}" data-msg-id="${escapeHTML(messageId || '')}" data-opt-id="${escapeHTML(opt.id || opt.text)}">
-        <div class="poll-option-bar" style="width: ${percent}%;"></div>
+      <div class="poll-option-row ${isChosen ? 'chosen' : ''}" data-msg-id="${escapeHTML(messageId || '')}" data-opt-id="${escapeHTML(optId)}" data-opt-text="${escapeHTML(opt.text || '')}">
+        <div class="poll-option-bar" style="width: ${isClosed || hideResults ? 0 : percent}%;"></div>
         <div class="poll-option-content">
           <div class="poll-option-left">
             <span class="poll-option-indicator"></span>
             <span class="poll-option-text">${escapeHTML(opt.text)}</span>
           </div>
-          <span class="poll-option-percent">${percent}% (${vCount})</span>
+          <span class="poll-option-percent">${escapeHTML(results)}</span>
         </div>
+        ${votersBtn}
       </div>
     `;
   }).join('');
 
   return `
-    <div class="msg-poll-card" data-msg-id="${escapeHTML(messageId || '')}">
+    <div class="msg-poll-card ${isClosed ? 'poll-closed' : ''}" data-msg-id="${escapeHTML(messageId || '')}" data-closed="${isClosed ? 'true' : 'false'}" data-multiple="${isMultiple ? 'true' : 'false'}" data-selectable-count="${Number(poll.selectable_count) || 1}">
       <div class="poll-question">${escapeHTML(poll.question)}</div>
       <div class="poll-options">${optionsHTML}</div>
       <div class="poll-footer">
         <span>${totalVotes} ${totalVotes === 1 ? 'voto' : 'votos'}${isMultiple ? ' • Opción múltiple' : ''}</span>
+        ${closeAt ? `<span class="poll-timer" data-close-at="${Number(poll.close_at_unix) || 0}">Cierra: ${escapeHTML(closeAt)}</span>` : ''}
         ${isClosed ? `<span class="poll-closed-badge">Encuesta cerrada</span>` : ''}
+        ${canClose ? `<button type="button" class="poll-close-btn" data-close-poll="${escapeHTML(messageId || '')}">Cerrar encuesta</button>` : ''}
       </div>
     </div>
   `;
@@ -1695,21 +1741,29 @@ function renderPollHTML(poll, messageId) {
 
 async function handleVotePoll(messageId, optionId) {
   if (!messageId || optionId === undefined) return;
+  const currentPoll = getCachedPoll(messageId);
+  if (currentPoll && currentPoll.is_closed) return; // B6: encuestas cerradas no votan
   try {
     const res = await window.conduitAPI.sendVote(messageId, [String(optionId)]);
     if (res && res.poll) {
-      if (state.messageCache && state.messageCache.has(state.activeConversationId)) {
-        const cached = state.messageCache.get(state.activeConversationId);
-        if (cached && cached.messages) {
-          const m = cached.messages.find(x => x.id === messageId || x.remote_message_id === messageId);
-          if (m) m.poll = res.poll;
-        }
-      }
-      updatePollInDOM(messageId, res.poll);
+      applyPollUpdateLocally(messageId, res.poll);
     }
   } catch (err) {
     console.error('Error votando en encuesta:', err);
+    if (err && /cerrada/i.test(String(err.message || err))) showNotice('La encuesta está cerrada', true);
   }
+}
+
+function applyPollUpdateLocally(messageId, poll) {
+  if (!poll) return;
+  if (state.messageCache && typeof state.messageCache.forEach === 'function') {
+    state.messageCache.forEach(entry => {
+      const msgs = (entry && entry.messages) || [];
+      const m = msgs.find(x => x && (x.id === messageId || x.remote_message_id === messageId));
+      if (m) m.poll = poll;
+    });
+  }
+  updatePollInDOM(messageId, poll);
 }
 
 function updatePollInDOM(messageId, poll) {
@@ -1728,14 +1782,196 @@ function updatePollInDOM(messageId, poll) {
 
 function attachPollListeners(card, messageId) {
   if (!card) return;
+  const closed = card.dataset && card.dataset.closed === 'true';
   const optionRows = card.querySelectorAll ? card.querySelectorAll('.poll-option-row') : [];
   optionRows.forEach(optRow => {
-    optRow.addEventListener('click', () => {
-      const optId = optRow.dataset.optId;
-      if (optId !== undefined) handleVotePoll(messageId, optId);
-    });
+    if (!closed) {
+      optRow.addEventListener('click', (e) => {
+        if (e && e.target && e.target.closest && e.target.closest('.poll-voters-btn')) return;
+        if (closed || (card.dataset && card.dataset.closed === 'true')) return;
+        const optId = optRow.dataset.optId;
+        if (optId !== undefined) handleVotePoll(messageId, optId);
+      });
+    }
+    const votersBtn = optRow.querySelector ? optRow.querySelector('.poll-voters-btn') : null;
+    if (votersBtn) {
+      votersBtn.addEventListener('click', (e) => {
+        if (e && e.stopPropagation) e.stopPropagation();
+        window.openPollVoters(messageId, optRow.dataset.optId);
+      });
+    }
   });
+  const closeBtn = card.querySelector ? card.querySelector('.poll-close-btn') : null;
+  if (closeBtn) {
+    closeBtn.addEventListener('click', (e) => {
+      if (e && e.stopPropagation) e.stopPropagation();
+      window.closePollFromUI(messageId);
+    });
+  }
 }
+
+// Cierra una encuesta propia en el proveedor y actualiza la tarjeta.
+window.closePollFromUI = async (messageId) => {
+  if (!messageId || !window.conduitAPI || typeof window.conduitAPI.closePoll !== 'function') return null;
+  try {
+    const res = await window.conduitAPI.closePoll(messageId);
+    const poll = res && res.poll;
+    if (poll) applyPollUpdateLocally(messageId, poll);
+    return poll || null;
+  } catch (err) {
+    showNotice('No se pudo cerrar la encuesta: ' + (err.message || err), true);
+    return null;
+  }
+};
+
+// Modal de votantes de una opción: consulta GetPollVoters y lista los nombres.
+window.openPollVoters = async (messageId, optionId) => {
+  if (!messageId || !window.conduitAPI || typeof window.conduitAPI.getPollVoters !== 'function') return null;
+  try {
+    const res = await window.conduitAPI.getPollVoters(messageId, String(optionId === undefined ? '' : optionId), 50);
+    const voters = (res && res.voters) || [];
+    state.pollVoters = { messageId, optionId: String(optionId === undefined ? '' : optionId), voters, open: true };
+    renderPollVotersModal();
+    return voters;
+  } catch (err) {
+    showNotice('No se pudieron obtener los votantes: ' + (err.message || err), true);
+    return null;
+  }
+};
+
+function renderPollVotersModal() {
+  const info = state.pollVoters;
+  let modal = document.getElementById('poll-voters-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'poll-voters-modal';
+    modal.className = 'poll-modal-overlay hidden';
+    document.body.appendChild(modal);
+  }
+  if (!info || !info.open) {
+    modal.classList.add('hidden');
+    modal.innerHTML = '';
+    return;
+  }
+  const items = (info.voters || []).map(v => `<li>${escapeHTML(v.display_name || v.user_id || 'Votante')}</li>`).join('');
+  modal.innerHTML = `
+    <div class="poll-modal" role="dialog" aria-label="Votantes de la encuesta">
+      <div class="poll-modal-header">
+        <h4>Votantes</h4>
+        <button type="button" class="icon-btn" data-close-voters-modal="1"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <ul class="poll-voters-list">${items || '<li class="poll-voters-empty">Todavía no hay votantes registrados.</li>'}</ul>
+    </div>`;
+  modal.classList.remove('hidden');
+  const closeBtn = modal.querySelector('[data-close-voters-modal]');
+  if (closeBtn) closeBtn.addEventListener('click', () => window.closePollVotersModal());
+}
+
+window.closePollVotersModal = () => {
+  if (state.pollVoters) state.pollVoters.open = false;
+  renderPollVotersModal();
+};
+
+// Modal para crear una encuesta o quiz (se ofrece cuando el plugin declara poll_create).
+window.openCreatePollModal = () => {
+  const conv = state.conversations.find(c => c.id === state.activeConversationId);
+  if (!conv || !providerSupportsPollCreate(conv)) return null;
+  state.createPoll = { open: true, error: '' };
+  renderCreatePollModal();
+  return state.createPoll;
+};
+
+window.closeCreatePollModal = () => {
+  state.createPoll = { open: false, error: '' };
+  renderCreatePollModal();
+};
+
+function renderCreatePollModal() {
+  const info = state.createPoll;
+  let modal = document.getElementById('create-poll-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'create-poll-modal';
+    modal.className = 'poll-modal-overlay hidden';
+    document.body.appendChild(modal);
+  }
+  if (!info || !info.open) {
+    modal.classList.add('hidden');
+    modal.innerHTML = '';
+    return;
+  }
+  modal.innerHTML = `
+    <div class="poll-modal" role="dialog" aria-label="Crear encuesta">
+      <div class="poll-modal-header">
+        <h4>Crear encuesta</h4>
+        <button type="button" class="icon-btn" data-close-poll-modal="1"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <label class="poll-field"><span>Pregunta</span><input type="text" id="poll-question-input" maxlength="255" placeholder="¿Qué querés preguntar?" /></label>
+      <label class="poll-field"><span>Opciones (una por línea)</span><textarea id="poll-options-input" rows="4" placeholder="Opción 1&#10;Opción 2"></textarea></label>
+      <label class="poll-check"><input type="checkbox" id="poll-multiple-input" /> Permitir varias opciones</label>
+      <label class="poll-check"><input type="checkbox" id="poll-anonymous-input" /> Anónima</label>
+      <label class="poll-check"><input type="checkbox" id="poll-quiz-input" /> Modo quiz</label>
+      <label class="poll-field"><span>Respuesta correcta (número de opción, 1-based; opcional)</span><input type="number" id="poll-correct-input" min="1" /></label>
+      <label class="poll-field"><span>Explicación del quiz (opcional)</span><input type="text" id="poll-explanation-input" maxlength="200" /></label>
+      <label class="poll-field"><span>Cerrar automáticamente (minutos, 0 = sin temporizador)</span><input type="number" id="poll-timer-input" min="0" value="0" /></label>
+      <label class="poll-check"><input type="checkbox" id="poll-retract-input" checked /> Permitir retirar el voto</label>
+      <p class="poll-modal-error" id="poll-create-error"></p>
+      <div class="poll-modal-actions">
+        <button type="button" class="btn-card btn-secondary" data-close-poll-modal="1">Cancelar</button>
+        <button type="button" class="btn-card btn-primary" id="poll-create-submit">Crear encuesta</button>
+      </div>
+    </div>`;
+  modal.classList.remove('hidden');
+  modal.querySelectorAll('[data-close-poll-modal]').forEach(btn => btn.addEventListener('click', () => window.closeCreatePollModal()));
+  const submit = modal.querySelector('#poll-create-submit');
+  if (submit) submit.addEventListener('click', () => window.submitCreatePoll());
+  const errEl = modal.querySelector('#poll-create-error');
+  if (errEl && info.error) errEl.textContent = info.error;
+}
+
+window.submitCreatePoll = async () => {
+  const info = state.createPoll;
+  if (!info || !info.open) return null;
+  const val = (id) => {
+    const node = document.getElementById(id);
+    return node ? String(node.value === undefined ? '' : node.value) : '';
+  };
+  const checked = (id) => {
+    const node = document.getElementById(id);
+    return node ? Boolean(node.checked) : false;
+  };
+  const question = val('poll-question-input').trim();
+  const options = val('poll-options-input').split(/\r?\n/).map(o => o.trim()).filter(Boolean);
+  const multiple = checked('poll-multiple-input');
+  const isQuiz = checked('poll-quiz-input');
+  const correctRaw = parseInt(val('poll-correct-input'), 10);
+  const correctIds = isQuiz && correctRaw > 0 ? [String(correctRaw - 1)] : [];
+  const timerMinutes = parseInt(val('poll-timer-input'), 10) || 0;
+  const closeAt = timerMinutes > 0 ? Math.floor(Date.now() / 1000) + timerMinutes * 60 : 0;
+  const selectableCount = multiple ? options.length : 1;
+
+  if (!question) { state.createPoll.error = 'La pregunta es obligatoria'; renderCreatePollModal(); return null; }
+  if (options.length < 2) { state.createPoll.error = 'Agregá al menos dos opciones'; renderCreatePollModal(); return null; }
+  if (isQuiz && correctIds.length === 0) { state.createPoll.error = 'Elegí la opción correcta del quiz'; renderCreatePollModal(); return null; }
+
+  try {
+    const res = await window.conduitAPI.sendPoll(
+      state.activeConversationId, question, options, selectableCount,
+      checked('poll-anonymous-input'), isQuiz, correctIds, val('poll-explanation-input').trim(),
+      closeAt, checked('poll-retract-input'), false, false, ''
+    );
+    window.closeCreatePollModal();
+    const sent = res && res.id ? res : (res && res.message);
+    if (sent && state.activeConversationId) {
+      await selectConversation(state.activeConversationId);
+    }
+    return res;
+  } catch (err) {
+    state.createPoll.error = 'No se pudo crear la encuesta: ' + (err.message || err);
+    renderCreatePollModal();
+    return null;
+  }
+};
 
 // ==========================================================================
 // Interactive Buttons Management (Inline Keyboards & Quick Replies)
@@ -5092,6 +5328,10 @@ function insertEmojiAtCursor(emoji) {
 function setupComposerMediaListeners() {
   if (el.btnAttachFile) {
     el.btnAttachFile.addEventListener('click', pickAttachmentsWithDialog);
+  }
+
+  if (el.btnCreatePoll) {
+    el.btnCreatePoll.addEventListener('click', () => { window.openCreatePollModal(); });
   }
 
   if (el.btnEmojiPicker) {

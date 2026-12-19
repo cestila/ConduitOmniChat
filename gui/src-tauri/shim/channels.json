@@ -43,6 +43,18 @@
       "channel": "conduit:sendVote",
       "arity": 2
     },
+    "sendPoll": {
+      "channel": "conduit:sendPoll",
+      "arity": 13
+    },
+    "closePoll": {
+      "channel": "conduit:closePoll",
+      "arity": 1
+    },
+    "getPollVoters": {
+      "channel": "conduit:getPollVoters",
+      "arity": 3
+    },
     "clickButton": {
       "channel": "conduit:clickButton",
       "arity": 3
@@ -255,6 +267,9 @@
     "conduit:sendMessage": "t4-io",
     "conduit:sendReaction": "t4-io",
     "conduit:sendVote": "t4-io",
+    "conduit:sendPoll": "t4-io",
+    "conduit:closePoll": "t4-io",
+    "conduit:getPollVoters": "t4-io",
     "conduit:clickButton": "t4-io",
     "conduit:editMessage": "t4-io",
     "conduit:deleteMessage": "t4-io",
