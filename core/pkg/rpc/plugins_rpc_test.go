@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cestila/ConduitOmniChat/core/pkg/plugininstall"
 	"github.com/cestila/ConduitOmniChat/core/pkg/pluginmgr"
@@ -267,5 +268,54 @@ func TestTogglePluginRollsBackSettingWhenHotActionFails(t *testing.T) {
 	}
 	if got := db.GetSetting(ctx, "plugin_stub_enabled", "true"); got != "true" {
 		t.Fatalf("el ajuste debía volver a true, quedó %q", got)
+	}
+}
+
+// R4-002: dos toggles concurrentes se serializan; el segundo espera al primero.
+func TestTogglePluginSerializesConcurrentToggles(t *testing.T) {
+	srv, _ := newMediaTestServer(t)
+	ctx := context.Background()
+	mgr := pluginmgr.NewManager()
+	defer mgr.StopAll()
+	manifest := &conduitv1.PluginManifest{Id: "stub", DisplayName: "Stub", Version: "1.0.0"}
+	mgr.RegisterInstance("stub", &pluginmgr.Instance{Name: "stub", Manifest: manifest, Path: "/bin/conduit-plugin-stub"})
+	srv.plugins = mgr
+
+	stopStarted := make(chan struct{})
+	releaseStop := make(chan struct{})
+	srv.SetPluginStopper(func(id string) error {
+		close(stopStarted)
+		<-releaseStop
+		return mgr.StopPlugin(id)
+	})
+	var loadedPath string
+	srv.SetPluginLoader(func(_ context.Context, path string) error { loadedPath = path; return nil })
+
+	disableDone := make(chan error, 1)
+	go func() {
+		_, err := srv.TogglePlugin(ctx, &conduitv1.TogglePluginRequest{PluginId: "stub", Enable: false})
+		disableDone <- err
+	}()
+	<-stopStarted
+
+	enableDone := make(chan error, 1)
+	go func() {
+		_, err := srv.TogglePlugin(ctx, &conduitv1.TogglePluginRequest{PluginId: "stub", Enable: true})
+		enableDone <- err
+	}()
+	select {
+	case err := <-enableDone:
+		t.Fatalf("el segundo toggle no debía completarse mientras el primero está en curso (err=%v)", err)
+	case <-time.After(80 * time.Millisecond):
+	}
+	close(releaseStop)
+	if err := <-disableDone; err != nil {
+		t.Fatalf("disable: %v", err)
+	}
+	if err := <-enableDone; err != nil {
+		t.Fatalf("enable: %v", err)
+	}
+	if loadedPath != "/bin/conduit-plugin-stub" {
+		t.Fatalf("tras el disable, el enable debía recargar el plugin (loader=%q)", loadedPath)
 	}
 }

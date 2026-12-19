@@ -137,6 +137,13 @@ type Server struct {
 	historyCooldown map[string]time.Time
 
 	// installer y loader permiten instalar plugins desde GitHub Releases y cargarlos en caliente.
+	// pluginToggleMu serializa TogglePlugin: leer el ajuste, escribirlo y arrancar
+	// o detener el plugin deben ocurrir como una sola operación atómica.
+	pluginToggleMu sync.Mutex
+	// pluginPaths recuerda el binario de los plugins deshabilitados en caliente
+	// para poder volver a cargarlos cuando se reactivan sin reiniciar conduitd.
+	pluginPaths map[string]string
+
 	installer     PluginInstaller
 	loader        PluginLoader
 	stopper       PluginStopper
@@ -1264,8 +1271,14 @@ func (s *Server) TogglePlugin(ctx context.Context, req *conduitv1.TogglePluginRe
 	if pluginID == "" {
 		return nil, status.Error(codes.InvalidArgument, "plugin_id es obligatorio")
 	}
+	s.pluginToggleMu.Lock()
+	defer s.pluginToggleMu.Unlock()
+
 	key := fmt.Sprintf("plugin_%s_enabled", pluginID)
 	previous := s.db.GetSetting(ctx, key, "true")
+	if previous == "" {
+		previous = "true"
+	}
 	val := "false"
 	if req.Enable {
 		val = "true"
@@ -1279,22 +1292,47 @@ func (s *Server) TogglePlugin(ctx context.Context, req *conduitv1.TogglePluginRe
 	var actionErr error
 	if req.Enable {
 		if _, running := s.runningPlugin(pluginID); !running {
-			if d, ok := s.findDiscovered(pluginID); ok && d.Path != "" && !d.Running && s.loader != nil {
-				if err := s.loader(ctx, d.Path); err != nil {
+			if path := s.hotEnablePath(pluginID); path != "" && s.loader != nil {
+				if err := s.loader(ctx, path); err != nil {
 					actionErr = status.Errorf(codes.Internal, "no se pudo iniciar el plugin %s: %v", pluginID, err)
 				}
 			}
 		}
 	} else if s.stopper != nil {
+		// Recordar el binario antes de detener: el stopper real (StopPlugin) lo
+		// olvida de sus registros y reactivar después necesita la ruta.
+		if d, ok := s.findDiscovered(pluginID); ok && d.Path != "" {
+			if s.pluginPaths == nil {
+				s.pluginPaths = make(map[string]string)
+			}
+			s.pluginPaths[pluginID] = d.Path
+		}
 		if err := s.stopper(pluginID); err != nil {
 			actionErr = status.Errorf(codes.Internal, "no se pudo detener el plugin %s: %v", pluginID, err)
 		}
 	}
 	if actionErr != nil {
-		_ = s.db.SetSetting(ctx, key, previous)
+		// La compensación no depende del contexto del cliente (que pudo cancelarse).
+		rollbackCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := s.db.SetSetting(rollbackCtx, key, previous); err != nil {
+			return nil, status.Errorf(codes.Internal, "%v (y no se pudo restaurar el ajuste a %q: %v)", actionErr, previous, err)
+		}
 		return nil, actionErr
 	}
 	return &conduitv1.TogglePluginResponse{Success: true}, nil
+}
+
+// hotEnablePath devuelve el binario con el que reactivar un plugin en caliente:
+// el descubierto en disco si está deshabilitado, o el recordado al desactivarlo.
+func (s *Server) hotEnablePath(pluginID string) string {
+	if d, ok := s.findDiscovered(pluginID); ok && d.Path != "" && !d.Running {
+		return d.Path
+	}
+	if s.pluginPaths != nil {
+		return s.pluginPaths[pluginID]
+	}
+	return ""
 }
 
 // runningPlugin informa si el plugin está en ejecución ahora mismo.

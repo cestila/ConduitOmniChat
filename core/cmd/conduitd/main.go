@@ -79,10 +79,13 @@ func main() {
 	defer db.Close()
 	fmt.Printf("📦 Base de datos SQLite activa en: %s\n", dbPath)
 
-	// Credenciales de cuentas en el keyring del SO cuando está disponible; si no,
-	// quedan en SQLite (entornos sin servicio de secretos, servidores headless).
-	if km := keyring.NewKeyringManager(); km.Available() {
-		db.SetSecretStore(km)
+	// Credenciales de cuentas en el keyring del SO. El almacén se instala siempre
+	// (no sólo si el sondeo de arranque responde): si el keyring está caído al
+	// arrancar y vuelve después, las lecturas se recuperan sin reiniciar conduitd.
+	// La migración desde SQLite sólo corre cuando el keyring responde ahora mismo.
+	km := keyring.NewKeyringManager()
+	db.SetSecretStore(km)
+	if km.Available() {
 		migrated, err := db.MigrateAccountSecrets(context.Background())
 		if err != nil {
 			fmt.Printf("⚠️ keyring: error migrando credenciales: %v\n", err)
@@ -90,7 +93,7 @@ func main() {
 			fmt.Printf("🔐 Credenciales de %d cuenta(s) movidas al keyring del SO\n", migrated)
 		}
 	} else {
-		fmt.Println("⚠️ Keyring del SO no disponible: las credenciales de cuentas quedan en SQLite")
+		fmt.Println("⚠️ Keyring del SO no disponible por ahora: las credenciales nuevas quedan en SQLite hasta que responda")
 	}
 
 	// Inicializar Event Bus
