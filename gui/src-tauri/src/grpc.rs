@@ -854,9 +854,65 @@ async fn call_channel(channel: &str, args: &Value, app_version: &str) -> Result<
                     .map_err(|err| logged_error("editMessage", &err))?;
             optional_message_to_json("conduit.v1.ProtoMessage", &response.message)
         }
+        "conduit:forwardMessage" => {
+            let request = proto::ForwardMessageRequest {
+                message_ids: arg_string_list(args, 0),
+                target_conversation_id: arg_string(args, 1),
+                drop_author: arg_bool(args, 2, false),
+                silent: arg_bool(args, 3, false),
+            };
+            let response: proto::ForwardMessageResponse =
+                unary("/conduit.v1.ConduitService/ForwardMessage", request)
+                    .await
+                    .map_err(|err| logged_error("forwardMessage", &err))?;
+            message_to_json("conduit.v1.ForwardMessageResponse", &response)
+        }
+        "conduit:sendChatAction" => {
+            let request = proto::SendChatActionRequest {
+                conversation_id: arg_string(args, 0),
+                action: arg_string(args, 1),
+            };
+            let response: proto::SendChatActionResponse =
+                unary("/conduit.v1.ConduitService/SendChatAction", request)
+                    .await
+                    .map_err(|err| logged_error("sendChatAction", &err))?;
+            message_to_json("conduit.v1.SendChatActionResponse", &response)
+        }
+        "conduit:saveDraft" => {
+            let request = proto::SaveDraftRequest {
+                conversation_id: arg_string(args, 0),
+                body: arg_string(args, 1),
+                reply_to_message_id: arg_string(args, 2),
+            };
+            let response: proto::SaveDraftResponse =
+                unary("/conduit.v1.ConduitService/SaveDraft", request)
+                    .await
+                    .map_err(|err| logged_error("saveDraft", &err))?;
+            message_to_json("conduit.v1.SaveDraftResponse", &response)
+        }
+        "conduit:clearDraft" => {
+            let request = proto::ClearDraftRequest {
+                conversation_id: arg_string(args, 0),
+            };
+            let response: proto::ClearDraftResponse =
+                unary("/conduit.v1.ConduitService/ClearDraft", request)
+                    .await
+                    .map_err(|err| logged_error("clearDraft", &err))?;
+            message_to_json("conduit.v1.ClearDraftResponse", &response)
+        }
+        "conduit:listDrafts" => {
+            let request = proto::ListDraftsRequest {};
+            let response: proto::ListDraftsResponse =
+                unary("/conduit.v1.ConduitService/ListDrafts", request)
+                    .await
+                    .map_err(|err| logged_error("listDrafts", &err))?;
+            message_to_json("conduit.v1.ListDraftsResponse", &response)
+        }
         "conduit:deleteMessage" => {
             let request = proto::DeleteMessageRequest {
                 message_id: arg_string(args, 0),
+                for_everyone: arg_bool(args, 1, true),
+                participant_id: String::new(),
             };
             let response: proto::DeleteMessageResponse =
                 unary("/conduit.v1.ConduitService/DeleteMessage", request)

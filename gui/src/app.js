@@ -12,6 +12,8 @@ const state = {
   contacts: [],
   isSearching: false,
   pollVoters: { open: false, messageId: '', optionId: '', voters: [] },
+  typingByConversation: {},
+  presenceByUser: {},
   createPoll: { open: false, error: '' },
   activeServerId: null, // Servidor/supergrupo abierto en modo drill-down (null = lista unificada)
   messageCache: new Map(), // convId -> { messages: [], lastFetch: number }
@@ -1076,6 +1078,7 @@ async function selectConversation(convId) {
   } finally {
     hideLoadingBar();
   }
+  restoreDraftForConversation(convId);
 }
 
 // El proveedor entrega el historial de forma asíncrona: una página vacía puede
@@ -1660,6 +1663,66 @@ function attachReactionListeners(container, messageId) {
 }
 
 // ==========================================================================
+// Typing y borradores (Fase 2)
+// ==========================================================================
+
+function updateTypingIndicator(conversationId) {
+  if (!conversationId || conversationId !== state.activeConversationId) return;
+  const info = (state.typingByConversation || {})[conversationId];
+  if (!info || !el.activeChatSubtitle) return;
+  if (state.conversationSubtitleBase === undefined) {
+    state.conversationSubtitleBase = el.activeChatSubtitle.textContent || '';
+  }
+  const label = info.state === 'recording_audio' ? 'grabando audio...' : 'escribiendo...';
+  el.activeChatSubtitle.textContent = label;
+  clearTimeout(state.typingIndicatorTimer);
+  state.typingIndicatorTimer = setTimeout(() => {
+    if (state.typingByConversation) delete state.typingByConversation[conversationId];
+    if (el.activeChatSubtitle && state.conversationSubtitleBase !== undefined) {
+      el.activeChatSubtitle.textContent = state.conversationSubtitleBase;
+    }
+  }, 5000);
+}
+
+let typingActionSentAt = 0;
+function notifyTypingToProvider(conversationId) {
+  if (!conversationId || !window.conduitAPI || typeof window.conduitAPI.sendChatAction !== 'function') return;
+  const now = Date.now();
+  if (now - typingActionSentAt < 4000) return;
+  typingActionSentAt = now;
+  window.conduitAPI.sendChatAction(conversationId, 'typing').catch(() => {});
+}
+
+let draftSaveTimer = null;
+function scheduleDraftSave(conversationId, body) {
+  if (!conversationId || !window.conduitAPI || typeof window.conduitAPI.saveDraft !== 'function') return;
+  clearTimeout(draftSaveTimer);
+  draftSaveTimer = setTimeout(() => {
+    const replyId = (state.replyTarget && state.replyTarget.id) || '';
+    window.conduitAPI.saveDraft(conversationId, body, replyId).catch(() => {});
+  }, 600);
+}
+
+async function restoreDraftForConversation(conversationId) {
+  if (!conversationId || !window.conduitAPI || typeof window.conduitAPI.listDrafts !== 'function') return;
+  if (el.messageInput && String(el.messageInput.value || '').trim() !== '') return;
+  try {
+    const res = await window.conduitAPI.listDrafts();
+    const drafts = (res && res.drafts) || [];
+    const draft = drafts.find(d => d && d.conversation_id === conversationId);
+    if (draft && draft.body && el.messageInput && String(el.messageInput.value || '').trim() === '') {
+      el.messageInput.value = draft.body;
+      resizeMessageInput();
+    }
+  } catch (_) { /* borradores best-effort */ }
+}
+
+function clearDraftForConversation(conversationId) {
+  if (!conversationId || !window.conduitAPI || typeof window.conduitAPI.clearDraft !== 'function') return;
+  window.conduitAPI.clearDraft(conversationId).catch(() => {});
+}
+
+// ==========================================================================
 // Polls Management
 // ==========================================================================
 
@@ -2078,31 +2141,31 @@ function cancelEditMessage() {
   }
 }
 
-async function handleDeleteMessage(messageId) {
+async function handleDeleteMessage(messageId, forEveryone = true) {
   if (!messageId) return;
-  // Solo se pueden borrar mensajes propios
-  if (el.messagesContainer) {
+  // "Para todos" sólo aplica a mensajes propios; "para mí" acepta cualquiera.
+  if (forEveryone && el.messagesContainer) {
     const row = el.messagesContainer.querySelector(`.message-row[data-msg-id="${messageId}"]`);
     if (row && (row.classList.contains('incoming') || !row.querySelector('.btn-action-delete'))) {
-      console.warn('Operación rechazada: no puedes eliminar mensajes de otros remitentes.', messageId);
+      console.warn('Operación rechazada: no puedes eliminar para todos un mensaje de otro remitente.', messageId);
       return;
     }
   }
-  if (state.messageCache && state.messageCache.has(state.activeConversationId)) {
+  if (forEveryone && state.messageCache && state.messageCache.has(state.activeConversationId)) {
     const cached = state.messageCache.get(state.activeConversationId);
     if (cached && cached.messages) {
       const msg = cached.messages.find(m => m.id === messageId || m.remote_message_id === messageId);
       if (msg) {
         const isOutgoing = msg.sender_type === 'USER' || msg.sender_type === 'OUTGOING' || msg.sender_type === 'me';
         if (!isOutgoing) {
-          console.warn('Operación rechazada: no puedes eliminar mensajes de otros remitentes.', messageId);
+          console.warn('Operación rechazada: no puedes eliminar para todos un mensaje de otro remitente.', messageId);
           return;
         }
       }
     }
   }
   try {
-    await window.conduitAPI.deleteMessage(messageId);
+    await window.conduitAPI.deleteMessage(messageId, forEveryone);
     removeMessageFromDOM(messageId);
     if (state.messageCache && state.messageCache.has(state.activeConversationId)) {
       const cached = state.messageCache.get(state.activeConversationId);
@@ -2534,6 +2597,7 @@ async function handleSendMessage() {
   try {
     const sentMsg = await window.conduitAPI.sendMessage(state.activeConversationId, body, targetChannel, replyToId, attachments);
     if (sentMsg) {
+      clearDraftForConversation(state.activeConversationId);
       if (state.messageCache.has(state.activeConversationId)) {
         const cached = state.messageCache.get(state.activeConversationId);
         if (cached && cached.messages && !cached.messages.some(m => m.id === sentMsg.id)) {
@@ -4669,6 +4733,26 @@ function setupRealtimeEvents() {
       }
       return;
     }
+    if (envelope.typing) {
+      const t = envelope.typing;
+      const convId = t.conversation_id || t.remote_chat_id;
+      if (convId) {
+        state.typingByConversation = state.typingByConversation || {};
+        state.typingByConversation[convId] = t.state && t.state !== 'cancel'
+          ? { state: t.state, until: Number(t.until_unix) || 0 }
+          : null;
+        updateTypingIndicator(convId);
+      }
+      return;
+    }
+    if (envelope.presence) {
+      const pr = envelope.presence;
+      if (pr.user_id) {
+        state.presenceByUser = state.presenceByUser || {};
+        state.presenceByUser[pr.user_id] = { status: pr.status, lastSeen: Number(pr.last_seen_unix) || 0 };
+      }
+      return;
+    }
     if (envelope.message_status_updated) {
       const st = envelope.message_status_updated;
       if (state.messageCache && state.messageCache.has(st.conversation_id)) {
@@ -5691,7 +5775,16 @@ function setupEventListeners() {
   }
   
   // Eventos para auto-expandir dinámicamente el cuadro de texto
-  el.messageInput.addEventListener('input', resizeMessageInput);
+  el.messageInput.addEventListener('input', () => {
+    resizeMessageInput();
+    if (state.activeConversationId) {
+      const value = String(el.messageInput.value || '');
+      if (value.trim() !== '') {
+        notifyTypingToProvider(state.activeConversationId);
+      }
+      scheduleDraftSave(state.activeConversationId, value);
+    }
+  });
   // Pegar: además de redimensionar, adjunta los archivos del portapapeles.
   el.messageInput.addEventListener('paste', (e) => {
     setTimeout(resizeMessageInput, 0);
@@ -6444,6 +6537,21 @@ function filterForwardConversations(query) {
 async function forwardMessageToConversation(targetConvId) {
   const msg = state.forwardTargetMessage;
   if (!msg || !targetConvId) return;
+
+  // Reenvío nativo (conserva autor/metadatos en el proveedor) con fallback local.
+  if (msg.id && window.conduitAPI && typeof window.conduitAPI.forwardMessage === 'function') {
+    try {
+      const res = await window.conduitAPI.forwardMessage([msg.id], targetConvId, false, false);
+      if (res && res.success) {
+        closeForwardModal();
+        showNotice('Mensaje reenviado');
+        selectConversation(targetConvId);
+        return;
+      }
+    } catch (nativeErr) {
+      console.warn('Reenvío nativo falló, se usa el reenvío local:', nativeErr);
+    }
+  }
 
   try {
     const outgoingAttachments = [];

@@ -324,17 +324,26 @@ func main() {
 					}
 
 				case "chat.typing":
+					convID := ""
+					if ch, chErr := db.GetChannelByProviderAndRemoteID(context.Background(), string(plugCfg.Provider), ev.ChatJid); chErr == nil && ch != nil {
+						convID = db.ConversationIDByChannelID(context.Background(), ch.ID)
+					}
 					bus.Publish(eventbus.EventTyping, &conduitv1.TypingEvent{
-						RemoteChatId: ev.ChatJid,
-						Provider:     string(plugCfg.Provider),
-						State:        ev.TypingState,
-						UntilUnix:    time.Now().Add(5 * time.Second).Unix(),
+						ConversationId: convID,
+						RemoteChatId:   ev.ChatJid,
+						Provider:       string(plugCfg.Provider),
+						State:          ev.TypingState,
+						UntilUnix:      time.Now().Add(5 * time.Second).Unix(),
 					})
 
 				case "user.presence":
+					convID := ""
+					if ch, chErr := db.GetChannelByProviderAndRemoteID(context.Background(), string(plugCfg.Provider), ev.ChatJid); chErr == nil && ch != nil {
+						convID = db.ConversationIDByChannelID(context.Background(), ch.ID)
+					}
 					bus.Publish(eventbus.EventPresence, &conduitv1.PresenceEvent{
 						UserId:       ev.RemoteSenderId,
-						RemoteChatId: ev.ChatJid,
+						RemoteChatId: convID,
 						Provider:     string(plugCfg.Provider),
 						Status:       ev.PresenceStatus,
 						LastSeenUnix: ev.PresenceLastSeenUnix,

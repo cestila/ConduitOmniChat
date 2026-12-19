@@ -52,3 +52,10 @@ func (d *DB) MarkOutgoingReadUpTo(ctx context.Context, provider string, maxRemot
 	}
 	return updates, nil
 }
+
+// ConversationIDByChannelID devuelve la conversación cuyo canal activo es el dado.
+func (d *DB) ConversationIDByChannelID(ctx context.Context, channelID string) string {
+	var convID string
+	_ = d.conn.QueryRowContext(ctx, `SELECT id FROM conversations WHERE active_channel_id = ? LIMIT 1`, channelID).Scan(&convID)
+	return convID
+}
