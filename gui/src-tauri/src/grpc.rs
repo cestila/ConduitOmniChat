@@ -908,6 +908,114 @@ async fn call_channel(channel: &str, args: &Value, app_version: &str) -> Result<
                     .map_err(|err| logged_error("listDrafts", &err))?;
             message_to_json("conduit.v1.ListDraftsResponse", &response)
         }
+        "conduit:updateConversationState" => {
+            let mut request = proto::UpdateConversationStateRequest {
+                conversation_id: arg_string(args, 0),
+                ..Default::default()
+            };
+            let state_value = args.get(1).cloned().unwrap_or(Value::Null);
+            if let Some(value) = state_value.get("archived").and_then(Value::as_bool) {
+                request.archived = value;
+                request.set_archived = true;
+            }
+            if let Some(value) = state_value.get("muted_until_unix") {
+                request.muted_until_unix = value.as_i64().unwrap_or(0);
+                request.set_muted = true;
+            }
+            if let Some(value) = state_value.get("pinned").and_then(Value::as_bool) {
+                request.pinned = value;
+                request.set_pinned = true;
+            }
+            if let Some(value) = state_value.get("unread_marked").and_then(Value::as_bool) {
+                request.unread_marked = value;
+                request.set_unread_marked = true;
+            }
+            if let Some(value) = state_value.get("disappearing_ttl_seconds") {
+                request.disappearing_ttl_seconds = value.as_i64().unwrap_or(0);
+                request.set_disappearing_ttl = true;
+            }
+            let response: proto::UpdateConversationStateResponse =
+                unary("/conduit.v1.ConduitService/UpdateConversationState", request)
+                    .await
+                    .map_err(|err| logged_error("updateConversationState", &err))?;
+            message_to_json("conduit.v1.UpdateConversationStateResponse", &response)
+        }
+        "conduit:deleteConversation" => {
+            let request = proto::DeleteConversationRequest {
+                conversation_id: arg_string(args, 0),
+            };
+            let response: proto::DeleteConversationResponse =
+                unary("/conduit.v1.ConduitService/DeleteConversation", request)
+                    .await
+                    .map_err(|err| logged_error("deleteConversation", &err))?;
+            message_to_json("conduit.v1.DeleteConversationResponse", &response)
+        }
+        "conduit:clearConversation" => {
+            let request = proto::ClearConversationRequest {
+                conversation_id: arg_string(args, 0),
+                keep_starred: arg_bool(args, 1, false),
+            };
+            let response: proto::ClearConversationResponse =
+                unary("/conduit.v1.ConduitService/ClearConversation", request)
+                    .await
+                    .map_err(|err| logged_error("clearConversation", &err))?;
+            message_to_json("conduit.v1.ClearConversationResponse", &response)
+        }
+        "conduit:listFolders" => {
+            let request = proto::ListFoldersRequest {
+                account_id: arg_string(args, 0),
+            };
+            let response: proto::ListFoldersResponse =
+                unary("/conduit.v1.ConduitService/ListFolders", request)
+                    .await
+                    .map_err(|err| logged_error("listFolders", &err))?;
+            message_to_json("conduit.v1.ListFoldersResponse", &response)
+        }
+        "conduit:updateFolder" => {
+            let folder_value = args.get(0).cloned().unwrap_or(Value::Null);
+            let text_field = |key: &str| -> String {
+                folder_value
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string()
+            };
+            let folder = proto::Folder {
+                id: text_field("id"),
+                provider: text_field("provider"),
+                account_id: text_field("account_id"),
+                remote_id: text_field("remote_id"),
+                title: text_field("title"),
+                position: folder_value
+                    .get("position")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0) as i32,
+                filter_json: {
+                    let by_snake = text_field("filter_json");
+                    if by_snake.is_empty() {
+                        text_field("filterJson")
+                    } else {
+                        by_snake
+                    }
+                },
+            };
+            let request = proto::UpdateFolderRequest { folder: Some(folder) };
+            let response: proto::UpdateFolderResponse =
+                unary("/conduit.v1.ConduitService/UpdateFolder", request)
+                    .await
+                    .map_err(|err| logged_error("updateFolder", &err))?;
+            message_to_json("conduit.v1.UpdateFolderResponse", &response)
+        }
+        "conduit:deleteFolder" => {
+            let request = proto::DeleteFolderRequest {
+                id: arg_string(args, 0),
+            };
+            let response: proto::DeleteFolderResponse =
+                unary("/conduit.v1.ConduitService/DeleteFolder", request)
+                    .await
+                    .map_err(|err| logged_error("deleteFolder", &err))?;
+            message_to_json("conduit.v1.DeleteFolderResponse", &response)
+        }
         "conduit:deleteMessage" => {
             let request = proto::DeleteMessageRequest {
                 message_id: arg_string(args, 0),
