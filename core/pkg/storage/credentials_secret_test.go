@@ -224,3 +224,31 @@ func telegramAccountWithID(id string) *conduitv1.ProtoAccount {
 	acc.Id = id
 	return acc
 }
+
+// Pendiente menor: si SQLite falla después de escribir el keyring, el secreto
+// anterior se restaura (o se borra el nuevo) para no dejar cuentas corruptas.
+func TestSaveAccountRollsBackKeyringOnSQLiteFailure(t *testing.T) {
+	db := newAccountDB(t)
+	ctx := context.Background()
+	store := newFakeSecretStore()
+	db.SetSecretStore(store)
+
+	acc := telegramAccount()
+	require.NoError(t, db.SaveAccount(ctx, acc))
+	previous := store.values[accountSecretKey("acc-1")]
+	require.Contains(t, previous, "hash-secreto")
+
+	// Base cerrada: el INSERT/UPDATE de SQLite falla después de tocar el keyring.
+	require.NoError(t, db.Close())
+	updated := telegramAccount()
+	updated.Credentials.ApiHash = "hash-nuevo"
+	require.Error(t, db.SaveAccount(ctx, updated))
+	assert.Equal(t, previous, store.values[accountSecretKey("acc-1")], "el secreto anterior debe restaurarse")
+
+	// Una cuenta nueva fallida no deja secreto huérfano en el keyring.
+	fresh := telegramAccountWithID("acc-nueva")
+	require.Error(t, db.SaveAccount(ctx, fresh))
+	_, orphanExists := store.values[accountSecretKey("acc-nueva")]
+	assert.False(t, orphanExists, "no debe quedar secreto huérfano")
+	assert.Contains(t, store.deleteCalls, accountSecretKey("acc-nueva"))
+}

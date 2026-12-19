@@ -115,9 +115,12 @@ func (d *DB) SaveAccount(ctx context.Context, acc *conduitv1.ProtoAccount) error
 	if err != nil {
 		return err
 	}
-	creds = d.storeCredentials(acc.Id, creds)
-	_, err = d.conn.ExecContext(ctx, query, acc.Id, provStr, acc.Label, acc.Identifier, acc.Status, acc.QrCode, creds, acc.StatusMessage)
-	return err
+	storedCreds, rollback := d.storeCredentialsWithRollback(acc.Id, creds)
+	if _, err = d.conn.ExecContext(ctx, query, acc.Id, provStr, acc.Label, acc.Identifier, acc.Status, acc.QrCode, storedCreds, acc.StatusMessage); err != nil {
+		rollback()
+		return err
+	}
+	return nil
 }
 
 // DeleteAccount elimina una cuenta registrada y luego su secreto asociado.
