@@ -969,6 +969,7 @@ type ProtoAttachment struct {
 	ExpiresAtUnix   int64                  `protobuf:"varint,18,opt,name=expires_at_unix,json=expiresAtUnix,proto3" json:"expires_at_unix,omitempty"`     // Expiración en caché local
 	ViewOnce        bool                   `protobuf:"varint,19,opt,name=view_once,json=viewOnce,proto3" json:"view_once,omitempty"`                      // Adjunto de una sola visualización
 	HasSpoiler      bool                   `protobuf:"varint,20,opt,name=has_spoiler,json=hasSpoiler,proto3" json:"has_spoiler,omitempty"`                // Adjunto con spoiler
+	AlbumId         string                 `protobuf:"bytes,21,opt,name=album_id,json=albumId,proto3" json:"album_id,omitempty"`                          // Álbum al que pertenece el adjunto
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -1141,6 +1142,13 @@ func (x *ProtoAttachment) GetHasSpoiler() bool {
 		return x.HasSpoiler
 	}
 	return false
+}
+
+func (x *ProtoAttachment) GetAlbumId() string {
+	if x != nil {
+		return x.AlbumId
+	}
+	return ""
 }
 
 type ProtoReaction struct {
@@ -13902,7 +13910,7 @@ const file_conduit_proto_rawDesc = "" +
 	"\x10muted_until_unix\x18\x13 \x01(\x03R\x0emutedUntilUnix\x12\x16\n" +
 	"\x06pinned\x18\x14 \x01(\bR\x06pinned\x12#\n" +
 	"\runread_marked\x18\x15 \x01(\bR\funreadMarked\x128\n" +
-	"\x18disappearing_ttl_seconds\x18\x16 \x01(\x03R\x16disappearingTtlSeconds\"\xea\x04\n" +
+	"\x18disappearing_ttl_seconds\x18\x16 \x01(\x03R\x16disappearingTtlSeconds\"\x85\x05\n" +
 	"\x0fProtoAttachment\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -13929,7 +13937,8 @@ const file_conduit_proto_rawDesc = "" +
 	"\x0fexpires_at_unix\x18\x12 \x01(\x03R\rexpiresAtUnix\x12\x1b\n" +
 	"\tview_once\x18\x13 \x01(\bR\bviewOnce\x12\x1f\n" +
 	"\vhas_spoiler\x18\x14 \x01(\bR\n" +
-	"hasSpoiler\"v\n" +
+	"hasSpoiler\x12\x19\n" +
+	"\balbum_id\x18\x15 \x01(\tR\aalbumId\"v\n" +
 	"\rProtoReaction\x12\x14\n" +
 	"\x05emoji\x18\x01 \x01(\tR\x05emoji\x12\x14\n" +
 	"\x05count\x18\x02 \x01(\x05R\x05count\x12\x18\n" +

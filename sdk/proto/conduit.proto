@@ -285,6 +285,7 @@ message ProtoAttachment {
   int64 expires_at_unix = 18; // Expiración en caché local
   bool view_once = 19;    // Adjunto de una sola visualización
   bool has_spoiler = 20;  // Adjunto con spoiler
+  string album_id = 21;   // Álbum al que pertenece el adjunto
 }
 
 message ProtoReaction {

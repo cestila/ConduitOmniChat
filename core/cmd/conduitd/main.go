@@ -118,6 +118,25 @@ func main() {
 
 	daemonCtx, daemonCancel := context.WithCancel(context.Background())
 	defer daemonCancel()
+	// Fase 4: limpieza periódica de la caché local según attachments.expires_at.
+	go func(mediaDir string) {
+		runCleanup := func() {
+			if n, err := db.CleanupExpiredAttachments(context.Background(), mediaDir, time.Now()); err == nil && n > 0 {
+				fmt.Printf("🧹 Caché de adjuntos: %d archivos expirados limpiados\n", n)
+			}
+		}
+		runCleanup()
+		ticker := time.NewTicker(30 * time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-daemonCtx.Done():
+				return
+			case <-ticker.C:
+				runCleanup()
+			}
+		}
+	}(filepath.Join(dataDir, "media"))
 
 	// loadPlugin lanza un ejecutable de plugin, lo registra y arranca su loop de eventos.
 	// Lo usan el arranque del daemon y la carga en caliente del RPC InstallPlugin.
@@ -599,16 +618,36 @@ func main() {
 									dStatus = domain.MediaRemoteOnly
 								}
 							}
+							waveform := make([]int, 0, len(a.Waveform))
+							for _, v := range a.Waveform {
+								waveform = append(waveform, int(v))
+							}
+							var expiresAt *time.Time
+							if a.ExpiresAtUnix > 0 {
+								t := time.Unix(a.ExpiresAtUnix, 0)
+								expiresAt = &t
+							}
 							attachments = append(attachments, domain.Attachment{
-								ID:             attID,
-								MessageID:      "", // se asigna abajo
-								FileName:       a.FileName,
-								MimeType:       a.MimeType,
-								FileSize:       a.FileSize,
-								LocalPath:      pLocPath,
-								DownloadStatus: dStatus,
-								Checksum:       a.Checksum,
-								RemoteRef:      a.RemoteRef,
+								ID:              attID,
+								MessageID:       "", // se asigna abajo
+								FileName:        a.FileName,
+								MimeType:        a.MimeType,
+								FileSize:        a.FileSize,
+								LocalPath:       pLocPath,
+								DownloadStatus:  dStatus,
+								Checksum:        a.Checksum,
+								RemoteRef:       a.RemoteRef,
+								Width:           int(a.Width),
+								Height:          int(a.Height),
+								DurationSeconds: int(a.DurationSeconds),
+								Waveform:        waveform,
+								IsVoice:         a.IsVoice,
+								IsAnimated:      a.IsAnimated,
+								ThumbnailPath:   a.ThumbnailPath,
+								ViewOnce:        a.ViewOnce,
+								HasSpoiler:      a.HasSpoiler,
+								AlbumID:         a.AlbumId,
+								ExpiresAt:       expiresAt,
 							})
 						}
 
@@ -651,6 +690,14 @@ func main() {
 							SharedContact:    domainContact,
 							IsPinned:         ev.IsPinned,
 							IsEdited:         ev.IsEdited,
+							TextEntities:     storage.ProtoTextEntitiesToDomain(ev.GetTextEntities()),
+							AlbumID:          ev.GetAlbumId(),
+							ViewOnce:         ev.GetViewOnce(),
+							HasSpoiler:       ev.GetHasSpoiler(),
+						}
+						if ev.GetExpiresAtUnix() > 0 {
+							exp := time.Unix(ev.GetExpiresAtUnix(), 0)
+							msg.ExpiresAt = &exp
 						}
 						_ = db.SaveMessage(context.Background(), msg)
 

@@ -132,6 +132,17 @@ const (
 )
 
 // Message representa un mensaje normalizado independientemente del proveedor.
+// TextEntity es un rango de formato sobre el cuerpo del mensaje.
+type TextEntity struct {
+	Kind     string `json:"kind"`
+	Offset   int    `json:"offset"`
+	Length   int    `json:"length"`
+	URL      string `json:"url,omitempty"`
+	Mention  string `json:"mention,omitempty"`
+	UserID   string `json:"user_id,omitempty"`
+	Language string `json:"language,omitempty"`
+}
+
 type Message struct {
 	ID               string         `json:"id"`
 	ConversationID   string         `json:"conversation_id"`
@@ -157,7 +168,12 @@ type Message struct {
 	IsPinned         bool           `json:"is_pinned"`
 	Location         *Location      `json:"location,omitempty"`
 	SharedContact    *SharedContact `json:"shared_contact,omitempty"`
-	Metadata         string         `json:"metadata,omitempty"` // JSON string
+	TextEntities     []TextEntity   `json:"text_entities,omitempty"` // Formato enriquecido
+	AlbumID          string         `json:"album_id,omitempty"`      // Álbum que agrupa varios mensajes
+	ViewOnce         bool           `json:"view_once,omitempty"`     // Una sola visualización
+	HasSpoiler       bool           `json:"has_spoiler,omitempty"`   // Multimedia con spoiler
+	ExpiresAt        *time.Time     `json:"expires_at,omitempty"`    // TTL del mensaje
+	Metadata         string         `json:"metadata,omitempty"`      // JSON string
 	Attachments      []Attachment   `json:"attachments,omitempty"`
 }
 
@@ -240,16 +256,26 @@ const (
 
 // Attachment representa un adjunto o archivo multimedia.
 type Attachment struct {
-	ID             string         `json:"id"`
-	MessageID      string         `json:"message_id"`
-	FileName       string         `json:"file_name"`
-	MimeType       string         `json:"mime_type"`
-	FileSize       int64          `json:"file_size"`
-	LocalPath      *string        `json:"local_path,omitempty"`
-	DownloadStatus DownloadStatus `json:"download_status"`
-	Checksum       string         `json:"checksum,omitempty"`
-	RemoteRef      string         `json:"-"` // receta opaca del plugin; nunca se expone a clientes
-	ExpiresAt      *time.Time     `json:"expires_at,omitempty"`
+	ID              string         `json:"id"`
+	MessageID       string         `json:"message_id"`
+	FileName        string         `json:"file_name"`
+	MimeType        string         `json:"mime_type"`
+	FileSize        int64          `json:"file_size"`
+	LocalPath       *string        `json:"local_path,omitempty"`
+	DownloadStatus  DownloadStatus `json:"download_status"`
+	Checksum        string         `json:"checksum,omitempty"`
+	RemoteRef       string         `json:"-"` // receta opaca del plugin; nunca se expone a clientes
+	ExpiresAt       *time.Time     `json:"expires_at,omitempty"`
+	Width           int            `json:"width,omitempty"`
+	Height          int            `json:"height,omitempty"`
+	DurationSeconds int            `json:"duration_seconds,omitempty"`
+	Waveform        []int          `json:"waveform,omitempty"`
+	IsVoice         bool           `json:"is_voice,omitempty"`
+	IsAnimated      bool           `json:"is_animated,omitempty"`
+	ThumbnailPath   string         `json:"thumbnail_path,omitempty"`
+	ViewOnce        bool           `json:"view_once,omitempty"`
+	HasSpoiler      bool           `json:"has_spoiler,omitempty"`
+	AlbumID         string         `json:"album_id,omitempty"`
 }
 
 // Draft es un borrador local de mensaje por conversación.
