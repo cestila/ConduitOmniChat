@@ -22,6 +22,9 @@ const state = {
   activeFolderId: null,
   inChatSearch: { open: false, query: '', matches: [], index: 0 },
   conversationMenu: { open: false, conversationId: null },
+  language: 'es',
+  timezone: '',
+  lastUnreadBadge: -1,
   createPoll: { open: false, error: '' },
   activeServerId: null, // Servidor/supergrupo abierto en modo drill-down (null = lista unificada)
   messageCache: new Map(), // convId -> { messages: [], lastFetch: number }
@@ -272,7 +275,16 @@ async function loadConversations() {
 }
 
 // --- Fase 3: filtros rápidos, carpetas y búsqueda dentro del chat ---
+// Los helpers puros viven en gui/src/js/chat-organization.js (Fase 3: primer
+// módulo extraído); las funciones de app.js los delegan cuando el módulo está
+// cargado y conservan el fallback local para no romper el harness sin módulo.
+function chatOrgModule() {
+  return (typeof window !== 'undefined' && window.ConduitChatOrg) ? window.ConduitChatOrg : null;
+}
+
 function applyQuickFiltersAndFolder(conversationsList) {
+  const mod = chatOrgModule();
+  if (mod) return mod.applyQuickFiltersAndFolder(conversationsList, state.quickFilter, state.activeFolderId, state.folders);
   let out = conversationsList;
   if (state.quickFilter === 'unread') {
     out = out.filter(c => (c.unread_count || 0) > 0 || c.unread_marked);
@@ -291,11 +303,15 @@ function applyQuickFiltersAndFolder(conversationsList) {
 }
 
 function parseFolderFilter(folder) {
+  const mod = chatOrgModule();
+  if (mod) return mod.parseFolderFilter(folder);
   if (!folder || !folder.filter_json) return {};
   try { return JSON.parse(folder.filter_json); } catch (_) { return {}; }
 }
 
 function conversationMatchesFolder(conv, folder) {
+  const mod = chatOrgModule();
+  if (mod) return mod.conversationMatchesFolder(conv, folder);
   const flt = parseFolderFilter(folder);
   const include = Array.isArray(flt.include) ? flt.include : [];
   const exclude = Array.isArray(flt.exclude) ? flt.exclude : [];
@@ -311,6 +327,8 @@ function conversationMatchesFolder(conv, folder) {
 }
 
 function isConversationMuted(conv) {
+  const mod = chatOrgModule();
+  if (mod) return mod.isConversationMuted(conv);
   const until = Number((conv && conv.muted_until_unix) || 0);
   if (until === 0) return false;
   if (until < 0) return true;
@@ -586,7 +604,8 @@ function cycleConversationShortcut(delta) {
   const list = visibleConversationsForShortcuts();
   if (list.length === 0) return false;
   const currentIndex = list.findIndex(c => c.id === state.activeConversationId);
-  const nextIndex = currentIndex < 0 ? 0 : (currentIndex + delta + list.length) % list.length;
+  const mod = chatOrgModule();
+  const nextIndex = mod ? mod.nextShortcutIndex(list.length, currentIndex, delta) : (currentIndex < 0 ? 0 : (currentIndex + delta + list.length) % list.length);
   const target = list[nextIndex];
   if (!target) return false;
   selectConversation(target.id);
@@ -598,6 +617,7 @@ function renderConversations() {
 
   // 1. ORDEN: Desde el último en tener un cambio (más reciente) a los cambios más viejos
   list.sort((a, b) => (b.last_message_at_unix || 0) - (a.last_message_at_unix || 0));
+  updateUnreadBadge();
 
   if (state.activeFilter !== 'all') {
     list = list.filter(c => providerKindOf(c) === state.activeFilter);
@@ -1120,9 +1140,7 @@ function renderChannelItem(conv, isSubchannel) {
   item.oncontextmenu = (evt) => openConversationMenu(conv.id, evt);
 
   const initial = (conv.title || 'C').charAt(0).toUpperCase();
-  const timeStr = conv.last_message_at_unix 
-    ? new Date(conv.last_message_at_unix * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) 
-    : '';
+  const timeStr = formatClockTime(conv.last_message_at_unix);
 
   const provInfo = providerInfoForConversation(conv);
   const provBadge = provInfo.badge;
@@ -5203,6 +5221,69 @@ function applySettingsUI(s) {
     msgInput.spellcheck = s.spellcheck_enabled !== false;
     msgInput.lang = s.spellcheck_language || 'es-ES';
   }
+
+  // 4. Fase 3: i18n/zona horaria y ajustes del shell nativo (tray/badge/GPU).
+  applyLanguageAndTimezone(s);
+  notifyShellSettings(s);
+}
+
+// Aplica el idioma al documento y la zona horaria a los relojes de la UI.
+function applyLanguageAndTimezone(s) {
+  const language = (s && s.language) || 'es';
+  const timezone = (s && s.timezone) || '';
+  state.language = language;
+  state.timezone = timezone;
+  if (document.documentElement) {
+    if (typeof document.documentElement.setAttribute === 'function') {
+      document.documentElement.setAttribute('lang', language);
+    }
+    document.documentElement.lang = language;
+  }
+  state.lastConversationsHash = '';
+}
+
+// Informa los ajustes que el shell nativo aplica (tray, badge, aceleración GPU).
+function notifyShellSettings(s) {
+  if (!window.conduitAPI || typeof window.conduitAPI.applyShellSettings !== 'function') return;
+  try {
+    const result = window.conduitAPI.applyShellSettings({
+      minimize_to_tray: s.minimize_to_tray !== false,
+      start_minimized: !!s.start_minimized,
+      show_unread_badge: s.show_unread_badge !== false,
+      hardware_acceleration: s.hardware_acceleration !== false,
+      language: (s && s.language) || 'es',
+      timezone: (s && s.timezone) || '',
+    });
+    if (result && typeof result.catch === 'function') result.catch(() => {});
+  } catch (_) {}
+}
+
+// Formatea una hora Unix respetando la zona horaria configurada.
+function formatClockTime(unixSeconds) {
+  if (!unixSeconds) return '';
+  const date = new Date(unixSeconds * 1000);
+  const timeZone = state.timezone || '';
+  if (timeZone) {
+    try {
+      return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone });
+    } catch (_) {}
+  }
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+// Refleja el total de no leídos en la bandeja/ventana del shell Tauri.
+function updateUnreadBadge() {
+  if (!window.conduitAPI || typeof window.conduitAPI.setUnreadBadge !== 'function') return;
+  const total = (state.conversations || []).reduce((sum, c) => {
+    if (!c || c.archived) return sum;
+    return sum + (Number(c.unread_count) || 0);
+  }, 0);
+  if (state.lastUnreadBadge === total) return;
+  state.lastUnreadBadge = total;
+  try {
+    const result = window.conduitAPI.setUnreadBadge(total);
+    if (result && typeof result.catch === 'function') result.catch(() => {});
+  } catch (_) {}
 }
 
 async function saveSettingsFromForm() {

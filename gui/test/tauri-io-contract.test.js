@@ -147,6 +147,9 @@ async function run() {
     'conduit:saveVoiceNote': 'IoSaveVoiceNote',
     'conduit:showNotification': 'IoShowNotification',
     'conduit:flashFrame': 'IoFlashFrame',
+    // Fase 3: ajustes de shell y badge de no leídos.
+    'conduit:applyShellSettings': 'ShellApplySettings',
+    'conduit:setUnreadBadge': 'ShellUnreadBadge',
   };
   const badRoutes = Object.entries(expectedRoutes).filter(([channel, action]) => {
     const pattern = new RegExp(`"${channel}"\\s*=>\\s*Action::${action}\\b`);

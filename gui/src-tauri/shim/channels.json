@@ -91,6 +91,14 @@
       "channel": "conduit:updateConversationState",
       "arity": 2
     },
+    "applyShellSettings": {
+      "channel": "conduit:applyShellSettings",
+      "arity": 1
+    },
+    "setUnreadBadge": {
+      "channel": "conduit:setUnreadBadge",
+      "arity": 1
+    },
     "deleteConversation": {
       "channel": "conduit:deleteConversation",
       "arity": 1
@@ -322,6 +330,8 @@
     "conduit:saveDraft": "t4-io",
     "conduit:clearDraft": "t4-io",
     "conduit:listDrafts": "t4-io",
+    "conduit:applyShellSettings": "t4-io",
+    "conduit:setUnreadBadge": "t4-io",
     "conduit:updateConversationState": "t4-io",
     "conduit:deleteConversation": "t4-io",
     "conduit:clearConversation": "t4-io",

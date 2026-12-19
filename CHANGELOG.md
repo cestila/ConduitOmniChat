@@ -16,6 +16,18 @@ listed under an **SDK** heading inside each version.
 
 ### Added
 
+- Chat organization and search: per-conversation state (archive, mute, pin,
+  mark unread, disappearing TTL), delete/clear conversations, Telegram folders
+  (`ListFolders`/`UpdateFolder`/`DeleteFolder`), filtered global search
+  (`conversation_id`, `provider`, `sender`, `since`, `until`, `has_media`),
+  chat context menu, quick filters, folder bar, in-chat search (`Ctrl+F`),
+  keyboard shortcuts (`Ctrl+K`, `Ctrl+1..9`, `Alt+↑/↓`), tray with
+  `minimize_to_tray`/`start_minimized`, unread badge and shell settings
+  (`hardware_acceleration`, `language`, `timezone`), plus the first GUI module
+  extracted to `gui/src/js/chat-organization.js`.
+
+### Added
+
 - Messaging and presence parity: native message forwarding (with fallback and a
   "Reenviado" label), delete for me vs for everyone, chat actions (typing /
   recording) for both directions, per-conversation drafts synced best-effort

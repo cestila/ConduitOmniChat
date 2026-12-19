@@ -84,5 +84,14 @@ const conversations = [
   app.sandbox.cycleConversationShortcut(1);
   check('Alt+↓ cambia de conversación', app.state.activeConversationId !== beforeId, `${beforeId} -> ${app.state.activeConversationId}`);
 
+  // S4: shell Tauri — ajustes (tray/GPU/idioma/timezone) y badge de no leídos.
+  app.sandbox.applySettingsUI({ theme: 'dark', language: 'en', timezone: 'UTC', minimize_to_tray: true, start_minimized: false, show_unread_badge: true, hardware_acceleration: false });
+  const lastShell = app.calls.applyShellSettings[app.calls.applyShellSettings.length - 1];
+  check('applySettingsUI notifica applyShellSettings al shell', !!lastShell && lastShell[0].language === 'en' && lastShell[0].hardware_acceleration === false && lastShell[0].minimize_to_tray === true, JSON.stringify(app.calls.applyShellSettings));
+  check('language se aplica al documento', app.documentStub.documentElement.lang === 'en', String(app.documentStub.documentElement.lang));
+  const utcExpected = new Date(1700000000 * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
+  check('formatClockTime respeta la zona horaria configurada', app.sandbox.formatClockTime(1700000000) === utcExpected, `${app.sandbox.formatClockTime(1700000000)} != ${utcExpected}`);
+  check('setUnreadBadge refleja el total de no leídos', app.calls.setUnreadBadge.some(call => call[0] === 2), JSON.stringify(app.calls.setUnreadBadge));
+
   finish();
 })();

@@ -66,6 +66,10 @@ pub enum Action {
     IoPickFiles,
     /// T4 — `conduit:saveTempAttachment`.
     IoSaveTempAttachment,
+    /// Fase 3 — `conduit:applyShellSettings`.
+    ShellApplySettings,
+    /// Fase 3 — `conduit:setUnreadBadge`.
+    ShellUnreadBadge,
     /// T4 — `conduit:getAppInfo`.
     IoGetAppInfo,
     /// T4 — `conduit:checkAppUpdate`.
@@ -150,6 +154,8 @@ pub fn route(channel: &str) -> Action {
             "conduit:saveDraft" => Action::Grpc,
             "conduit:clearDraft" => Action::Grpc,
             "conduit:listDrafts" => Action::Grpc,
+            "conduit:applyShellSettings" => Action::ShellApplySettings,
+            "conduit:setUnreadBadge" => Action::ShellUnreadBadge,
             "conduit:updateConversationState" => Action::Grpc,
             "conduit:deleteConversation" => Action::Grpc,
             "conduit:clearConversation" => Action::Grpc,
@@ -256,6 +262,8 @@ pub fn dispatch(window: &WebviewWindow, channel: &str, args: &Value) -> Result<V
             Ok(result)
         }
         Action::DaemonRestartApp => daemon::handle_restart_app(window.app_handle()),
+        Action::ShellApplySettings => tray::handle_apply_settings(args),
+        Action::ShellUnreadBadge => tray::handle_set_unread_badge(window.app_handle(), args),
         Action::IoPickFiles => io::handle_pick_files(window.app_handle()),
         Action::IoSaveTempAttachment => io::handle_save_temp_attachment(args),
         Action::IoGetAppInfo => updater::handle_get_app_info(window.app_handle()),
@@ -326,6 +334,8 @@ mod tests {
             "conduit:saveDraft",
             "conduit:clearDraft",
             "conduit:listDrafts",
+            "conduit:applyShellSettings",
+            "conduit:setUnreadBadge",
             "conduit:updateConversationState",
             "conduit:deleteConversation",
             "conduit:clearConversation",
