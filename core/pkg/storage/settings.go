@@ -2,6 +2,8 @@ package storage
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"strconv"
 
@@ -120,15 +122,21 @@ func (d *DB) SaveAccount(ctx context.Context, acc *conduitv1.ProtoAccount) error
 	return err
 }
 
-// DeleteAccount elimina una cuenta registrada y luego su secreto asociado.
-// Primero la fila de SQLite: si esa escritura falla, la cuenta sigue completa
-// con su secreto. Si falla el borrado en el keyring la cuenta ya no existe pero
-// el error se propaga para que el llamador sepa que quedó un secreto huérfano.
+// DeleteAccount elimina una cuenta registrada y, sólo si sus credenciales vivían
+// en el keyring, su secreto asociado. Primero borra la fila de SQLite: si esa
+// escritura falla, la cuenta sigue completa con su secreto. Si el borrado del
+// secreto falla, la cuenta ya no existe pero el error se propaga para que el
+// llamador sepa que quedó un secreto huérfano.
 func (d *DB) DeleteAccount(ctx context.Context, id string) error {
+	var stored string
+	err := d.conn.QueryRowContext(ctx, "SELECT COALESCE(credentials, '') FROM accounts WHERE id = ?", id).Scan(&stored)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
 	if _, err := d.conn.ExecContext(ctx, "DELETE FROM accounts WHERE id = ?", id); err != nil {
 		return err
 	}
-	if d.secrets != nil {
+	if d.secrets != nil && stored == keyringMarker {
 		if err := d.secrets.DeleteSecret(accountSecretKey(id)); err != nil {
 			return fmt.Errorf("la cuenta %s se eliminó pero su secreto no se pudo borrar del keyring: %w", id, err)
 		}

@@ -15,6 +15,7 @@ type fakeSecretStore struct {
 	values       map[string]string
 	failOn       string
 	failDeleteOn string
+	deleteCalls  []string
 }
 
 func newFakeSecretStore() *fakeSecretStore {
@@ -38,6 +39,7 @@ func (f *fakeSecretStore) GetSecret(key string) (string, error) {
 }
 
 func (f *fakeSecretStore) DeleteSecret(key string) error {
+	f.deleteCalls = append(f.deleteCalls, key)
 	if f.failDeleteOn == key {
 		return errors.New("keyring no disponible")
 	}
@@ -181,4 +183,31 @@ func TestDeleteAccountSurfacesKeyringDeleteFailure(t *testing.T) {
 	assert.Contains(t, err.Error(), "keyring")
 	_, getErr := db.GetAccountByID(ctx, "acc-1")
 	require.Error(t, getErr, "la cuenta ya no debe existir en SQLite")
+}
+
+// R3-001: una cuenta sin entradas en el keyring (sin credenciales, o con el
+// fallback en SQLite) se elimina sin intentar borrar un secreto que no existe.
+func TestDeleteAccountWithoutKeyringEntrySucceeds(t *testing.T) {
+	db := newAccountDB(t)
+	ctx := context.Background()
+	store := newFakeSecretStore()
+	db.SetSecretStore(store)
+
+	empty := &conduitv1.ProtoAccount{Id: "acc-qr", Provider: conduitv1.Provider_PROVIDER_WHATSAPP, Label: "WA", Status: "connected"}
+	require.NoError(t, db.SaveAccount(ctx, empty))
+	require.NoError(t, db.DeleteAccount(ctx, "acc-qr"))
+	assert.Empty(t, store.deleteCalls, "no debe tocarse el keyring si la cuenta no guardó credenciales allí")
+
+	// Fallback en SQLite (keyring caído al guardar): tampoco hay entrada en keyring.
+	store.failOn = accountSecretKey("acc-fb")
+	require.NoError(t, db.SaveAccount(ctx, telegramAccountWithID("acc-fb")))
+	store.failOn = ""
+	require.NoError(t, db.DeleteAccount(ctx, "acc-fb"))
+	assert.Empty(t, store.deleteCalls)
+}
+
+func telegramAccountWithID(id string) *conduitv1.ProtoAccount {
+	acc := telegramAccount()
+	acc.Id = id
+	return acc
 }
