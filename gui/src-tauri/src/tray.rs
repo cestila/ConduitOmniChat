@@ -17,6 +17,7 @@ use tauri::{AppHandle, Manager};
 
 static MINIMIZE_TO_TRAY: AtomicBool = AtomicBool::new(true);
 static SHOW_UNREAD_BADGE: AtomicBool = AtomicBool::new(true);
+static TRAY_AVAILABLE: AtomicBool = AtomicBool::new(false);
 
 fn settings_path() -> PathBuf {
     let base = std::env::var_os("XDG_CONFIG_HOME")
@@ -70,11 +71,72 @@ pub fn startup_start_minimized() -> bool {
 }
 
 pub fn minimize_to_tray_enabled() -> bool {
-    MINIMIZE_TO_TRAY.load(Ordering::Relaxed)
+    // Sin bandeja disponible, cerrar debe cerrar la app: ocultar la ventana sin
+    // icono dejaría la app inaccesible.
+    TRAY_AVAILABLE.load(Ordering::Relaxed) && MINIMIZE_TO_TRAY.load(Ordering::Relaxed)
+}
+
+pub fn tray_available() -> bool {
+    TRAY_AVAILABLE.load(Ordering::Relaxed)
+}
+
+/// En Linux, `libappindicator-sys` hace `dlopen` de appindicator al crear el
+/// icono y entra en pánico si la librería no está instalada. Se busca primero
+/// en `LD_LIBRARY_PATH` y rutas estándar para degradar sin pánico.
+#[cfg(target_os = "linux")]
+fn linux_appindicator_available() -> bool {
+    let mut dirs: Vec<PathBuf> = std::env::var("LD_LIBRARY_PATH")
+        .map(|value| value.split(':').filter(|dir| !dir.is_empty()).map(PathBuf::from).collect())
+        .unwrap_or_default();
+    for dir in [
+        "/run/current-system/sw/lib",
+        "/usr/lib",
+        "/usr/lib64",
+        "/usr/lib/x86_64-linux-gnu",
+        "/usr/lib/aarch64-linux-gnu",
+        "/usr/local/lib",
+    ] {
+        dirs.push(PathBuf::from(dir));
+    }
+    for dir in dirs {
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with("libayatana-appindicator3.so") || name.starts_with("libappindicator3.so") {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// Crea el icono de bandeja: click izquierdo muestra y enfoca la ventana.
+/// Si el SO no tiene appindicator (Linux) o el build falla, la app sigue
+/// funcionando sin bandeja (`minimize_to_tray` queda deshabilitado).
 pub fn setup(app: &AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    if !linux_appindicator_available() {
+        TRAY_AVAILABLE.store(false, Ordering::Relaxed);
+        return Ok(());
+    }
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| build_tray(app)));
+    match result {
+        Ok(Ok(())) => {
+            TRAY_AVAILABLE.store(true, Ordering::Relaxed);
+            Ok(())
+        }
+        Ok(Err(err)) => {
+            TRAY_AVAILABLE.store(false, Ordering::Relaxed);
+            Err(err)
+        }
+        Err(_) => {
+            TRAY_AVAILABLE.store(false, Ordering::Relaxed);
+            Ok(())
+        }
+    }
+}
+
+fn build_tray(app: &AppHandle) -> Result<(), String> {
     use tauri::tray::TrayIconBuilder;
     TrayIconBuilder::with_id("conduit-tray")
         .tooltip("Conduit")
@@ -125,7 +187,8 @@ pub fn handle_apply_settings(args: &Value) -> Result<Value, String> {
     Ok(json!({
         "success": true,
         "settings": merged,
-        "minimize_to_tray": MINIMIZE_TO_TRAY.load(Ordering::Relaxed),
+        "minimize_to_tray": minimize_to_tray_enabled(),
+        "tray_available": tray_available(),
     }))
 }
 

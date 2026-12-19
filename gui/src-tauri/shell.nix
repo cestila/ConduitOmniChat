@@ -21,6 +21,8 @@ let
     pkgs.librsvg
     pkgs.glib
     pkgs.openssl
+    # Bandeja del sistema (Fase 3): libappindicator para el icono de Tauri.
+    (if pkgs ? libayatana-appindicator then pkgs.libayatana-appindicator else pkgs.libappindicator-gtk3)
   ];
 
   # GStreamer plugins que WebKitGTK necesita para MediaRecorder en el smoke de
