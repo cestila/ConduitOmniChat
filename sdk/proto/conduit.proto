@@ -69,6 +69,9 @@ service ConduitService {
 
   // Votar en encuestas (Polls)
   rpc SendVote(SendVoteRequest) returns (SendVoteResponse);
+  rpc SendPoll(SendPollRequest) returns (SendPollResponse);
+  rpc ClosePoll(ClosePollRequest) returns (ClosePollResponse);
+  rpc GetPollVoters(GetPollVotersRequest) returns (GetPollVotersResponse);
 
   // Clic en botón interactivo de mensaje
   rpc ClickButton(ClickButtonRequest) returns (ClickButtonResponse);
@@ -109,6 +112,9 @@ service PluginService {
   rpc GetGroupInfo(PluginGetGroupInfoRequest) returns (PluginGroupInfoResponse);
   rpc SendReaction(PluginReactionRequest) returns (PluginReactionResponse);
   rpc SendVote(PluginVoteRequest) returns (PluginVoteResponse);
+  rpc SendPoll(PluginSendPollRequest) returns (PluginSendPollResponse);
+  rpc ClosePoll(PluginClosePollRequest) returns (PluginClosePollResponse);
+  rpc GetPollVoters(PluginGetPollVotersRequest) returns (PluginGetPollVotersResponse);
   rpc ClickButton(PluginClickButtonRequest) returns (PluginClickButtonResponse);
   rpc EditMessage(PluginEditMessageRequest) returns (PluginEditMessageResponse);
   rpc DeleteMessage(PluginDeleteMessageRequest) returns (PluginDeleteMessageResponse);
@@ -257,6 +263,8 @@ message ProtoPollOption {
   int32 vote_count = 3;       // Cantidad de votos acumulados
   repeated string voters = 4; // Remitentes que votaron por esta opción
   bool chosen = 5;            // true si el usuario actual votó por esta opción
+  bytes raw_id = 6;           // Identificador crudo del proveedor (Telegram: ans.Option bytes)
+  string media_ref = 7;       // Referencia a media opcional de la opción (photo polls)
 }
 
 message ProtoPoll {
@@ -266,6 +274,16 @@ message ProtoPoll {
   bool is_closed = 4;
   int32 total_votes = 5;
   bool is_quiz = 6;
+  string poll_id = 7;                  // Identificador del proveedor (para votar/cerrar/consultar)
+  bool is_anonymous = 8;
+  bool allow_multiple = 9;
+  bool allow_retract = 10;
+  bool hide_results_until_close = 11;
+  bool shuffle_options = 12;
+  repeated string correct_option_ids = 13; // Quiz: opciones correctas
+  string explanation = 14;                 // Quiz: explicación de la respuesta
+  int64 close_at_unix = 15;                // Cierre automático; 0 = sin temporizador
+  bool creator_is_me = 16;
 }
 
 message ProtoButton {
@@ -847,6 +865,109 @@ message PluginVoteRequest {
 message PluginVoteResponse {
   bool success = 1;
   string error_message = 2;
+}
+
+message SendPollRequest {
+  string conversation_id = 1;
+  string question = 2;
+  repeated string options = 3;
+  int32 selectable_count = 4;
+  bool is_anonymous = 5;
+  bool is_quiz = 6;
+  repeated string correct_option_ids = 7; // Quiz: ids (índices) de opciones correctas
+  string explanation = 8;                 // Quiz: explicación
+  int64 close_at_unix = 9;                // Cierre automático; 0 = sin temporizador
+  bool allow_retract = 10;
+  bool hide_results_until_close = 11;
+  bool shuffle_options = 12;
+  string title = 13;                      // Título opcional (quiz/encuesta)
+  string reply_to_message_id = 14;
+}
+
+message SendPollResponse {
+  bool success = 1;
+  ProtoMessage message = 2;
+  string error_message = 3;
+}
+
+message ClosePollRequest {
+  string message_id = 1;
+}
+
+message ClosePollResponse {
+  bool success = 1;
+  ProtoPoll poll = 2;
+  string error_message = 3;
+}
+
+message GetPollVotersRequest {
+  string message_id = 1;
+  string option_id = 2; // Vacío = todas las opciones
+  int32 limit = 3;
+  int32 offset = 4;
+}
+
+message PollVoter {
+  string user_id = 1;
+  string display_name = 2;
+  int64 voted_at_unix = 3;
+}
+
+message GetPollVotersResponse {
+  bool success = 1;
+  repeated PollVoter voters = 2;
+  bool has_more = 3;
+  string error_message = 4;
+}
+
+message PluginSendPollRequest {
+  string remote_chat_id = 1;
+  string question = 2;
+  repeated string options = 3;
+  int32 selectable_count = 4;
+  bool is_anonymous = 5;
+  bool is_quiz = 6;
+  repeated string correct_option_ids = 7;
+  string explanation = 8;
+  int64 close_at_unix = 9;
+  bool allow_retract = 10;
+  bool hide_results_until_close = 11;
+  bool shuffle_options = 12;
+  string title = 13;
+  string reply_to_message_id = 14;
+}
+
+message PluginSendPollResponse {
+  bool success = 1;
+  string remote_message_id = 2;
+  ProtoPoll poll = 3;
+  string error_message = 4;
+}
+
+message PluginClosePollRequest {
+  string remote_chat_id = 1;
+  string remote_message_id = 2;
+}
+
+message PluginClosePollResponse {
+  bool success = 1;
+  ProtoPoll poll = 2;
+  string error_message = 3;
+}
+
+message PluginGetPollVotersRequest {
+  string remote_chat_id = 1;
+  string remote_message_id = 2;
+  string option_id = 3;
+  int32 limit = 4;
+  int32 offset = 5;
+}
+
+message PluginGetPollVotersResponse {
+  bool success = 1;
+  repeated PollVoter voters = 2;
+  bool has_more = 3;
+  string error_message = 4;
 }
 
 // Botones Interactivos y Callbacks

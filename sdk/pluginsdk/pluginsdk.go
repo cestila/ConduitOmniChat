@@ -32,6 +32,12 @@ const CapabilityGroupInfo = "group_info"
 // explains why the actions are unavailable.
 const CapabilityGroupAdmin = "group_admin"
 
+// CapabilityPollCreate marks a plugin that answers SendPoll, ClosePoll and
+// GetPollVoters: it can create polls/quizzes, close an existing poll and list
+// the voters per option. Clients offer the create-poll/composer actions only
+// when the plugin declares it; without it, existing polls still render.
+const CapabilityPollCreate = "poll_create"
+
 // CapabilityContactDirectory marks a plugin that answers SearchDirectory with
 // candidates from the provider-side contact directory. It is optional: without
 // it, or when a directory search fails, adding members still works from the

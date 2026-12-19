@@ -182,7 +182,7 @@ function createHarness(fixtures = {}) {
     pinnedMessages = {},
   } = fixtures;
 
-  const calls = { merge: [], identity: [], syncContacts: [], startChat: [], getConversationDetails: [], alerts: [], sendMessage: [], sendReaction: [], sendVote: [], clickButton: [], editMessage: [], deleteMessage: [], pinMessage: [], getPinnedMessages: [], installPlugin: [], uninstallPlugin: [], updatePlugin: [], togglePlugin: [], checkUpdates: [], markPluginsSeen: [], getAppInfo: [], checkAppUpdate: [], downloadAppUpdate: [], installAppUpdate: [], saveTemp: [], pickFiles: [], downloadAttachment: [], saveAttachmentAs: [], openExternal: [], openPath: [], fetchLinkPreview: [], addGroupMember: [], removeGroupMember: [], setGroupMemberRole: [], leaveGroup: [], searchDirectory: [] };
+  const calls = { merge: [], identity: [], syncContacts: [], startChat: [], getConversationDetails: [], alerts: [], sendMessage: [], sendReaction: [], sendVote: [], sendPoll: [], closePoll: [], getPollVoters: [], clickButton: [], editMessage: [], deleteMessage: [], pinMessage: [], getPinnedMessages: [], installPlugin: [], uninstallPlugin: [], updatePlugin: [], togglePlugin: [], checkUpdates: [], markPluginsSeen: [], getAppInfo: [], checkAppUpdate: [], downloadAppUpdate: [], installAppUpdate: [], saveTemp: [], pickFiles: [], downloadAttachment: [], saveAttachmentAs: [], openExternal: [], openPath: [], fetchLinkPreview: [], addGroupMember: [], removeGroupMember: [], setGroupMemberRole: [], leaveGroup: [], searchDirectory: [] };
   const appUpdateListeners = [];
 
   const registry = new Map();
@@ -408,6 +408,28 @@ function createHarness(fixtures = {}) {
       sendVote: async (messageId, selectedOptions) => {
         calls.sendVote.push([messageId, selectedOptions]);
         return { success: true };
+      },
+      sendPoll: async (...args) => {
+        calls.sendPoll.push(args);
+        return {
+          success: true,
+          id: `poll-sent-${calls.sendPoll.length}`,
+          poll: {
+            question: args[1],
+            selectable_count: args[3],
+            options: (args[2] || []).map((text, i) => ({ id: String(i), text, vote_count: 0 })),
+            total_votes: 0,
+            is_closed: false,
+          },
+        };
+      },
+      closePoll: async (messageId) => {
+        calls.closePoll.push([messageId]);
+        return { success: true, poll: { question: 'Encuesta', options: [], is_closed: true, total_votes: 0 } };
+      },
+      getPollVoters: async (messageId, optionId, limit) => {
+        calls.getPollVoters.push([messageId, optionId, limit]);
+        return { success: true, voters: fixtures.pollVoters || [{ user_id: 'u1', display_name: 'Ana' }], has_more: false };
       },
       clickButton: async (messageId, buttonId, buttonText) => {
         calls.clickButton.push([messageId, buttonId, buttonText]);

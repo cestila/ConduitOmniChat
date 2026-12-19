@@ -194,16 +194,28 @@ type PollOption struct {
 	VoteCount int      `json:"vote_count"`
 	Voters    []string `json:"voters,omitempty"`
 	Chosen    bool     `json:"chosen"`
+	RawID     []byte   `json:"raw_id,omitempty"`
+	MediaRef  string   `json:"media_ref,omitempty"`
 }
 
 // Poll representa una encuesta unificada.
 type Poll struct {
-	Question        string       `json:"question"`
-	Options         []PollOption `json:"options"`
-	SelectableCount int          `json:"selectable_count"` // 1 = opción única, >1 = múltiple
-	IsClosed        bool         `json:"is_closed"`
-	TotalVotes      int          `json:"total_votes"`
-	IsQuiz          bool         `json:"is_quiz"`
+	Question              string       `json:"question"`
+	Options               []PollOption `json:"options"`
+	SelectableCount       int          `json:"selectable_count"` // 1 = opción única, >1 = múltiple
+	IsClosed              bool         `json:"is_closed"`
+	TotalVotes            int          `json:"total_votes"`
+	IsQuiz                bool         `json:"is_quiz"`
+	PollID                string       `json:"poll_id,omitempty"`
+	IsAnonymous           bool         `json:"is_anonymous,omitempty"`
+	AllowMultiple         bool         `json:"allow_multiple,omitempty"`
+	AllowRetract          bool         `json:"allow_retract,omitempty"`
+	HideResultsUntilClose bool         `json:"hide_results_until_close,omitempty"`
+	ShuffleOptions        bool         `json:"shuffle_options,omitempty"`
+	CorrectOptionIDs      []string     `json:"correct_option_ids,omitempty"`
+	Explanation           string       `json:"explanation,omitempty"`
+	CloseAtUnix           int64        `json:"close_at_unix,omitempty"`
+	CreatorIsMe           bool         `json:"creator_is_me,omitempty"`
 }
 
 // Reaction representa una reacción con emoji agregada a un mensaje.

@@ -51,6 +51,9 @@ const (
 	ConduitService_GetStatus_FullMethodName              = "/conduit.v1.ConduitService/GetStatus"
 	ConduitService_SendReaction_FullMethodName           = "/conduit.v1.ConduitService/SendReaction"
 	ConduitService_SendVote_FullMethodName               = "/conduit.v1.ConduitService/SendVote"
+	ConduitService_SendPoll_FullMethodName               = "/conduit.v1.ConduitService/SendPoll"
+	ConduitService_ClosePoll_FullMethodName              = "/conduit.v1.ConduitService/ClosePoll"
+	ConduitService_GetPollVoters_FullMethodName          = "/conduit.v1.ConduitService/GetPollVoters"
 	ConduitService_ClickButton_FullMethodName            = "/conduit.v1.ConduitService/ClickButton"
 	ConduitService_EditMessage_FullMethodName            = "/conduit.v1.ConduitService/EditMessage"
 	ConduitService_DeleteMessage_FullMethodName          = "/conduit.v1.ConduitService/DeleteMessage"
@@ -119,6 +122,9 @@ type ConduitServiceClient interface {
 	SendReaction(ctx context.Context, in *SendReactionRequest, opts ...grpc.CallOption) (*SendReactionResponse, error)
 	// Votar en encuestas (Polls)
 	SendVote(ctx context.Context, in *SendVoteRequest, opts ...grpc.CallOption) (*SendVoteResponse, error)
+	SendPoll(ctx context.Context, in *SendPollRequest, opts ...grpc.CallOption) (*SendPollResponse, error)
+	ClosePoll(ctx context.Context, in *ClosePollRequest, opts ...grpc.CallOption) (*ClosePollResponse, error)
+	GetPollVoters(ctx context.Context, in *GetPollVotersRequest, opts ...grpc.CallOption) (*GetPollVotersResponse, error)
 	// Clic en botón interactivo de mensaje
 	ClickButton(ctx context.Context, in *ClickButtonRequest, opts ...grpc.CallOption) (*ClickButtonResponse, error)
 	// Edición, Borrado y Fijado de Mensajes
@@ -476,6 +482,36 @@ func (c *conduitServiceClient) SendVote(ctx context.Context, in *SendVoteRequest
 	return out, nil
 }
 
+func (c *conduitServiceClient) SendPoll(ctx context.Context, in *SendPollRequest, opts ...grpc.CallOption) (*SendPollResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SendPollResponse)
+	err := c.cc.Invoke(ctx, ConduitService_SendPoll_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) ClosePoll(ctx context.Context, in *ClosePollRequest, opts ...grpc.CallOption) (*ClosePollResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ClosePollResponse)
+	err := c.cc.Invoke(ctx, ConduitService_ClosePoll_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) GetPollVoters(ctx context.Context, in *GetPollVotersRequest, opts ...grpc.CallOption) (*GetPollVotersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetPollVotersResponse)
+	err := c.cc.Invoke(ctx, ConduitService_GetPollVoters_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *conduitServiceClient) ClickButton(ctx context.Context, in *ClickButtonRequest, opts ...grpc.CallOption) (*ClickButtonResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ClickButtonResponse)
@@ -641,6 +677,9 @@ type ConduitServiceServer interface {
 	SendReaction(context.Context, *SendReactionRequest) (*SendReactionResponse, error)
 	// Votar en encuestas (Polls)
 	SendVote(context.Context, *SendVoteRequest) (*SendVoteResponse, error)
+	SendPoll(context.Context, *SendPollRequest) (*SendPollResponse, error)
+	ClosePoll(context.Context, *ClosePollRequest) (*ClosePollResponse, error)
+	GetPollVoters(context.Context, *GetPollVotersRequest) (*GetPollVotersResponse, error)
 	// Clic en botón interactivo de mensaje
 	ClickButton(context.Context, *ClickButtonRequest) (*ClickButtonResponse, error)
 	// Edición, Borrado y Fijado de Mensajes
@@ -764,6 +803,15 @@ func (UnimplementedConduitServiceServer) SendReaction(context.Context, *SendReac
 }
 func (UnimplementedConduitServiceServer) SendVote(context.Context, *SendVoteRequest) (*SendVoteResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SendVote not implemented")
+}
+func (UnimplementedConduitServiceServer) SendPoll(context.Context, *SendPollRequest) (*SendPollResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SendPoll not implemented")
+}
+func (UnimplementedConduitServiceServer) ClosePoll(context.Context, *ClosePollRequest) (*ClosePollResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ClosePoll not implemented")
+}
+func (UnimplementedConduitServiceServer) GetPollVoters(context.Context, *GetPollVotersRequest) (*GetPollVotersResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPollVoters not implemented")
 }
 func (UnimplementedConduitServiceServer) ClickButton(context.Context, *ClickButtonRequest) (*ClickButtonResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ClickButton not implemented")
@@ -1388,6 +1436,60 @@ func _ConduitService_SendVote_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ConduitService_SendPoll_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SendPollRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).SendPoll(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_SendPoll_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).SendPoll(ctx, req.(*SendPollRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_ClosePoll_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ClosePollRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).ClosePoll(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_ClosePoll_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).ClosePoll(ctx, req.(*ClosePollRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_GetPollVoters_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetPollVotersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).GetPollVoters(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_GetPollVoters_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).GetPollVoters(ctx, req.(*GetPollVotersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _ConduitService_ClickButton_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ClickButtonRequest)
 	if err := dec(in); err != nil {
@@ -1718,6 +1820,18 @@ var ConduitService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _ConduitService_SendVote_Handler,
 		},
 		{
+			MethodName: "SendPoll",
+			Handler:    _ConduitService_SendPoll_Handler,
+		},
+		{
+			MethodName: "ClosePoll",
+			Handler:    _ConduitService_ClosePoll_Handler,
+		},
+		{
+			MethodName: "GetPollVoters",
+			Handler:    _ConduitService_GetPollVoters_Handler,
+		},
+		{
 			MethodName: "ClickButton",
 			Handler:    _ConduitService_ClickButton_Handler,
 		},
@@ -1782,6 +1896,9 @@ const (
 	PluginService_GetGroupInfo_FullMethodName         = "/conduit.v1.PluginService/GetGroupInfo"
 	PluginService_SendReaction_FullMethodName         = "/conduit.v1.PluginService/SendReaction"
 	PluginService_SendVote_FullMethodName             = "/conduit.v1.PluginService/SendVote"
+	PluginService_SendPoll_FullMethodName             = "/conduit.v1.PluginService/SendPoll"
+	PluginService_ClosePoll_FullMethodName            = "/conduit.v1.PluginService/ClosePoll"
+	PluginService_GetPollVoters_FullMethodName        = "/conduit.v1.PluginService/GetPollVoters"
 	PluginService_ClickButton_FullMethodName          = "/conduit.v1.PluginService/ClickButton"
 	PluginService_EditMessage_FullMethodName          = "/conduit.v1.PluginService/EditMessage"
 	PluginService_DeleteMessage_FullMethodName        = "/conduit.v1.PluginService/DeleteMessage"
@@ -1812,6 +1929,9 @@ type PluginServiceClient interface {
 	GetGroupInfo(ctx context.Context, in *PluginGetGroupInfoRequest, opts ...grpc.CallOption) (*PluginGroupInfoResponse, error)
 	SendReaction(ctx context.Context, in *PluginReactionRequest, opts ...grpc.CallOption) (*PluginReactionResponse, error)
 	SendVote(ctx context.Context, in *PluginVoteRequest, opts ...grpc.CallOption) (*PluginVoteResponse, error)
+	SendPoll(ctx context.Context, in *PluginSendPollRequest, opts ...grpc.CallOption) (*PluginSendPollResponse, error)
+	ClosePoll(ctx context.Context, in *PluginClosePollRequest, opts ...grpc.CallOption) (*PluginClosePollResponse, error)
+	GetPollVoters(ctx context.Context, in *PluginGetPollVotersRequest, opts ...grpc.CallOption) (*PluginGetPollVotersResponse, error)
 	ClickButton(ctx context.Context, in *PluginClickButtonRequest, opts ...grpc.CallOption) (*PluginClickButtonResponse, error)
 	EditMessage(ctx context.Context, in *PluginEditMessageRequest, opts ...grpc.CallOption) (*PluginEditMessageResponse, error)
 	DeleteMessage(ctx context.Context, in *PluginDeleteMessageRequest, opts ...grpc.CallOption) (*PluginDeleteMessageResponse, error)
@@ -1939,6 +2059,36 @@ func (c *pluginServiceClient) SendVote(ctx context.Context, in *PluginVoteReques
 	return out, nil
 }
 
+func (c *pluginServiceClient) SendPoll(ctx context.Context, in *PluginSendPollRequest, opts ...grpc.CallOption) (*PluginSendPollResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginSendPollResponse)
+	err := c.cc.Invoke(ctx, PluginService_SendPoll_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginServiceClient) ClosePoll(ctx context.Context, in *PluginClosePollRequest, opts ...grpc.CallOption) (*PluginClosePollResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginClosePollResponse)
+	err := c.cc.Invoke(ctx, PluginService_ClosePoll_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginServiceClient) GetPollVoters(ctx context.Context, in *PluginGetPollVotersRequest, opts ...grpc.CallOption) (*PluginGetPollVotersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginGetPollVotersResponse)
+	err := c.cc.Invoke(ctx, PluginService_GetPollVoters_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *pluginServiceClient) ClickButton(ctx context.Context, in *PluginClickButtonRequest, opts ...grpc.CallOption) (*PluginClickButtonResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(PluginClickButtonResponse)
@@ -2048,6 +2198,9 @@ type PluginServiceServer interface {
 	GetGroupInfo(context.Context, *PluginGetGroupInfoRequest) (*PluginGroupInfoResponse, error)
 	SendReaction(context.Context, *PluginReactionRequest) (*PluginReactionResponse, error)
 	SendVote(context.Context, *PluginVoteRequest) (*PluginVoteResponse, error)
+	SendPoll(context.Context, *PluginSendPollRequest) (*PluginSendPollResponse, error)
+	ClosePoll(context.Context, *PluginClosePollRequest) (*PluginClosePollResponse, error)
+	GetPollVoters(context.Context, *PluginGetPollVotersRequest) (*PluginGetPollVotersResponse, error)
 	ClickButton(context.Context, *PluginClickButtonRequest) (*PluginClickButtonResponse, error)
 	EditMessage(context.Context, *PluginEditMessageRequest) (*PluginEditMessageResponse, error)
 	DeleteMessage(context.Context, *PluginDeleteMessageRequest) (*PluginDeleteMessageResponse, error)
@@ -2102,6 +2255,15 @@ func (UnimplementedPluginServiceServer) SendReaction(context.Context, *PluginRea
 }
 func (UnimplementedPluginServiceServer) SendVote(context.Context, *PluginVoteRequest) (*PluginVoteResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SendVote not implemented")
+}
+func (UnimplementedPluginServiceServer) SendPoll(context.Context, *PluginSendPollRequest) (*PluginSendPollResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SendPoll not implemented")
+}
+func (UnimplementedPluginServiceServer) ClosePoll(context.Context, *PluginClosePollRequest) (*PluginClosePollResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ClosePoll not implemented")
+}
+func (UnimplementedPluginServiceServer) GetPollVoters(context.Context, *PluginGetPollVotersRequest) (*PluginGetPollVotersResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPollVoters not implemented")
 }
 func (UnimplementedPluginServiceServer) ClickButton(context.Context, *PluginClickButtonRequest) (*PluginClickButtonResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ClickButton not implemented")
@@ -2306,6 +2468,60 @@ func _PluginService_SendVote_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PluginService_SendPoll_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PluginSendPollRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).SendPoll(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_SendPoll_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).SendPoll(ctx, req.(*PluginSendPollRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PluginService_ClosePoll_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PluginClosePollRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).ClosePoll(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_ClosePoll_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).ClosePoll(ctx, req.(*PluginClosePollRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PluginService_GetPollVoters_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PluginGetPollVotersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).GetPollVoters(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_GetPollVoters_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).GetPollVoters(ctx, req.(*PluginGetPollVotersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _PluginService_ClickButton_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(PluginClickButtonRequest)
 	if err := dec(in); err != nil {
@@ -2506,6 +2722,18 @@ var PluginService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SendVote",
 			Handler:    _PluginService_SendVote_Handler,
+		},
+		{
+			MethodName: "SendPoll",
+			Handler:    _PluginService_SendPoll_Handler,
+		},
+		{
+			MethodName: "ClosePoll",
+			Handler:    _PluginService_ClosePoll_Handler,
+		},
+		{
+			MethodName: "GetPollVoters",
+			Handler:    _PluginService_GetPollVoters_Handler,
 		},
 		{
 			MethodName: "ClickButton",

@@ -38,3 +38,10 @@ func TestValidateManifestAcceptsOptionalGroupInfo(t *testing.T) {
 		t.Fatalf("manifest with %s: unexpected error %v", pluginsdk.CapabilityGroupInfo, err)
 	}
 }
+
+// S2: la capability de crear/cerrar encuestas se declara con el nombre acordado.
+func TestCapabilityPollCreateConstant(t *testing.T) {
+	if got, want := pluginsdk.CapabilityPollCreate, "poll_create"; got != want {
+		t.Fatalf("CapabilityPollCreate = %q, want %q", got, want)
+	}
+}

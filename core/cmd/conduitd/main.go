@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -375,11 +374,15 @@ func main() {
 							targetMsg, err = db.FindMessageByRemoteID(context.Background(), "", ev.RemoteMessageId)
 						}
 						if err == nil && targetMsg != nil && ev.Poll != nil {
-							targetMsg.Poll = storage.PollProtoToDomain(ev.Poll)
-							pollJSON, _ := json.Marshal(targetMsg.Poll)
-							targetMsg.Metadata = string(pollJSON)
-							_ = db.UpdateMessageMetadata(context.Background(), targetMsg.ID, string(pollJSON))
-							bus.Publish(eventbus.EventMessageUpdated, targetMsg)
+							poll := storage.PollProtoToDomain(ev.Poll)
+							if err := db.UpsertPollSnapshot(context.Background(), targetMsg.ID, poll.PollID, poll.CreatorIsMe, poll); err == nil {
+								if reloaded, pErr := db.GetPoll(context.Background(), targetMsg.ID); pErr == nil && reloaded != nil {
+									targetMsg.Poll = reloaded
+								} else {
+									targetMsg.Poll = poll
+								}
+								bus.Publish(eventbus.EventMessageUpdated, targetMsg)
+							}
 						}
 						continue
 					}

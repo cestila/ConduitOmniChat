@@ -195,6 +195,9 @@ func (d *DB) FindMessageByID(ctx context.Context, id string) (*domain.Message, e
 			m.SharedContact = metaFields.SharedContact
 		}
 	}
+	if polls, pErr := d.GetPollsByMessageIDs(ctx, []string{m.ID}); pErr == nil && polls[m.ID] != nil {
+		m.Poll = PollProtoToDomain(polls[m.ID])
+	}
 	return &m, nil
 }
 
@@ -269,6 +272,9 @@ func (d *DB) FindMessageByRemoteID(ctx context.Context, channelID, remoteMessage
 			m.Location = metaFields.Location
 			m.SharedContact = metaFields.SharedContact
 		}
+	}
+	if polls, pErr := d.GetPollsByMessageIDs(ctx, []string{m.ID}); pErr == nil && polls[m.ID] != nil {
+		m.Poll = PollProtoToDomain(polls[m.ID])
 	}
 	return &m, nil
 }

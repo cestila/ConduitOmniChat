@@ -26,15 +26,27 @@ func PollDomainToProto(p *domain.Poll) *conduitv1.ProtoPoll {
 			VoteCount: int32(o.VoteCount),
 			Voters:    o.Voters,
 			Chosen:    o.Chosen,
+			RawId:     o.RawID,
+			MediaRef:  o.MediaRef,
 		})
 	}
 	return &conduitv1.ProtoPoll{
-		Question:        p.Question,
-		Options:         opts,
-		SelectableCount: int32(p.SelectableCount),
-		IsClosed:        p.IsClosed,
-		TotalVotes:      int32(p.TotalVotes),
-		IsQuiz:          p.IsQuiz,
+		Question:              p.Question,
+		Options:               opts,
+		SelectableCount:       int32(p.SelectableCount),
+		IsClosed:              p.IsClosed,
+		TotalVotes:            int32(p.TotalVotes),
+		IsQuiz:                p.IsQuiz,
+		PollId:                p.PollID,
+		IsAnonymous:           p.IsAnonymous,
+		AllowMultiple:         p.AllowMultiple,
+		AllowRetract:          p.AllowRetract,
+		HideResultsUntilClose: p.HideResultsUntilClose,
+		ShuffleOptions:        p.ShuffleOptions,
+		CorrectOptionIds:      p.CorrectOptionIDs,
+		Explanation:           p.Explanation,
+		CloseAtUnix:           p.CloseAtUnix,
+		CreatorIsMe:           p.CreatorIsMe,
 	}
 }
 
@@ -51,15 +63,27 @@ func PollProtoToDomain(p *conduitv1.ProtoPoll) *domain.Poll {
 			VoteCount: int(o.VoteCount),
 			Voters:    o.Voters,
 			Chosen:    o.Chosen,
+			RawID:     o.RawId,
+			MediaRef:  o.MediaRef,
 		})
 	}
 	return &domain.Poll{
-		Question:        p.Question,
-		Options:         opts,
-		SelectableCount: int(p.SelectableCount),
-		IsClosed:        p.IsClosed,
-		TotalVotes:      int(p.TotalVotes),
-		IsQuiz:          p.IsQuiz,
+		Question:              p.Question,
+		Options:               opts,
+		SelectableCount:       int(p.SelectableCount),
+		IsClosed:              p.IsClosed,
+		TotalVotes:            int(p.TotalVotes),
+		IsQuiz:                p.IsQuiz,
+		PollID:                p.PollId,
+		IsAnonymous:           p.IsAnonymous,
+		AllowMultiple:         p.AllowMultiple,
+		AllowRetract:          p.AllowRetract,
+		HideResultsUntilClose: p.HideResultsUntilClose,
+		ShuffleOptions:        p.ShuffleOptions,
+		CorrectOptionIDs:      p.CorrectOptionIds,
+		Explanation:           p.Explanation,
+		CloseAtUnix:           p.CloseAtUnix,
+		CreatorIsMe:           p.CreatorIsMe,
 	}
 }
 
@@ -597,6 +621,16 @@ func (d *DB) enrichProtoMessages(ctx context.Context, list []*conduitv1.ProtoMes
 						IncludesMe: r.IncludesMe,
 					})
 				}
+			}
+		}
+	}
+
+	// 4. Cargar encuestas desde las tablas normalizadas (pisa lo que hubiera
+	// quedado en metadata legacy).
+	if pollsMap, pErr := d.GetPollsByMessageIDs(ctx, msgIDs); pErr == nil && len(pollsMap) > 0 {
+		for _, m := range list {
+			if poll, exists := pollsMap[m.Id]; exists {
+				m.Poll = poll
 			}
 		}
 	}
