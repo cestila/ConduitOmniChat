@@ -59,6 +59,9 @@
       <div class="chat-filters" id="chat-filters-container">
         <button class="filter-chip active" data-filter="all">Todos</button>
       </div>
+      <!-- Fase 3: filtros rápidos y carpetas del proveedor -->
+      <div class="quick-filters" id="quick-filters-container"></div>
+      <div class="folders-bar hidden" id="folders-container"></div>
 
       <!-- Cabecera de navegación: servidor / supergrupo -> lista de canales -->
       <div class="server-nav-header hidden" id="server-nav-header">
@@ -120,6 +123,11 @@
             <button class="icon-btn" id="btn-chat-info" title="Detalles del Contacto / Graph"><i class="fa-solid fa-circle-info"></i></button>
           </div>
         </header>
+
+        <!-- Fase 3: búsqueda dentro del chat (Ctrl+F) -->
+        <div id="in-chat-search-bar" class="in-chat-search-bar hidden"></div>
+        <!-- Fase 3: menú contextual de chat -->
+        <div id="conversation-menu-modal" class="conversation-menu-modal hidden" role="dialog" aria-label="Acciones del chat"></div>
 
         <div id="connection-status-banner" class="connection-status-banner hidden" role="status">
           <i class="fa-solid fa-triangle-exclamation"></i>
@@ -721,6 +729,7 @@
     </div>
   </div>
 
+  <script src="js/chat-organization.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

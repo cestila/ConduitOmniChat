@@ -87,6 +87,38 @@
       "channel": "conduit:listDrafts",
       "arity": 0
     },
+    "updateConversationState": {
+      "channel": "conduit:updateConversationState",
+      "arity": 2
+    },
+    "applyShellSettings": {
+      "channel": "conduit:applyShellSettings",
+      "arity": 1
+    },
+    "setUnreadBadge": {
+      "channel": "conduit:setUnreadBadge",
+      "arity": 1
+    },
+    "deleteConversation": {
+      "channel": "conduit:deleteConversation",
+      "arity": 1
+    },
+    "clearConversation": {
+      "channel": "conduit:clearConversation",
+      "arity": 2
+    },
+    "listFolders": {
+      "channel": "conduit:listFolders",
+      "arity": 1
+    },
+    "updateFolder": {
+      "channel": "conduit:updateFolder",
+      "arity": 1
+    },
+    "deleteFolder": {
+      "channel": "conduit:deleteFolder",
+      "arity": 1
+    },
     "pinMessage": {
       "channel": "conduit:pinMessage",
       "arity": 2
@@ -298,6 +330,14 @@
     "conduit:saveDraft": "t4-io",
     "conduit:clearDraft": "t4-io",
     "conduit:listDrafts": "t4-io",
+    "conduit:applyShellSettings": "t4-io",
+    "conduit:setUnreadBadge": "t4-io",
+    "conduit:updateConversationState": "t4-io",
+    "conduit:deleteConversation": "t4-io",
+    "conduit:clearConversation": "t4-io",
+    "conduit:listFolders": "t4-io",
+    "conduit:updateFolder": "t4-io",
+    "conduit:deleteFolder": "t4-io",
     "conduit:pinMessage": "t4-io",
     "conduit:getPinnedMessages": "t4-io",
     "conduit:searchMessages": "t4-io",

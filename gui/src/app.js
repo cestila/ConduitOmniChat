@@ -17,6 +17,14 @@ const state = {
   selection: { active: false, ids: [] },
   reactionPicker: { open: false, messageId: '' },
   reactionsPopover: { open: false, messageId: '', emoji: '', senders: [], includesMe: false },
+  quickFilter: 'all', // Filtros rápidos: all | unread | pinned | archived
+  folders: [], // Carpetas (Telegram DialogFilters)
+  activeFolderId: null,
+  inChatSearch: { open: false, query: '', matches: [], index: 0 },
+  conversationMenu: { open: false, conversationId: null },
+  language: 'es',
+  timezone: '',
+  lastUnreadBadge: -1,
   createPoll: { open: false, error: '' },
   activeServerId: null, // Servidor/supergrupo abierto en modo drill-down (null = lista unificada)
   messageCache: new Map(), // convId -> { messages: [], lastFetch: number }
@@ -247,6 +255,9 @@ async function loadConversations() {
     const convs = await window.conduitAPI.listConversations(200, 0);
     state.conversations = convs || [];
     renderConversations();
+    if (typeof loadFolders === 'function') {
+      loadFolders(state.activeAccountId || '');
+    }
 
     // Restaurar conversación previa guardada en localStorage o seleccionar la más reciente
     const savedActiveId = localStorage.getItem('conduit_active_conversation_id');
@@ -263,11 +274,350 @@ async function loadConversations() {
   }
 }
 
+// --- Fase 3: filtros rápidos, carpetas y búsqueda dentro del chat ---
+// Los helpers puros viven en gui/src/js/chat-organization.js (Fase 3: primer
+// módulo extraído); las funciones de app.js los delegan cuando el módulo está
+// cargado y conservan el fallback local para no romper el harness sin módulo.
+function chatOrgModule() {
+  return (typeof window !== 'undefined' && window.ConduitChatOrg) ? window.ConduitChatOrg : null;
+}
+
+function applyQuickFiltersAndFolder(conversationsList) {
+  const mod = chatOrgModule();
+  if (mod) return mod.applyQuickFiltersAndFolder(conversationsList, state.quickFilter, state.activeFolderId, state.folders);
+  let out = conversationsList;
+  if (state.quickFilter === 'unread') {
+    out = out.filter(c => (c.unread_count || 0) > 0 || c.unread_marked);
+  } else if (state.quickFilter === 'pinned') {
+    out = out.filter(c => c.pinned);
+  } else if (state.quickFilter === 'archived') {
+    out = out.filter(c => c.archived);
+  } else {
+    out = out.filter(c => !c.archived);
+  }
+  if (state.activeFolderId) {
+    const folder = (state.folders || []).find(f => f.id === state.activeFolderId);
+    if (folder) out = out.filter(c => conversationMatchesFolder(c, folder));
+  }
+  return out;
+}
+
+function parseFolderFilter(folder) {
+  const mod = chatOrgModule();
+  if (mod) return mod.parseFolderFilter(folder);
+  if (!folder || !folder.filter_json) return {};
+  try { return JSON.parse(folder.filter_json); } catch (_) { return {}; }
+}
+
+function conversationMatchesFolder(conv, folder) {
+  const mod = chatOrgModule();
+  if (mod) return mod.conversationMatchesFolder(conv, folder);
+  const flt = parseFolderFilter(folder);
+  const include = Array.isArray(flt.include) ? flt.include : [];
+  const exclude = Array.isArray(flt.exclude) ? flt.exclude : [];
+  const peerIds = [conv.contact_phone, conv.id, conv.server_id].filter(Boolean).map(String);
+  if (include.length > 0 && !include.some(id => peerIds.some(peer => peer === String(id) || peer.includes(String(id))))) {
+    return false;
+  }
+  if (exclude.some(id => peerIds.some(peer => peer === String(id)))) return false;
+  if (flt.groups && !conv.is_group) return false;
+  if (flt.contacts && conv.is_group) return false;
+  if (flt.exclude_archived && conv.archived) return false;
+  return true;
+}
+
+function isConversationMuted(conv) {
+  const mod = chatOrgModule();
+  if (mod) return mod.isConversationMuted(conv);
+  const until = Number((conv && conv.muted_until_unix) || 0);
+  if (until === 0) return false;
+  if (until < 0) return true;
+  return until * 1000 > Date.now();
+}
+
+function renderQuickFilterBar() {
+  const container = document.getElementById('quick-filters-container');
+  if (!container) return;
+  const defs = [
+    { id: 'all', label: 'Todos' },
+    { id: 'unread', label: 'No leídos' },
+    { id: 'pinned', label: 'Fijados' },
+    { id: 'archived', label: 'Archivados' },
+  ];
+  container.innerHTML = defs.map(d => `<button class="filter-chip quick-filter-chip ${state.quickFilter === d.id ? 'active' : ''}" data-quick-filter="${d.id}">${d.label}</button>`).join('');
+  if (typeof container.querySelectorAll === 'function') {
+    container.querySelectorAll('.quick-filter-chip').forEach(chip => {
+      chip.addEventListener('click', () => setQuickFilter(chip.dataset.quickFilter));
+    });
+  }
+}
+
+function setQuickFilter(filter) {
+  state.quickFilter = filter || 'all';
+  state.lastConversationsHash = '';
+  renderQuickFilterBar();
+  renderConversations();
+}
+
+function renderFoldersBar() {
+  const container = document.getElementById('folders-container');
+  if (!container) return;
+  if (!state.folders || state.folders.length === 0) {
+    container.innerHTML = '';
+    if (container.classList) container.classList.add('hidden');
+    return;
+  }
+  if (container.classList) container.classList.remove('hidden');
+  container.innerHTML = state.folders.map(f => `<button class="filter-chip folder-chip ${state.activeFolderId === f.id ? 'active' : ''}" data-folder-id="${escapeHTML(f.id)}">${escapeHTML(f.title || 'Carpeta')}</button>`).join('');
+  if (typeof container.querySelectorAll === 'function') {
+    container.querySelectorAll('.folder-chip').forEach(chip => {
+      chip.addEventListener('click', () => setActiveFolder(chip.dataset.folderId));
+    });
+  }
+}
+
+function setActiveFolder(folderId) {
+  state.activeFolderId = state.activeFolderId === folderId ? null : folderId;
+  state.lastConversationsHash = '';
+  renderFoldersBar();
+  renderConversations();
+}
+
+async function loadFolders(accountId) {
+  if (!window.conduitAPI || typeof window.conduitAPI.listFolders !== 'function') return;
+  try {
+    const res = await window.conduitAPI.listFolders(accountId || '');
+    state.folders = (res && res.folders) || [];
+    renderFoldersBar();
+    renderConversations();
+  } catch (_) {
+    state.folders = [];
+  }
+}
+
+function openConversationMenu(conversationId, evt) {
+  if (evt && typeof evt.preventDefault === 'function') evt.preventDefault();
+  state.conversationMenu = { open: true, conversationId };
+  renderConversationMenu();
+}
+
+function closeConversationMenu() {
+  state.conversationMenu = { open: false, conversationId: null };
+  renderConversationMenu();
+}
+
+function renderConversationMenu() {
+  const overlay = document.getElementById('conversation-menu-modal');
+  if (!overlay) return;
+  if (!state.conversationMenu.open || !state.conversationMenu.conversationId) {
+    overlay.innerHTML = '';
+    if (overlay.classList) overlay.classList.add('hidden');
+    return;
+  }
+  const conv = state.conversations.find(c => c.id === state.conversationMenu.conversationId);
+  if (!conv) {
+    closeConversationMenu();
+    return;
+  }
+  const muted = isConversationMuted(conv);
+  if (overlay.classList) overlay.classList.remove('hidden');
+  overlay.innerHTML = `
+    <div class="conv-menu-sheet" role="menu">
+      <div class="conv-menu-title">${escapeHTML(conv.title || 'Chat')}</div>
+      <button class="conv-menu-item" data-conv-action="archive">${conv.archived ? 'Desarchivar' : 'Archivar'}</button>
+      <button class="conv-menu-item" data-conv-action="pin">${conv.pinned ? 'Desfijar' : 'Fijar'}</button>
+      ${muted ? '<button class="conv-menu-item" data-conv-action="unmute">Quitar silencio</button>' : ''}
+      <button class="conv-menu-item" data-conv-action="mute-8h">Silenciar 8 horas</button>
+      <button class="conv-menu-item" data-conv-action="mute-1w">Silenciar 1 semana</button>
+      <button class="conv-menu-item" data-conv-action="mute-forever">Silenciar siempre</button>
+      <button class="conv-menu-item" data-conv-action="unread">${conv.unread_marked ? 'Quitar marca de no leído' : 'Marcar como no leído'}</button>
+      <button class="conv-menu-item" data-conv-action="clear">Vaciar chat</button>
+      <button class="conv-menu-item danger" data-conv-action="delete">Eliminar chat</button>
+      <button class="conv-menu-item" data-conv-action="cancel">Cancelar</button>
+    </div>`;
+  if (typeof overlay.querySelectorAll === 'function') {
+    overlay.querySelectorAll('.conv-menu-item').forEach(btn => {
+      btn.addEventListener('click', () => applyConversationMenuAction(btn.dataset.convAction));
+    });
+  }
+}
+
+async function updateConversationStateUI(conversationId, patch) {
+  if (!window.conduitAPI || typeof window.conduitAPI.updateConversationState !== 'function') return;
+  const res = await window.conduitAPI.updateConversationState(conversationId, patch);
+  const updated = res && res.conversation ? res.conversation : null;
+  const conv = state.conversations.find(c => c.id === conversationId);
+  if (conv && updated) {
+    conv.archived = !!updated.archived;
+    conv.muted_until_unix = Number(updated.muted_until_unix || 0);
+    conv.pinned = !!updated.pinned;
+    conv.unread_marked = !!updated.unread_marked;
+    conv.disappearing_ttl_seconds = Number(updated.disappearing_ttl_seconds || 0);
+  } else if (conv) {
+    Object.assign(conv, patch);
+  }
+  state.lastConversationsHash = '';
+  renderConversations();
+}
+
+async function applyConversationMenuAction(action) {
+  const conversationId = state.conversationMenu.conversationId;
+  if (!conversationId) return;
+  const conv = state.conversations.find(c => c.id === conversationId);
+  try {
+    if (action === 'cancel') {
+      closeConversationMenu();
+      return;
+    }
+    if (action === 'archive') await updateConversationStateUI(conversationId, { archived: !(conv && conv.archived) });
+    else if (action === 'pin') await updateConversationStateUI(conversationId, { pinned: !(conv && conv.pinned) });
+    else if (action === 'unmute') await updateConversationStateUI(conversationId, { muted_until_unix: 0 });
+    else if (action === 'mute-8h') await updateConversationStateUI(conversationId, { muted_until_unix: Math.floor(Date.now() / 1000) + 8 * 3600 });
+    else if (action === 'mute-1w') await updateConversationStateUI(conversationId, { muted_until_unix: Math.floor(Date.now() / 1000) + 7 * 86400 });
+    else if (action === 'mute-forever') await updateConversationStateUI(conversationId, { muted_until_unix: -1 });
+    else if (action === 'unread') await updateConversationStateUI(conversationId, { unread_marked: !(conv && conv.unread_marked) });
+    else if (action === 'clear') {
+      if (window.conduitAPI && typeof window.conduitAPI.clearConversation === 'function') {
+        await window.conduitAPI.clearConversation(conversationId, false);
+        if (state.messageCache) state.messageCache.delete(conversationId);
+        state.lastConversationsHash = '';
+        renderConversations();
+      }
+    } else if (action === 'delete') {
+      if (window.conduitAPI && typeof window.conduitAPI.deleteConversation === 'function') {
+        await window.conduitAPI.deleteConversation(conversationId);
+        state.conversations = state.conversations.filter(c => c.id !== conversationId);
+        if (state.messageCache) state.messageCache.delete(conversationId);
+        if (state.activeConversationId === conversationId) state.activeConversationId = null;
+        state.lastConversationsHash = '';
+        renderConversations();
+      }
+    }
+    closeConversationMenu();
+  } catch (err) {
+    if (typeof showConnectionBanner === 'function') {
+      showConnectionBanner(`No se pudo actualizar el chat: ${err.message || err}`);
+    }
+  }
+}
+
+// Búsqueda dentro del chat (Ctrl+F): filtra los mensajes en caché del chat activo.
+function openInChatSearch() {
+  if (!state.activeConversationId) return;
+  state.inChatSearch.open = true;
+  renderInChatSearchBar();
+  const input = document.getElementById('in-chat-search-input');
+  if (input && typeof input.focus === 'function') input.focus();
+  if (state.inChatSearch.query) runInChatSearch(state.inChatSearch.query);
+}
+
+function closeInChatSearch() {
+  state.inChatSearch = { open: false, query: '', matches: [], index: 0 };
+  renderInChatSearchBar();
+  clearInChatSearchHighlights();
+}
+
+function renderInChatSearchBar() {
+  const bar = document.getElementById('in-chat-search-bar');
+  if (!bar) return;
+  if (!state.inChatSearch.open) {
+    bar.innerHTML = '';
+    if (bar.classList) bar.classList.add('hidden');
+    return;
+  }
+  if (bar.classList) bar.classList.remove('hidden');
+  const s = state.inChatSearch;
+  const counter = s.matches.length > 0 ? `${s.index + 1}/${s.matches.length}` : '0/0';
+  bar.innerHTML = `
+    <input type="text" id="in-chat-search-input" class="in-chat-search-input" placeholder="Buscar en este chat..." value="${escapeHTML(s.query || '')}" />
+    <span class="in-chat-search-counter" id="in-chat-search-counter">${counter}</span>
+    <button class="icon-btn-sm" id="in-chat-search-prev" title="Anterior">▲</button>
+    <button class="icon-btn-sm" id="in-chat-search-next" title="Siguiente">▼</button>
+    <button class="icon-btn-sm" id="in-chat-search-close" title="Cerrar">✕</button>`;
+  const input = document.getElementById('in-chat-search-input');
+  if (input && typeof input.addEventListener === 'function') {
+    input.addEventListener('input', () => runInChatSearch(input.value));
+  }
+  const prev = document.getElementById('in-chat-search-prev');
+  const next = document.getElementById('in-chat-search-next');
+  const closeBtn = document.getElementById('in-chat-search-close');
+  if (prev) prev.addEventListener('click', () => stepInChatSearch(-1));
+  if (next) next.addEventListener('click', () => stepInChatSearch(1));
+  if (closeBtn) closeBtn.addEventListener('click', closeInChatSearch);
+}
+
+function runInChatSearch(query) {
+  const q = String(query || '');
+  state.inChatSearch.query = q;
+  const cached = state.messageCache && state.messageCache.get(state.activeConversationId);
+  const messages = (cached && cached.messages) || [];
+  const needle = q.trim().toLowerCase();
+  state.inChatSearch.matches = needle
+    ? messages.filter(m => String(m.body || '').toLowerCase().includes(needle)).map(m => m.id)
+    : [];
+  state.inChatSearch.index = 0;
+  applyInChatSearchHighlights();
+  renderInChatSearchBar();
+}
+
+function applyInChatSearchHighlights() {
+  if (!el.messagesContainer || typeof el.messagesContainer.querySelectorAll !== 'function') return;
+  const matchSet = new Set(state.inChatSearch.matches);
+  el.messagesContainer.querySelectorAll('.message-row').forEach(row => {
+    if (!row || !row.classList) return;
+    const msgId = row.dataset ? row.dataset.msgId : '';
+    row.classList.toggle('in-chat-search-match', matchSet.has(msgId));
+  });
+}
+
+function clearInChatSearchHighlights() {
+  if (!el.messagesContainer || typeof el.messagesContainer.querySelectorAll !== 'function') return;
+  el.messagesContainer.querySelectorAll('.in-chat-search-match').forEach(row => {
+    if (row && row.classList) row.classList.remove('in-chat-search-match');
+  });
+}
+
+function stepInChatSearch(delta) {
+  const s = state.inChatSearch;
+  if (!s.matches.length) return;
+  s.index = (s.index + delta + s.matches.length) % s.matches.length;
+  applyInChatSearchHighlights();
+  renderInChatSearchBar();
+  const targetId = s.matches[s.index];
+  if (el.messagesContainer && typeof el.messagesContainer.querySelector === 'function') {
+    const row = el.messagesContainer.querySelector(`.message-row[data-msg-id="${targetId}"]`);
+    if (row && typeof row.scrollIntoView === 'function') {
+      row.scrollIntoView({ block: 'center' });
+    }
+  }
+}
+
+// Atajos de teclado: Ctrl+K (buscar), Ctrl+1..9 (ir a chat) y Alt+↑/↓ (chat anterior/siguiente).
+function visibleConversationsForShortcuts() {
+  const filtered = applyQuickFiltersAndFolder(state.conversations)
+    .filter(c => state.activeFilter === 'all' || providerKindOf(c) === state.activeFilter)
+    .filter(c => !state.activeAccountId || conversationAccountId(c) === state.activeAccountId);
+  return filtered.sort((a, b) => (b.last_message_at_unix || 0) - (a.last_message_at_unix || 0));
+}
+
+function cycleConversationShortcut(delta) {
+  const list = visibleConversationsForShortcuts();
+  if (list.length === 0) return false;
+  const currentIndex = list.findIndex(c => c.id === state.activeConversationId);
+  const mod = chatOrgModule();
+  const nextIndex = mod ? mod.nextShortcutIndex(list.length, currentIndex, delta) : (currentIndex < 0 ? 0 : (currentIndex + delta + list.length) % list.length);
+  const target = list[nextIndex];
+  if (!target) return false;
+  selectConversation(target.id);
+  return true;
+}
+
 function renderConversations() {
   let list = [...state.conversations];
 
   // 1. ORDEN: Desde el último en tener un cambio (más reciente) a los cambios más viejos
   list.sort((a, b) => (b.last_message_at_unix || 0) - (a.last_message_at_unix || 0));
+  updateUnreadBadge();
 
   if (state.activeFilter !== 'all') {
     list = list.filter(c => providerKindOf(c) === state.activeFilter);
@@ -275,13 +625,18 @@ function renderConversations() {
   if (state.activeAccountId) {
     list = list.filter(c => conversationAccountId(c) === state.activeAccountId);
   }
+  // Fase 3: filtros rápidos (no leídos/fijados/archivados) y carpeta activa.
+  list = applyQuickFiltersAndFolder(list);
 
   // Comprobar si hubo cambios reales en orden, previews, títulos o unread_counts antes de tocar el DOM
-  const currentHash = list.map(c => `${c.id}:${c.title}:${c.contact_phone || ''}:${c.last_message_at_unix}:${c.unread_count}:${c.last_message_preview}:${c.left_at_unix || 0}`).join('|') + `|filter:${state.activeFilter}|acct:${state.activeAccountId}|srv:${state.activeServerId}|active:${state.activeConversationId}`;
+  const currentHash = list.map(c => `${c.id}:${c.title}:${c.contact_phone || ''}:${c.last_message_at_unix}:${c.unread_count}:${c.last_message_preview}:${c.left_at_unix || 0}:${c.archived ? 1 : 0}:${c.pinned ? 1 : 0}:${c.muted_until_unix || 0}:${c.unread_marked ? 1 : 0}`).join('|') + `|filter:${state.activeFilter}|acct:${state.activeAccountId}|srv:${state.activeServerId}|active:${state.activeConversationId}|quick:${state.quickFilter}|folder:${state.activeFolderId || ''}`;
   if (currentHash === state.lastConversationsHash) {
     return; // Nada ha cambiado, evitamos reescribir el DOM para que no haya micro-congelamientos
   }
   state.lastConversationsHash = currentHash;
+
+  renderQuickFilterBar();
+  renderFoldersBar();
 
   // 2. Modo drill-down: dentro de un servidor/supergrupo se listan sus canales (estilo Telegram)
   if (state.activeServerId) {
@@ -777,14 +1132,15 @@ function renderChannelItem(conv, isSubchannel) {
   const item = document.createElement('div');
   // S4: un grupo abandonado sigue en la lista, marcado como salido y con su historial.
   const left = isConversationLeft(conv);
-  item.className = `conversation-item ${isSubchannel ? 'is-subchannel' : ''} ${left ? 'conversation-left' : ''} ${conv.id === state.activeConversationId ? 'active' : ''}`;
+  const muted = isConversationMuted(conv);
+  const statusClasses = `${conv.archived ? 'is-archived' : ''} ${conv.pinned ? 'is-pinned' : ''} ${muted ? 'is-muted' : ''}`.trim();
+  item.className = `conversation-item ${isSubchannel ? 'is-subchannel' : ''} ${left ? 'conversation-left' : ''} ${statusClasses} ${conv.id === state.activeConversationId ? 'active' : ''}`.trim();
   item.dataset.convId = conv.id;
   item.onclick = () => selectConversation(conv.id);
+  item.oncontextmenu = (evt) => openConversationMenu(conv.id, evt);
 
   const initial = (conv.title || 'C').charAt(0).toUpperCase();
-  const timeStr = conv.last_message_at_unix 
-    ? new Date(conv.last_message_at_unix * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) 
-    : '';
+  const timeStr = formatClockTime(conv.last_message_at_unix);
 
   const provInfo = providerInfoForConversation(conv);
   const provBadge = provInfo.badge;
@@ -803,12 +1159,14 @@ function renderChannelItem(conv, isSubchannel) {
     </div>
     <div class="conv-content">
       <div class="conv-header-row">
-        <div class="conv-title">${channelPrefix}${escapeHTML(displayTitle)}</div>
+        <div class="conv-title">${conv.pinned ? '<span class="conv-pin-indicator" title="Fijado">📌</span> ' : ''}${muted ? '<span class="conv-mute-indicator" title="Silenciado">🔕</span> ' : ''}${channelPrefix}${escapeHTML(displayTitle)}</div>
         <div class="conv-time">${timeStr}</div>
       </div>
       <div class="conv-preview-row">
         <div class="conv-snippet">${escapeHTML(conv.last_message_preview || 'Sin mensajes aún')}</div>
+        ${conv.archived ? '<span class="conv-archived-badge" title="Archivado">Archivado</span>' : ''}
         ${left ? '<span class="conv-left-badge" title="Saliste de este grupo">Salido</span>' : ''}
+        ${conv.unread_marked && !(conv.unread_count > 0) ? '<span class="conv-unread-marked" title="Marcado como no leído">●</span>' : ''}
         ${conv.unread_count > 0 ? `<div class="unread-pill">${conv.unread_count}</div>` : ''}
       </div>
     </div>
@@ -4863,6 +5221,69 @@ function applySettingsUI(s) {
     msgInput.spellcheck = s.spellcheck_enabled !== false;
     msgInput.lang = s.spellcheck_language || 'es-ES';
   }
+
+  // 4. Fase 3: i18n/zona horaria y ajustes del shell nativo (tray/badge/GPU).
+  applyLanguageAndTimezone(s);
+  notifyShellSettings(s);
+}
+
+// Aplica el idioma al documento y la zona horaria a los relojes de la UI.
+function applyLanguageAndTimezone(s) {
+  const language = (s && s.language) || 'es';
+  const timezone = (s && s.timezone) || '';
+  state.language = language;
+  state.timezone = timezone;
+  if (document.documentElement) {
+    if (typeof document.documentElement.setAttribute === 'function') {
+      document.documentElement.setAttribute('lang', language);
+    }
+    document.documentElement.lang = language;
+  }
+  state.lastConversationsHash = '';
+}
+
+// Informa los ajustes que el shell nativo aplica (tray, badge, aceleración GPU).
+function notifyShellSettings(s) {
+  if (!window.conduitAPI || typeof window.conduitAPI.applyShellSettings !== 'function') return;
+  try {
+    const result = window.conduitAPI.applyShellSettings({
+      minimize_to_tray: s.minimize_to_tray !== false,
+      start_minimized: !!s.start_minimized,
+      show_unread_badge: s.show_unread_badge !== false,
+      hardware_acceleration: s.hardware_acceleration !== false,
+      language: (s && s.language) || 'es',
+      timezone: (s && s.timezone) || '',
+    });
+    if (result && typeof result.catch === 'function') result.catch(() => {});
+  } catch (_) {}
+}
+
+// Formatea una hora Unix respetando la zona horaria configurada.
+function formatClockTime(unixSeconds) {
+  if (!unixSeconds) return '';
+  const date = new Date(unixSeconds * 1000);
+  const timeZone = state.timezone || '';
+  if (timeZone) {
+    try {
+      return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone });
+    } catch (_) {}
+  }
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+// Refleja el total de no leídos en la bandeja/ventana del shell Tauri.
+function updateUnreadBadge() {
+  if (!window.conduitAPI || typeof window.conduitAPI.setUnreadBadge !== 'function') return;
+  const total = (state.conversations || []).reduce((sum, c) => {
+    if (!c || c.archived) return sum;
+    return sum + (Number(c.unread_count) || 0);
+  }, 0);
+  if (state.lastUnreadBadge === total) return;
+  state.lastUnreadBadge = total;
+  try {
+    const result = window.conduitAPI.setUnreadBadge(total);
+    if (result && typeof result.catch === 'function') result.catch(() => {});
+  } catch (_) {}
 }
 
 async function saveSettingsFromForm() {
@@ -6016,7 +6437,39 @@ function setupEmojiPicker() {
   });
 
   window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === 'f' && state.activeConversationId) {
+      if (typeof e.preventDefault === 'function') e.preventDefault();
+      openInChatSearch();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === 'k') {
+      if (typeof e.preventDefault === 'function') e.preventDefault();
+      if (el.chatSearchInput && typeof el.chatSearchInput.focus === 'function') el.chatSearchInput.focus();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[1-9]$/.test(String(e.key))) {
+      const shortcutTarget = visibleConversationsForShortcuts()[Number(e.key) - 1];
+      if (shortcutTarget) {
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        selectConversation(shortcutTarget.id);
+      }
+      return;
+    }
+    if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      if (cycleConversationShortcut(e.key === 'ArrowUp' ? -1 : 1) && typeof e.preventDefault === 'function') {
+        e.preventDefault();
+      }
+      return;
+    }
     if (e.key === 'Escape') {
+      if (state.conversationMenu.open) {
+        closeConversationMenu();
+        return;
+      }
+      if (state.inChatSearch.open) {
+        closeInChatSearch();
+        return;
+      }
       if (state.infoPanel.open) {
         closeInfoPanel();
         return;

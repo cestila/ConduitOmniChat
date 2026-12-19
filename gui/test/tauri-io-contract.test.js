@@ -147,6 +147,9 @@ async function run() {
     'conduit:saveVoiceNote': 'IoSaveVoiceNote',
     'conduit:showNotification': 'IoShowNotification',
     'conduit:flashFrame': 'IoFlashFrame',
+    // Fase 3: ajustes de shell y badge de no leídos.
+    'conduit:applyShellSettings': 'ShellApplySettings',
+    'conduit:setUnreadBadge': 'ShellUnreadBadge',
   };
   const badRoutes = Object.entries(expectedRoutes).filter(([channel, action]) => {
     const pattern = new RegExp(`"${channel}"\\s*=>\\s*Action::${action}\\b`);
@@ -174,8 +177,8 @@ async function run() {
     badGrpcRoutes.join(',')
   );
   check(
-    'el port gRPC cubre los 46 canales gRPC del contrato (38 + polls + Fase 2)',
-    grpcChannels.length === 46,
+    'el port gRPC cubre los 52 canales gRPC del contrato (38 + polls + Fase 2 + Fase 3)',
+    grpcChannels.length === 52,
     `canales=${grpcChannels.length}`
   );
 

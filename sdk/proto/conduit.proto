@@ -101,6 +101,13 @@ service ConduitService {
   rpc SaveDraft(SaveDraftRequest) returns (SaveDraftResponse);
   rpc ClearDraft(ClearDraftRequest) returns (ClearDraftResponse);
   rpc ListDrafts(ListDraftsRequest) returns (ListDraftsResponse);
+  // Fase 3: organización de chats, carpetas y búsqueda filtrada
+  rpc UpdateConversationState(UpdateConversationStateRequest) returns (UpdateConversationStateResponse);
+  rpc DeleteConversation(DeleteConversationRequest) returns (DeleteConversationResponse);
+  rpc ClearConversation(ClearConversationRequest) returns (ClearConversationResponse);
+  rpc ListFolders(ListFoldersRequest) returns (ListFoldersResponse);
+  rpc UpdateFolder(UpdateFolderRequest) returns (UpdateFolderResponse);
+  rpc DeleteFolder(DeleteFolderRequest) returns (DeleteFolderResponse);
 }
 
 // PluginService es la interfaz que cada plugin de canal (Telegram, WhatsApp, etc.) expone al Core.
@@ -144,6 +151,10 @@ service PluginService {
   rpc SendChatAction(PluginChatActionRequest) returns (PluginChatActionResponse);
   rpc SaveDraft(PluginSaveDraftRequest) returns (PluginSaveDraftResponse);
   rpc ClearDraft(PluginClearDraftRequest) returns (PluginClearDraftResponse);
+  rpc UpdateConversationState(PluginConversationStateRequest) returns (PluginConversationStateResponse);
+  rpc DeleteConversation(PluginDeleteConversationRequest) returns (PluginDeleteConversationResponse);
+  rpc ListFolders(PluginFolderListRequest) returns (PluginFolderListResponse);
+  rpc UpdateFolder(PluginUpdateFolderRequest) returns (PluginUpdateFolderResponse);
 }
 
 message GetManifestRequest {}
@@ -246,6 +257,11 @@ message ProtoConversation {
   string provider = 15;             // Proveedor del canal activo: 'whatsapp', 'telegram', 'discord'
   string contact_phone = 16;        // Teléfono/identificador legible de respaldo cuando el título no es legible
   int64 left_at_unix = 17;          // Cuándo salió el usuario del grupo (0 = sigue siendo miembro); el historial queda legible y el envío bloqueado
+  bool archived = 18;               // Archivado por el usuario
+  int64 muted_until_unix = 19;      // 0 = sin silencio; -1 = silenciado siempre; >0 = hasta ese Unix
+  bool pinned = 20;                 // Fijado arriba en la lista
+  bool unread_marked = 21;          // Marcado manualmente como no leído
+  int64 disappearing_ttl_seconds = 22; // Temporizador de desaparición (0 = desactivado)
 }
 
 message ProtoAttachment {
@@ -463,6 +479,12 @@ message GetPinnedMessagesResponse {
 message SearchMessagesRequest {
   string query = 1;
   int32 limit = 2;
+  string conversation_id = 3; // Filtro: sólo esta conversación
+  string provider = 4;        // Filtro: sólo conversaciones de este proveedor
+  string sender = 5;          // Filtro: remitente (nombre o id remoto) o "me"
+  int64 since_unix = 6;       // Filtro: mensajes desde (0 = sin límite)
+  int64 until_unix = 7;       // Filtro: mensajes hasta (0 = sin límite)
+  bool has_media = 8;         // Filtro: sólo con adjuntos
 }
 
 message SearchMessagesResponse {
@@ -1423,4 +1445,135 @@ message SearchDirectoryRequest {
 message SearchDirectoryResponse {
   repeated DirectoryEntry entries = 1;
   string error = 2; // No vacío cuando el directorio no está disponible; los contactos guardados siguen funcionando
+}
+
+// ---------------------------------------------------------------------------
+// Fase 3 — Organización de chats, carpetas y estado de conversación
+// ---------------------------------------------------------------------------
+
+message UpdateConversationStateRequest {
+  string conversation_id = 1;
+  bool archived = 2;
+  bool set_archived = 3;
+  int64 muted_until_unix = 4; // 0 = quitar silencio; -1 = siempre; >0 = hasta ese Unix
+  bool set_muted = 5;
+  bool pinned = 6;
+  bool set_pinned = 7;
+  bool unread_marked = 8;
+  bool set_unread_marked = 9;
+  int64 disappearing_ttl_seconds = 10;
+  bool set_disappearing_ttl = 11;
+}
+
+message UpdateConversationStateResponse {
+  bool success = 1;
+  ProtoConversation conversation = 2;
+  string error_message = 3;
+}
+
+message DeleteConversationRequest {
+  string conversation_id = 1;
+}
+
+message DeleteConversationResponse {
+  bool success = 1;
+  string error_message = 2;
+}
+
+message ClearConversationRequest {
+  string conversation_id = 1;
+  bool keep_starred = 2;
+}
+
+message ClearConversationResponse {
+  bool success = 1;
+  string error_message = 2;
+}
+
+message Folder {
+  string id = 1;
+  string provider = 2;
+  string account_id = 3;
+  string remote_id = 4;
+  string title = 5;
+  int32 position = 6;
+  string filter_json = 7; // Filtros: include/exclude peers, unread, muted, archived, pinned...
+}
+
+message ListFoldersRequest {
+  string account_id = 1;
+}
+
+message ListFoldersResponse {
+  repeated Folder folders = 1;
+}
+
+message UpdateFolderRequest {
+  Folder folder = 1;
+}
+
+message UpdateFolderResponse {
+  Folder folder = 1;
+  bool success = 2;
+  string error_message = 3;
+}
+
+message DeleteFolderRequest {
+  string id = 1;
+}
+
+message DeleteFolderResponse {
+  bool success = 1;
+}
+
+message PluginConversationStateRequest {
+  string remote_chat_id = 1;
+  string account_id = 2;
+  bool archived = 3;
+  bool set_archived = 4;
+  int64 muted_until_unix = 5;
+  bool set_muted = 6;
+  bool pinned = 7;
+  bool set_pinned = 8;
+  bool unread_marked = 9;
+  bool set_unread_marked = 10;
+  int64 disappearing_ttl_seconds = 11;
+  bool set_disappearing_ttl = 12;
+  bool star = 13; // WA: marcar como destacado (AppState Star)
+}
+
+message PluginConversationStateResponse {
+  bool success = 1;
+  string error_message = 2;
+}
+
+message PluginDeleteConversationRequest {
+  string remote_chat_id = 1;
+  string account_id = 2;
+  bool clear_only = 3; // true = vaciar historial; false = eliminar chat
+}
+
+message PluginDeleteConversationResponse {
+  bool success = 1;
+  string error_message = 2;
+}
+
+message PluginFolderListRequest {
+  string account_id = 1;
+}
+
+message PluginFolderListResponse {
+  repeated Folder folders = 1;
+  string error_message = 2;
+}
+
+message PluginUpdateFolderRequest {
+  Folder folder = 1;
+  bool delete = 2;
+}
+
+message PluginUpdateFolderResponse {
+  bool success = 1;
+  Folder folder = 2;
+  string error_message = 3;
 }

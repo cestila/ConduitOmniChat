@@ -4006,3 +4006,20 @@ body.compact-mode .msg-avatar {
 .reaction-picker-item:hover { background: var(--bg-primary, #15181c); }
 .reaction-senders-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .quick-reaction-more { background: transparent; border: 1px solid var(--border, #333); border-radius: 6px; color: inherit; cursor: pointer; padding: 0 6px; }
+
+/* Fase 3: filtros rápidos, carpetas, menú contextual y búsqueda en chat */
+.quick-filters, .folders-bar { display: flex; gap: 6px; flex-wrap: wrap; padding: 4px 10px; }
+.folders-bar.hidden, .in-chat-search-bar.hidden, .conversation-menu-modal.hidden { display: none; }
+.in-chat-search-bar { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--border, #333); }
+.in-chat-search-input { flex: 1; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border, #333); background: transparent; color: inherit; }
+.in-chat-search-counter { font-size: 12px; opacity: 0.8; min-width: 34px; text-align: center; }
+.conversation-menu-modal { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); display: flex; align-items: center; justify-content: center; z-index: 60; }
+.conv-menu-sheet { background: var(--bg-secondary, #1f2329); border: 1px solid var(--border, #333); border-radius: 12px; padding: 8px; min-width: 220px; display: flex; flex-direction: column; gap: 2px; }
+.conv-menu-title { font-weight: 600; padding: 6px 8px; opacity: 0.85; }
+.conv-menu-item { background: transparent; border: none; color: inherit; text-align: left; padding: 8px; border-radius: 8px; cursor: pointer; }
+.conv-menu-item:hover { background: var(--bg-primary, #15181c); }
+.conv-menu-item.danger { color: var(--danger, #e5484d); }
+.conversation-item.is-archived { opacity: 0.65; }
+.conv-archived-badge, .conv-left-badge { font-size: 10px; padding: 0 4px; border-radius: 4px; border: 1px solid var(--border, #333); opacity: 0.85; }
+.conv-unread-marked { color: var(--accent, #4c8bf5); font-size: 10px; }
+.in-chat-search-match { outline: 2px solid var(--accent, #4c8bf5); }

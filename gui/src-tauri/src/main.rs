@@ -12,6 +12,7 @@ mod parity;
 mod permissions;
 mod save_attachment;
 mod smoke;
+mod tray;
 mod updater;
 
 #[cfg(test)]
@@ -70,6 +71,10 @@ fn parity_report(app: AppHandle, report: Value) -> Result<(), String> {
 }
 
 fn main() {
+    // Fase 3: aplica hardware_acceleration/minimize_to_tray persistidos antes de
+    // crear el webview (WebKitGTK lee el env al construirlo).
+    tray::apply_startup_env();
+    let start_minimized = tray::startup_start_minimized();
     let args: Vec<String> = std::env::args().collect();
     let smoke_mode = smoke::is_smoke_requested(
         args.clone(),
@@ -138,13 +143,28 @@ fn main() {
                 .initialization_script_for_all_frames(permissions::SUBFRAME_MEDIA_GUARD_SCRIPT)
                 .build()?;
 
+            // Fase 3: bandeja del sistema y arranque minimizado.
+            let _ = tray::setup(app.handle());
+            if start_minimized {
+                let _ = window.hide();
+            }
+
             // Mismo `mainWindow.on('focus', () => flashFrame(false))` de
             // `gui/main.js:129-133`: al recuperar foco se cancela la atención.
+            // Con `minimize_to_tray` activo, cerrar oculta la ventana a la bandeja.
             let focus_window = window.clone();
-            window.on_window_event(move |event| {
-                if let tauri::WindowEvent::Focused(true) = event {
+            let hide_window = window.clone();
+            window.on_window_event(move |event| match event {
+                tauri::WindowEvent::Focused(true) => {
                     let _ = focus_window.request_user_attention(None);
                 }
+                tauri::WindowEvent::CloseRequested { api, .. } => {
+                    if tray::minimize_to_tray_enabled() {
+                        api.prevent_close();
+                        let _ = hide_window.hide();
+                    }
+                }
+                _ => {}
             });
 
             // Ciclo de vida del daemon (T3): mismo arranque que `gui/main.js:870-891`.

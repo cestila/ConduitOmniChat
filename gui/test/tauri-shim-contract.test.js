@@ -3,7 +3,7 @@
 // mapea cada método al comando genérico `invoke('conduit', { channel, args })`.
 // Todo se verifica a través del módulo JS del shim, nunca leyendo el código Rust.
 // Desde T5b la fuente de verdad es el mapa versionado `channels.json`; los
-// conteos del contrato (69 métodos, 68 canales; Fase 2 suma forwardMessage, sendChatAction y drafts) quedan pineados acá.
+// conteos del contrato (77 métodos, 76 canales; Fase 2 suma forwardMessage/typing/drafts y Fase 3 estado de chats, carpetas y shell) quedan pineados acá.
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -15,8 +15,8 @@ const CHANNELS_PATH = path.join(SHIM_DIR, 'channels.json');
 const SHIM_PATH = path.join(SHIM_DIR, 'conduit-shim.js');
 
 const VALID_OWNERS = ['t2-window', 't3-daemon', 't4-io'];
-const EXPECTED_METHOD_COUNT = 69;
-const EXPECTED_CHANNEL_COUNT = 68;
+const EXPECTED_METHOD_COUNT = 77;
+const EXPECTED_CHANNEL_COUNT = 76;
 
 // Contrato vigente del shell (reemplaza al `preload.js` retirado en T5b):
 // métodos declarados en `channels.json`, su aridad y los canales que referencia.
@@ -91,8 +91,8 @@ async function run() {
   const excluded = channelsData.excludedChannels || [];
   const owners = channelsData.owners || {};
 
-  check('el mapa declara los 69 métodos de window.conduitAPI', preload.methods.length === EXPECTED_METHOD_COUNT, `got ${preload.methods.length}`);
-  check('el mapa referencia los 68 canales IPC', preload.channels.size === EXPECTED_CHANNEL_COUNT, `got ${preload.channels.size}`);
+  check('el mapa declara los 77 métodos de window.conduitAPI', preload.methods.length === EXPECTED_METHOD_COUNT, `got ${preload.methods.length}`);
+  check('el mapa referencia los 76 canales IPC', preload.channels.size === EXPECTED_CHANNEL_COUNT, `got ${preload.channels.size}`);
   check('el mapa está versionado (version entero >= 1)', Number.isInteger(channelsData.version) && channelsData.version >= 1);
 
   const transport = makeTransport();

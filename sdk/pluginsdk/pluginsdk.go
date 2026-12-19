@@ -52,6 +52,15 @@ const CapabilityPresence = "presence"
 // CapabilityDrafts marks a plugin that syncs drafts with the provider.
 const CapabilityDrafts = "drafts"
 
+// CapabilityChatManagement marks a plugin that applies conversation state
+// changes on the provider: archive, mute, pin, mark unread, disappearing TTL
+// and chat deletion/clearing.
+const CapabilityChatManagement = "chat_management"
+
+// CapabilityFolders marks a plugin that lists and updates provider folders
+// (Telegram dialog filters).
+const CapabilityFolders = "folders"
+
 // CapabilityContactDirectory marks a plugin that answers SearchDirectory with
 // candidates from the provider-side contact directory. It is optional: without
 // it, or when a directory search fails, adding members still works from the

@@ -182,7 +182,7 @@ function createHarness(fixtures = {}) {
     pinnedMessages = {},
   } = fixtures;
 
-  const calls = { merge: [], identity: [], syncContacts: [], startChat: [], getConversationDetails: [], alerts: [], sendMessage: [], sendReaction: [], sendVote: [], sendPoll: [], closePoll: [], getPollVoters: [], forwardMessage: [], sendChatAction: [], saveDraft: [], clearDraft: [], listDrafts: [], clickButton: [], editMessage: [], deleteMessage: [], pinMessage: [], getPinnedMessages: [], installPlugin: [], uninstallPlugin: [], updatePlugin: [], togglePlugin: [], checkUpdates: [], markPluginsSeen: [], getAppInfo: [], checkAppUpdate: [], downloadAppUpdate: [], installAppUpdate: [], saveTemp: [], pickFiles: [], downloadAttachment: [], saveAttachmentAs: [], openExternal: [], openPath: [], fetchLinkPreview: [], addGroupMember: [], removeGroupMember: [], setGroupMemberRole: [], leaveGroup: [], searchDirectory: [] };
+  const calls = { merge: [], identity: [], syncContacts: [], startChat: [], getConversationDetails: [], alerts: [], sendMessage: [], sendReaction: [], sendVote: [], sendPoll: [], closePoll: [], getPollVoters: [], forwardMessage: [], sendChatAction: [], saveDraft: [], clearDraft: [], listDrafts: [], updateConversationState: [], deleteConversation: [], clearConversation: [], listFolders: [], updateFolder: [], deleteFolder: [], applyShellSettings: [], setUnreadBadge: [], clickButton: [], editMessage: [], deleteMessage: [], pinMessage: [], getPinnedMessages: [], installPlugin: [], uninstallPlugin: [], updatePlugin: [], togglePlugin: [], checkUpdates: [], markPluginsSeen: [], getAppInfo: [], checkAppUpdate: [], downloadAppUpdate: [], installAppUpdate: [], saveTemp: [], pickFiles: [], downloadAttachment: [], saveAttachmentAs: [], openExternal: [], openPath: [], fetchLinkPreview: [], addGroupMember: [], removeGroupMember: [], setGroupMemberRole: [], leaveGroup: [], searchDirectory: [] };
   const appUpdateListeners = [];
 
   const registry = new Map();
@@ -463,6 +463,39 @@ function createHarness(fixtures = {}) {
         calls.listDrafts.push([]);
         return { drafts: fixtures.drafts || [] };
       },
+      updateConversationState: async (conversationId, statePatch) => {
+        calls.updateConversationState.push([conversationId, statePatch]);
+        const base = { id: conversationId, archived: false, muted_until_unix: 0, pinned: false, unread_marked: false, disappearing_ttl_seconds: 0 };
+        return { success: true, conversation: { ...base, ...(statePatch || {}) } };
+      },
+      deleteConversation: async (conversationId) => {
+        calls.deleteConversation.push([conversationId]);
+        return { success: true };
+      },
+      clearConversation: async (conversationId, keepStarred) => {
+        calls.clearConversation.push([conversationId, keepStarred]);
+        return { success: true };
+      },
+      listFolders: async (accountId) => {
+        calls.listFolders.push([accountId]);
+        return { folders: fixtures.folders || [], error_message: '' };
+      },
+      updateFolder: async (folder) => {
+        calls.updateFolder.push([folder]);
+        return { success: true, folder };
+      },
+      deleteFolder: async (folderId) => {
+        calls.deleteFolder.push([folderId]);
+        return { success: true };
+      },
+      applyShellSettings: async (settings) => {
+        calls.applyShellSettings.push([settings]);
+        return { success: true };
+      },
+      setUnreadBadge: async (count) => {
+        calls.setUnreadBadge.push([count]);
+        return { success: true };
+      },
       pinMessage: async (messageId, pinned) => {
         calls.pinMessage.push([messageId, pinned]);
         return { success: true, is_pinned: pinned };
@@ -627,6 +660,12 @@ function createHarness(fixtures = {}) {
     // Fase 2: reacciones completas, copia y selección múltiple
     'copyMessageText', 'openReactionPopover', 'closeReactionPopover', 'openReactionPicker', 'closeReactionPicker',
     'toggleSelectionMode', 'toggleMessageSelection', 'bulkCopySelected', 'bulkForwardSelected', 'bulkDeleteSelected',
+    // Fase 3: filtros rápidos, carpetas, menú contextual de chat y búsqueda en chat
+    'openConversationMenu', 'closeConversationMenu', 'renderConversationMenu', 'applyConversationMenuAction', 'updateConversationStateUI',
+    'setQuickFilter', 'setActiveFolder', 'renderQuickFilterBar', 'renderFoldersBar', 'loadFolders',
+    'openInChatSearch', 'closeInChatSearch', 'runInChatSearch', 'stepInChatSearch', 'isConversationMuted',
+    'visibleConversationsForShortcuts', 'cycleConversationShortcut',
+    'applyLanguageAndTimezone', 'notifyShellSettings', 'formatClockTime', 'updateUnreadBadge', 'chatOrgModule',
     // Botones Interactivos
     'handleClickButton',
     // Edición, Borrado y Fijado
@@ -646,7 +685,9 @@ function createHarness(fixtures = {}) {
     'shouldNotifyMessage', 'buildNotificationPayload', 'handleDesktopNotification', 'selectConversation',
     'closeSidePanelToChat',
   ];
-  const source = fs.readFileSync(APP_JS, 'utf8')
+  const orgModulePath = path.join(__dirname, '..', 'src', 'js', 'chat-organization.js');
+  const source = (fs.existsSync(orgModulePath) ? fs.readFileSync(orgModulePath, 'utf8') + '\n;' : '')
+    + fs.readFileSync(APP_JS, 'utf8')
     + '\n;' + exports.map(name => `globalThis.__${name} = typeof ${name} !== 'undefined' ? ${name} : undefined;`).join(' ');
 
   vm.runInContext(source, sandbox, { filename: 'app.js' });
