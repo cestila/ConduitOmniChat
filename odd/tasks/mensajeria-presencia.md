@@ -34,9 +34,9 @@ Test runners: `cd sdk && go test ./...`, `cd core && go test ./...`, `cd gui && 
 
 ## Tasks
 
-- [ ] **T1** (S1) | Route: inline | SDK: proto con `ForwardMessage`, `SendChatAction`, `SaveDraft`/`ClearDraft`/`ListDrafts`, `TypingEvent`/`PresenceEvent`, `account_id` en `PluginEvent` y requests de PluginService, `PluginReactionRequest.{from_me,participant_id}`, `DeleteMessageRequest.{for_everyone,participant_id}`, `PluginDeleteMessageRequest`, `PluginPinMessageRequest.duration_seconds`; capacidades `forward`/`typing`/`presence`/`drafts`; `make proto`; tests
-- [ ] **T2** (S8, S7) | Route: pendiente | Core: tabla `drafts` + RPCs SaveDraft/ClearDraft/ListDrafts; SendChatAction; manejo de eventos `chat.typing` / `user.presence`
-- [ ] **T3** (S6, S4) | Route: pendiente | Core: DeleteMessage `for_everyone`/`participant_id`; ForwardMessage (mensajes, encuestas/ubicaciones/contactos locales + delegación al plugin)
+- [x] **T1** (S1) | Route: inline | SDK: proto con `ForwardMessage`, `SendChatAction`, `SaveDraft`/`ClearDraft`/`ListDrafts`, `TypingEvent`/`PresenceEvent`, `account_id` en `PluginEvent` y requests de PluginService, `PluginReactionRequest.{from_me,participant_id}`, `DeleteMessageRequest.{for_everyone,participant_id}`, `PluginDeleteMessageRequest`, `PluginPinMessageRequest.duration_seconds`; capacidades `forward`/`typing`/`presence`/`drafts`; `make proto`; tests | Commit: `f71da3a`
+- [x] **T2** (S8, S7) | Route: inline | Core: tabla `drafts` (`EnsureDraftTable`), RPCs `SaveDraft`/`ClearDraft`/`ListDrafts` con sincronización best-effort al plugin; `SendChatAction`; eventos de plugin `chat.typing`/`user.presence` publicados al bus y `StreamEvents` (`TypingEvent`/`PresenceEvent`) | Commit: ver L2
+- [x] **T3** (S6, S4) | Route: inline | Core: `DeleteMessage` distingue Para mí (sólo local) vs Para todos (revoca y manda remitente); `ForwardMessage` con reenvío nativo por plugin y fallback local de contenido; tests RPC | Commit: ver L2
 - [ ] **T4** (S2, S5) | Route: pendiente | Plugins: `account_id` en requests/eventos y sesión WhatsApp por cuenta (`session-<accountID>.db`); reacciones con `from_me`/`participant_id`; ForwardMessage, SendChatAction, SaveDraft/ClearDraft, typing/presence en WA y TG
 - [ ] **T5** (S2, S3, S5) | Route: pendiente | Telegram: recibos salientes (`UpdateReadHistoryOutbox`/`ChannelOutbox`), pins en vivo (`UpdatePinnedMessages`/`ChannelMessages`), `AvatarUrl`, `CustomEmoji`
 - [ ] **T6** (S4, S5, S6) | Route: pendiente | GUI: reenvío nativo con etiqueta Reenviado, picker de reacciones completo + popover de reactores, borrado Para mí/Para todos, Copiar y selección múltiple, borradores y typing
@@ -45,3 +45,4 @@ Test runners: `cd sdk && go test ./...`, `cd core && go test ./...`, `cd gui && 
 ## Log
 
 - **L1** — Pedido original: "Continuemos" tras mergear la Fase 1 (encuestas); siguiente fase del roadmap: `docs/FEATURE_AUDIT_AND_ROADMAP.md` §6 Fase 2.
+- **L2** — Core T2/T3: `pkg/storage/drafts.go`, `pkg/rpc/phase2.go`, `pkg/rpc/phase2_test.go`, eventos en `pkg/eventbus/bus.go` y `cmd/conduitd/main.go`, `DeleteMessage` con `for_everyone`.

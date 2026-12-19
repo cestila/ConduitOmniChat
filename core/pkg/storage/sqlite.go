@@ -288,7 +288,11 @@ func (d *DB) migrate() error {
 	}
 	// Tablas normalizadas de encuestas (polls, poll_options, poll_votes) y
 	// migración de las encuestas legacy guardadas en messages.metadata.
-	return d.EnsurePollTables()
+	if err := d.EnsurePollTables(); err != nil {
+		return err
+	}
+	// Borradores locales por conversación.
+	return d.EnsureDraftTable()
 }
 
 // migrateContactChannelsAccountID reconstruye contact_channels en bases existentes para añadir

@@ -23,6 +23,10 @@ const (
 	// EventConversationDeleted emits a ConversationDeleted payload when a conversation
 	// is removed locally (for example a Telegram forum topic deleted remotely).
 	EventConversationDeleted EventType = "conversation.deleted"
+	// EventTyping emite *conduitv1.TypingEvent cuando un contacto escribe o graba.
+	EventTyping EventType = "chat.typing"
+	// EventPresence emite *conduitv1.PresenceEvent con online/última vez.
+	EventPresence EventType = "user.presence"
 )
 
 // ConversationDeleted is the payload of EventConversationDeleted.

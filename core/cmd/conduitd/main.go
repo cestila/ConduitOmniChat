@@ -308,6 +308,23 @@ func main() {
 						}
 					}
 
+				case "chat.typing":
+					bus.Publish(eventbus.EventTyping, &conduitv1.TypingEvent{
+						RemoteChatId: ev.ChatJid,
+						Provider:     string(plugCfg.Provider),
+						State:        ev.TypingState,
+						UntilUnix:    time.Now().Add(5 * time.Second).Unix(),
+					})
+
+				case "user.presence":
+					bus.Publish(eventbus.EventPresence, &conduitv1.PresenceEvent{
+						UserId:       ev.RemoteSenderId,
+						RemoteChatId: ev.ChatJid,
+						Provider:     string(plugCfg.Provider),
+						Status:       ev.PresenceStatus,
+						LastSeenUnix: ev.PresenceLastSeenUnix,
+					})
+
 				case "channel.sync":
 					// Sincronización de canales de servidores, supergrupos y foros jerárquicos
 					handleChannelSync(context.Background(), db, plugCfg, ev)

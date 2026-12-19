@@ -249,3 +249,11 @@ type Attachment struct {
 	RemoteRef      string         `json:"-"` // receta opaca del plugin; nunca se expone a clientes
 	ExpiresAt      *time.Time     `json:"expires_at,omitempty"`
 }
+
+// Draft es un borrador local de mensaje por conversación.
+type Draft struct {
+	ConversationID   string `json:"conversation_id"`
+	Body             string `json:"body"`
+	ReplyToMessageID string `json:"reply_to_message_id,omitempty"`
+	UpdatedAtUnix    int64  `json:"updated_at_unix"`
+}
