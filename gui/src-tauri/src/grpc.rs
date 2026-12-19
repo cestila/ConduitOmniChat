@@ -414,6 +414,32 @@ fn first_i64(object: &Value, keys: &[&str]) -> i64 {
     0
 }
 
+
+fn first_bool(object: &Value, keys: &[&str]) -> bool {
+    for key in keys {
+        match object.get(*key) {
+            None | Some(Value::Null) => continue,
+            Some(Value::Bool(flag)) => return *flag,
+            Some(Value::Number(number)) => return number.as_f64().map(|v| v != 0.0).unwrap_or(false),
+            Some(Value::String(text)) => return !text.is_empty() && text != "false" && text != "0",
+            _ => {}
+        }
+    }
+    false
+}
+
+fn first_i32_list(object: &Value, keys: &[&str]) -> Vec<i32> {
+    for key in keys {
+        if let Some(Value::Array(items)) = object.get(*key) {
+            return items
+                .iter()
+                .filter_map(|item| json_number_to_i64(item).map(|value| value as i32))
+                .collect();
+        }
+    }
+    Vec::new()
+}
+
 fn json_number_to_i64(value: &Value) -> Option<i64> {
     match value {
         Value::Number(number) => number
@@ -442,6 +468,15 @@ pub fn outgoing_attachments_from_json(value: &Value) -> Vec<proto::OutgoingAttac
             file_name: first_string(item, &["name", "file_name"]),
             mime_type: first_string(item, &["mime", "mime_type"]),
             file_size: first_i64(item, &["size", "file_size"]),
+            width: first_i64(item, &["width"]) as i32,
+            height: first_i64(item, &["height"]) as i32,
+            duration_seconds: first_i64(item, &["duration_seconds", "durationSeconds"]) as i32,
+            waveform: first_i32_list(item, &["waveform"]),
+            is_voice: first_bool(item, &["is_voice", "isVoice", "voice"]),
+            is_animated: first_bool(item, &["is_animated", "isAnimated", "animated"]),
+            view_once: first_bool(item, &["view_once", "viewOnce"]),
+            has_spoiler: first_bool(item, &["has_spoiler", "hasSpoiler", "spoiler"]),
+            album_id: first_string(item, &["album_id", "albumId"]),
         })
         .collect()
 }

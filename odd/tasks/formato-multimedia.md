@@ -14,9 +14,9 @@ Spec: `docs/FEATURE_AUDIT_AND_ROADMAP.md` §6 Fase 4 (P1/P2). Ramas `feat/format
 
 ## Tasks
 
-- [ ] **T1** (S1) | Route: inline | SDK: `ProtoTextEntity` + `text_entities`/`album_id`/`view_once`/`has_spoiler`/`expires_at_unix` en `ProtoMessage` y `PluginEvent`; metadatos ricos en `ProtoAttachment`/`OutgoingAttachment` (dimensiones, duración, waveform, voz, animado, thumbnail, view-once, spoiler, expiración).
-- [ ] **T2** (S1) | Route: inline | Core: persistencia de entidades/álbum/view-once/spoiler/expiración en `messages` y `attachments`, mapeo dominio↔proto, álbum automático al enviar varios adjuntos, limpieza periódica de caché por `expires_at`.
-- [ ] **T3** (S2) | Route: inline | Tauri: `Range` (`206 Partial Content`) y streaming en `local_media.rs`, sin tope de 64 MiB, con tests.
+- [x] **T1** (S1) | Route: inline | SDK: `ProtoTextEntity` + `text_entities`/`album_id`/`view_once`/`has_spoiler`/`expires_at_unix` en `ProtoMessage` y `PluginEvent`; metadatos ricos en `ProtoAttachment`/`OutgoingAttachment` (dimensiones, duración, waveform, voz, animado, thumbnail, view-once, spoiler, expiración).
+- [x] **T2** (S1) | Route: inline | Core: persistencia de entidades/álbum/view-once/spoiler/expiración en `messages` y `attachments`, mapeo dominio↔proto, álbum automático al enviar varios adjuntos, limpieza periódica de caché por `expires_at`.
+- [x] **T3** (S2) | Route: inline | Tauri (`local_media.rs`): `parse_byte_range` (start-end, start-, -suffix, clamp, 416), respuestas `206 Partial Content` con `Accept-Ranges`/`Content-Range` y lectura sólo del rango pedido; política por defecto sin cota (`max_bytes=0`) para servir archivos >64 MiB; `grpc.rs` mapea la metadata rica de `OutgoingAttachment`. Tests `range_requests_return_partial_content_and_416`, `default_policy_serves_files_larger_than_64_mib_by_range`, `default_policy_serves_full_files_above_64_mib` (23 local_media ok).
 - [ ] **T4** (S3) | Route: inline | GUI: markdown + renderizador de entidades (bold/italic/underline/strike/code/pre/blockquote expandible/spoiler/menciones), barra de formato del compositor y tests.
 - [ ] **T5** (S3, S4) | Route: inline | Telegram: entidades entrantes/salientes, álbumes `MessagesSendMultiMedia`/`GroupedID`, entidades de mensaje propias; tests.
 - [ ] **T6** (S4, S5) | Route: inline | WhatsApp/Telegram + GUI: álbum en grid, notas de voz (waveform/duración/played), stickers/GIF/video notas, view-once/TTL/spoiler.
