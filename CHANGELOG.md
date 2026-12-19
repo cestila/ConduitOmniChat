@@ -16,6 +16,18 @@ listed under an **SDK** heading inside each version.
 
 ### Added
 
+- Polls 2.0: create polls and quizzes (multiple choice, anonymous, retract,
+  hide results until close, timer, quiz answer and explanation), close your own
+  polls, and see who voted each option. Polls are stored in normalized tables
+  (`polls`, `poll_options`, `poll_votes`) with legacy poll metadata migrated,
+  and voting/updates no longer overwrite the message's pins, edits or buttons.
+- SDK: `SendPoll`, `ClosePoll` and `GetPollVoters` RPCs, extended
+  `ProtoPoll`/`ProtoPollOption` fields and the `poll_create` capability.
+- GUI: create-poll/quiz modal, voters modal, close-poll button, poll timer and
+  closed-poll guard.
+
+### Added
+
 - Account credentials (`api_hash`, 2FA passwords and other secrets) are stored
   in the operating system's keyring instead of plaintext SQLite when a keyring
   is available. Existing databases are migrated on startup; without a keyring
