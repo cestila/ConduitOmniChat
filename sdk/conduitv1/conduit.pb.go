@@ -1098,6 +1098,8 @@ type ProtoPollOption struct {
 	VoteCount     int32                  `protobuf:"varint,3,opt,name=vote_count,json=voteCount,proto3" json:"vote_count,omitempty"` // Cantidad de votos acumulados
 	Voters        []string               `protobuf:"bytes,4,rep,name=voters,proto3" json:"voters,omitempty"`                         // Remitentes que votaron por esta opción
 	Chosen        bool                   `protobuf:"varint,5,opt,name=chosen,proto3" json:"chosen,omitempty"`                        // true si el usuario actual votó por esta opción
+	RawId         []byte                 `protobuf:"bytes,6,opt,name=raw_id,json=rawId,proto3" json:"raw_id,omitempty"`              // Identificador crudo del proveedor (Telegram: ans.Option bytes)
+	MediaRef      string                 `protobuf:"bytes,7,opt,name=media_ref,json=mediaRef,proto3" json:"media_ref,omitempty"`     // Referencia a media opcional de la opción (photo polls)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1167,16 +1169,40 @@ func (x *ProtoPollOption) GetChosen() bool {
 	return false
 }
 
+func (x *ProtoPollOption) GetRawId() []byte {
+	if x != nil {
+		return x.RawId
+	}
+	return nil
+}
+
+func (x *ProtoPollOption) GetMediaRef() string {
+	if x != nil {
+		return x.MediaRef
+	}
+	return ""
+}
+
 type ProtoPoll struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	Question        string                 `protobuf:"bytes,1,opt,name=question,proto3" json:"question,omitempty"`
-	Options         []*ProtoPollOption     `protobuf:"bytes,2,rep,name=options,proto3" json:"options,omitempty"`
-	SelectableCount int32                  `protobuf:"varint,3,opt,name=selectable_count,json=selectableCount,proto3" json:"selectable_count,omitempty"` // 1 = opción única, >1 = opción múltiple
-	IsClosed        bool                   `protobuf:"varint,4,opt,name=is_closed,json=isClosed,proto3" json:"is_closed,omitempty"`
-	TotalVotes      int32                  `protobuf:"varint,5,opt,name=total_votes,json=totalVotes,proto3" json:"total_votes,omitempty"`
-	IsQuiz          bool                   `protobuf:"varint,6,opt,name=is_quiz,json=isQuiz,proto3" json:"is_quiz,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state                 protoimpl.MessageState `protogen:"open.v1"`
+	Question              string                 `protobuf:"bytes,1,opt,name=question,proto3" json:"question,omitempty"`
+	Options               []*ProtoPollOption     `protobuf:"bytes,2,rep,name=options,proto3" json:"options,omitempty"`
+	SelectableCount       int32                  `protobuf:"varint,3,opt,name=selectable_count,json=selectableCount,proto3" json:"selectable_count,omitempty"` // 1 = opción única, >1 = opción múltiple
+	IsClosed              bool                   `protobuf:"varint,4,opt,name=is_closed,json=isClosed,proto3" json:"is_closed,omitempty"`
+	TotalVotes            int32                  `protobuf:"varint,5,opt,name=total_votes,json=totalVotes,proto3" json:"total_votes,omitempty"`
+	IsQuiz                bool                   `protobuf:"varint,6,opt,name=is_quiz,json=isQuiz,proto3" json:"is_quiz,omitempty"`
+	PollId                string                 `protobuf:"bytes,7,opt,name=poll_id,json=pollId,proto3" json:"poll_id,omitempty"` // Identificador del proveedor (para votar/cerrar/consultar)
+	IsAnonymous           bool                   `protobuf:"varint,8,opt,name=is_anonymous,json=isAnonymous,proto3" json:"is_anonymous,omitempty"`
+	AllowMultiple         bool                   `protobuf:"varint,9,opt,name=allow_multiple,json=allowMultiple,proto3" json:"allow_multiple,omitempty"`
+	AllowRetract          bool                   `protobuf:"varint,10,opt,name=allow_retract,json=allowRetract,proto3" json:"allow_retract,omitempty"`
+	HideResultsUntilClose bool                   `protobuf:"varint,11,opt,name=hide_results_until_close,json=hideResultsUntilClose,proto3" json:"hide_results_until_close,omitempty"`
+	ShuffleOptions        bool                   `protobuf:"varint,12,opt,name=shuffle_options,json=shuffleOptions,proto3" json:"shuffle_options,omitempty"`
+	CorrectOptionIds      []string               `protobuf:"bytes,13,rep,name=correct_option_ids,json=correctOptionIds,proto3" json:"correct_option_ids,omitempty"` // Quiz: opciones correctas
+	Explanation           string                 `protobuf:"bytes,14,opt,name=explanation,proto3" json:"explanation,omitempty"`                                     // Quiz: explicación de la respuesta
+	CloseAtUnix           int64                  `protobuf:"varint,15,opt,name=close_at_unix,json=closeAtUnix,proto3" json:"close_at_unix,omitempty"`               // Cierre automático; 0 = sin temporizador
+	CreatorIsMe           bool                   `protobuf:"varint,16,opt,name=creator_is_me,json=creatorIsMe,proto3" json:"creator_is_me,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *ProtoPoll) Reset() {
@@ -1247,6 +1273,76 @@ func (x *ProtoPoll) GetTotalVotes() int32 {
 func (x *ProtoPoll) GetIsQuiz() bool {
 	if x != nil {
 		return x.IsQuiz
+	}
+	return false
+}
+
+func (x *ProtoPoll) GetPollId() string {
+	if x != nil {
+		return x.PollId
+	}
+	return ""
+}
+
+func (x *ProtoPoll) GetIsAnonymous() bool {
+	if x != nil {
+		return x.IsAnonymous
+	}
+	return false
+}
+
+func (x *ProtoPoll) GetAllowMultiple() bool {
+	if x != nil {
+		return x.AllowMultiple
+	}
+	return false
+}
+
+func (x *ProtoPoll) GetAllowRetract() bool {
+	if x != nil {
+		return x.AllowRetract
+	}
+	return false
+}
+
+func (x *ProtoPoll) GetHideResultsUntilClose() bool {
+	if x != nil {
+		return x.HideResultsUntilClose
+	}
+	return false
+}
+
+func (x *ProtoPoll) GetShuffleOptions() bool {
+	if x != nil {
+		return x.ShuffleOptions
+	}
+	return false
+}
+
+func (x *ProtoPoll) GetCorrectOptionIds() []string {
+	if x != nil {
+		return x.CorrectOptionIds
+	}
+	return nil
+}
+
+func (x *ProtoPoll) GetExplanation() string {
+	if x != nil {
+		return x.Explanation
+	}
+	return ""
+}
+
+func (x *ProtoPoll) GetCloseAtUnix() int64 {
+	if x != nil {
+		return x.CloseAtUnix
+	}
+	return 0
+}
+
+func (x *ProtoPoll) GetCreatorIsMe() bool {
+	if x != nil {
+		return x.CreatorIsMe
 	}
 	return false
 }
@@ -6947,6 +7043,986 @@ func (x *PluginVoteResponse) GetErrorMessage() string {
 	return ""
 }
 
+type SendPollRequest struct {
+	state                 protoimpl.MessageState `protogen:"open.v1"`
+	ConversationId        string                 `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	Question              string                 `protobuf:"bytes,2,opt,name=question,proto3" json:"question,omitempty"`
+	Options               []string               `protobuf:"bytes,3,rep,name=options,proto3" json:"options,omitempty"`
+	SelectableCount       int32                  `protobuf:"varint,4,opt,name=selectable_count,json=selectableCount,proto3" json:"selectable_count,omitempty"`
+	IsAnonymous           bool                   `protobuf:"varint,5,opt,name=is_anonymous,json=isAnonymous,proto3" json:"is_anonymous,omitempty"`
+	IsQuiz                bool                   `protobuf:"varint,6,opt,name=is_quiz,json=isQuiz,proto3" json:"is_quiz,omitempty"`
+	CorrectOptionIds      []string               `protobuf:"bytes,7,rep,name=correct_option_ids,json=correctOptionIds,proto3" json:"correct_option_ids,omitempty"` // Quiz: ids (índices) de opciones correctas
+	Explanation           string                 `protobuf:"bytes,8,opt,name=explanation,proto3" json:"explanation,omitempty"`                                     // Quiz: explicación
+	CloseAtUnix           int64                  `protobuf:"varint,9,opt,name=close_at_unix,json=closeAtUnix,proto3" json:"close_at_unix,omitempty"`               // Cierre automático; 0 = sin temporizador
+	AllowRetract          bool                   `protobuf:"varint,10,opt,name=allow_retract,json=allowRetract,proto3" json:"allow_retract,omitempty"`
+	HideResultsUntilClose bool                   `protobuf:"varint,11,opt,name=hide_results_until_close,json=hideResultsUntilClose,proto3" json:"hide_results_until_close,omitempty"`
+	ShuffleOptions        bool                   `protobuf:"varint,12,opt,name=shuffle_options,json=shuffleOptions,proto3" json:"shuffle_options,omitempty"`
+	Title                 string                 `protobuf:"bytes,13,opt,name=title,proto3" json:"title,omitempty"` // Título opcional (quiz/encuesta)
+	ReplyToMessageId      string                 `protobuf:"bytes,14,opt,name=reply_to_message_id,json=replyToMessageId,proto3" json:"reply_to_message_id,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *SendPollRequest) Reset() {
+	*x = SendPollRequest{}
+	mi := &file_conduit_proto_msgTypes[102]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SendPollRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SendPollRequest) ProtoMessage() {}
+
+func (x *SendPollRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[102]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SendPollRequest.ProtoReflect.Descriptor instead.
+func (*SendPollRequest) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{102}
+}
+
+func (x *SendPollRequest) GetConversationId() string {
+	if x != nil {
+		return x.ConversationId
+	}
+	return ""
+}
+
+func (x *SendPollRequest) GetQuestion() string {
+	if x != nil {
+		return x.Question
+	}
+	return ""
+}
+
+func (x *SendPollRequest) GetOptions() []string {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
+func (x *SendPollRequest) GetSelectableCount() int32 {
+	if x != nil {
+		return x.SelectableCount
+	}
+	return 0
+}
+
+func (x *SendPollRequest) GetIsAnonymous() bool {
+	if x != nil {
+		return x.IsAnonymous
+	}
+	return false
+}
+
+func (x *SendPollRequest) GetIsQuiz() bool {
+	if x != nil {
+		return x.IsQuiz
+	}
+	return false
+}
+
+func (x *SendPollRequest) GetCorrectOptionIds() []string {
+	if x != nil {
+		return x.CorrectOptionIds
+	}
+	return nil
+}
+
+func (x *SendPollRequest) GetExplanation() string {
+	if x != nil {
+		return x.Explanation
+	}
+	return ""
+}
+
+func (x *SendPollRequest) GetCloseAtUnix() int64 {
+	if x != nil {
+		return x.CloseAtUnix
+	}
+	return 0
+}
+
+func (x *SendPollRequest) GetAllowRetract() bool {
+	if x != nil {
+		return x.AllowRetract
+	}
+	return false
+}
+
+func (x *SendPollRequest) GetHideResultsUntilClose() bool {
+	if x != nil {
+		return x.HideResultsUntilClose
+	}
+	return false
+}
+
+func (x *SendPollRequest) GetShuffleOptions() bool {
+	if x != nil {
+		return x.ShuffleOptions
+	}
+	return false
+}
+
+func (x *SendPollRequest) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *SendPollRequest) GetReplyToMessageId() string {
+	if x != nil {
+		return x.ReplyToMessageId
+	}
+	return ""
+}
+
+type SendPollResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Success       bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
+	Message       *ProtoMessage          `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	ErrorMessage  string                 `protobuf:"bytes,3,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SendPollResponse) Reset() {
+	*x = SendPollResponse{}
+	mi := &file_conduit_proto_msgTypes[103]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SendPollResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SendPollResponse) ProtoMessage() {}
+
+func (x *SendPollResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[103]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SendPollResponse.ProtoReflect.Descriptor instead.
+func (*SendPollResponse) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{103}
+}
+
+func (x *SendPollResponse) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
+func (x *SendPollResponse) GetMessage() *ProtoMessage {
+	if x != nil {
+		return x.Message
+	}
+	return nil
+}
+
+func (x *SendPollResponse) GetErrorMessage() string {
+	if x != nil {
+		return x.ErrorMessage
+	}
+	return ""
+}
+
+type ClosePollRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MessageId     string                 `protobuf:"bytes,1,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClosePollRequest) Reset() {
+	*x = ClosePollRequest{}
+	mi := &file_conduit_proto_msgTypes[104]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClosePollRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClosePollRequest) ProtoMessage() {}
+
+func (x *ClosePollRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[104]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClosePollRequest.ProtoReflect.Descriptor instead.
+func (*ClosePollRequest) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{104}
+}
+
+func (x *ClosePollRequest) GetMessageId() string {
+	if x != nil {
+		return x.MessageId
+	}
+	return ""
+}
+
+type ClosePollResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Success       bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
+	Poll          *ProtoPoll             `protobuf:"bytes,2,opt,name=poll,proto3" json:"poll,omitempty"`
+	ErrorMessage  string                 `protobuf:"bytes,3,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClosePollResponse) Reset() {
+	*x = ClosePollResponse{}
+	mi := &file_conduit_proto_msgTypes[105]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClosePollResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClosePollResponse) ProtoMessage() {}
+
+func (x *ClosePollResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[105]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClosePollResponse.ProtoReflect.Descriptor instead.
+func (*ClosePollResponse) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{105}
+}
+
+func (x *ClosePollResponse) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
+func (x *ClosePollResponse) GetPoll() *ProtoPoll {
+	if x != nil {
+		return x.Poll
+	}
+	return nil
+}
+
+func (x *ClosePollResponse) GetErrorMessage() string {
+	if x != nil {
+		return x.ErrorMessage
+	}
+	return ""
+}
+
+type GetPollVotersRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MessageId     string                 `protobuf:"bytes,1,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	OptionId      string                 `protobuf:"bytes,2,opt,name=option_id,json=optionId,proto3" json:"option_id,omitempty"` // Vacío = todas las opciones
+	Limit         int32                  `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
+	Offset        int32                  `protobuf:"varint,4,opt,name=offset,proto3" json:"offset,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPollVotersRequest) Reset() {
+	*x = GetPollVotersRequest{}
+	mi := &file_conduit_proto_msgTypes[106]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPollVotersRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPollVotersRequest) ProtoMessage() {}
+
+func (x *GetPollVotersRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[106]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPollVotersRequest.ProtoReflect.Descriptor instead.
+func (*GetPollVotersRequest) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{106}
+}
+
+func (x *GetPollVotersRequest) GetMessageId() string {
+	if x != nil {
+		return x.MessageId
+	}
+	return ""
+}
+
+func (x *GetPollVotersRequest) GetOptionId() string {
+	if x != nil {
+		return x.OptionId
+	}
+	return ""
+}
+
+func (x *GetPollVotersRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *GetPollVotersRequest) GetOffset() int32 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+type PollVoter struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	DisplayName   string                 `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	VotedAtUnix   int64                  `protobuf:"varint,3,opt,name=voted_at_unix,json=votedAtUnix,proto3" json:"voted_at_unix,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PollVoter) Reset() {
+	*x = PollVoter{}
+	mi := &file_conduit_proto_msgTypes[107]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PollVoter) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PollVoter) ProtoMessage() {}
+
+func (x *PollVoter) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[107]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PollVoter.ProtoReflect.Descriptor instead.
+func (*PollVoter) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{107}
+}
+
+func (x *PollVoter) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *PollVoter) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *PollVoter) GetVotedAtUnix() int64 {
+	if x != nil {
+		return x.VotedAtUnix
+	}
+	return 0
+}
+
+type GetPollVotersResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Success       bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
+	Voters        []*PollVoter           `protobuf:"bytes,2,rep,name=voters,proto3" json:"voters,omitempty"`
+	HasMore       bool                   `protobuf:"varint,3,opt,name=has_more,json=hasMore,proto3" json:"has_more,omitempty"`
+	ErrorMessage  string                 `protobuf:"bytes,4,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPollVotersResponse) Reset() {
+	*x = GetPollVotersResponse{}
+	mi := &file_conduit_proto_msgTypes[108]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPollVotersResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPollVotersResponse) ProtoMessage() {}
+
+func (x *GetPollVotersResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[108]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPollVotersResponse.ProtoReflect.Descriptor instead.
+func (*GetPollVotersResponse) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{108}
+}
+
+func (x *GetPollVotersResponse) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
+func (x *GetPollVotersResponse) GetVoters() []*PollVoter {
+	if x != nil {
+		return x.Voters
+	}
+	return nil
+}
+
+func (x *GetPollVotersResponse) GetHasMore() bool {
+	if x != nil {
+		return x.HasMore
+	}
+	return false
+}
+
+func (x *GetPollVotersResponse) GetErrorMessage() string {
+	if x != nil {
+		return x.ErrorMessage
+	}
+	return ""
+}
+
+type PluginSendPollRequest struct {
+	state                 protoimpl.MessageState `protogen:"open.v1"`
+	RemoteChatId          string                 `protobuf:"bytes,1,opt,name=remote_chat_id,json=remoteChatId,proto3" json:"remote_chat_id,omitempty"`
+	Question              string                 `protobuf:"bytes,2,opt,name=question,proto3" json:"question,omitempty"`
+	Options               []string               `protobuf:"bytes,3,rep,name=options,proto3" json:"options,omitempty"`
+	SelectableCount       int32                  `protobuf:"varint,4,opt,name=selectable_count,json=selectableCount,proto3" json:"selectable_count,omitempty"`
+	IsAnonymous           bool                   `protobuf:"varint,5,opt,name=is_anonymous,json=isAnonymous,proto3" json:"is_anonymous,omitempty"`
+	IsQuiz                bool                   `protobuf:"varint,6,opt,name=is_quiz,json=isQuiz,proto3" json:"is_quiz,omitempty"`
+	CorrectOptionIds      []string               `protobuf:"bytes,7,rep,name=correct_option_ids,json=correctOptionIds,proto3" json:"correct_option_ids,omitempty"`
+	Explanation           string                 `protobuf:"bytes,8,opt,name=explanation,proto3" json:"explanation,omitempty"`
+	CloseAtUnix           int64                  `protobuf:"varint,9,opt,name=close_at_unix,json=closeAtUnix,proto3" json:"close_at_unix,omitempty"`
+	AllowRetract          bool                   `protobuf:"varint,10,opt,name=allow_retract,json=allowRetract,proto3" json:"allow_retract,omitempty"`
+	HideResultsUntilClose bool                   `protobuf:"varint,11,opt,name=hide_results_until_close,json=hideResultsUntilClose,proto3" json:"hide_results_until_close,omitempty"`
+	ShuffleOptions        bool                   `protobuf:"varint,12,opt,name=shuffle_options,json=shuffleOptions,proto3" json:"shuffle_options,omitempty"`
+	Title                 string                 `protobuf:"bytes,13,opt,name=title,proto3" json:"title,omitempty"`
+	ReplyToMessageId      string                 `protobuf:"bytes,14,opt,name=reply_to_message_id,json=replyToMessageId,proto3" json:"reply_to_message_id,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *PluginSendPollRequest) Reset() {
+	*x = PluginSendPollRequest{}
+	mi := &file_conduit_proto_msgTypes[109]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PluginSendPollRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PluginSendPollRequest) ProtoMessage() {}
+
+func (x *PluginSendPollRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[109]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PluginSendPollRequest.ProtoReflect.Descriptor instead.
+func (*PluginSendPollRequest) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{109}
+}
+
+func (x *PluginSendPollRequest) GetRemoteChatId() string {
+	if x != nil {
+		return x.RemoteChatId
+	}
+	return ""
+}
+
+func (x *PluginSendPollRequest) GetQuestion() string {
+	if x != nil {
+		return x.Question
+	}
+	return ""
+}
+
+func (x *PluginSendPollRequest) GetOptions() []string {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
+func (x *PluginSendPollRequest) GetSelectableCount() int32 {
+	if x != nil {
+		return x.SelectableCount
+	}
+	return 0
+}
+
+func (x *PluginSendPollRequest) GetIsAnonymous() bool {
+	if x != nil {
+		return x.IsAnonymous
+	}
+	return false
+}
+
+func (x *PluginSendPollRequest) GetIsQuiz() bool {
+	if x != nil {
+		return x.IsQuiz
+	}
+	return false
+}
+
+func (x *PluginSendPollRequest) GetCorrectOptionIds() []string {
+	if x != nil {
+		return x.CorrectOptionIds
+	}
+	return nil
+}
+
+func (x *PluginSendPollRequest) GetExplanation() string {
+	if x != nil {
+		return x.Explanation
+	}
+	return ""
+}
+
+func (x *PluginSendPollRequest) GetCloseAtUnix() int64 {
+	if x != nil {
+		return x.CloseAtUnix
+	}
+	return 0
+}
+
+func (x *PluginSendPollRequest) GetAllowRetract() bool {
+	if x != nil {
+		return x.AllowRetract
+	}
+	return false
+}
+
+func (x *PluginSendPollRequest) GetHideResultsUntilClose() bool {
+	if x != nil {
+		return x.HideResultsUntilClose
+	}
+	return false
+}
+
+func (x *PluginSendPollRequest) GetShuffleOptions() bool {
+	if x != nil {
+		return x.ShuffleOptions
+	}
+	return false
+}
+
+func (x *PluginSendPollRequest) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *PluginSendPollRequest) GetReplyToMessageId() string {
+	if x != nil {
+		return x.ReplyToMessageId
+	}
+	return ""
+}
+
+type PluginSendPollResponse struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Success         bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
+	RemoteMessageId string                 `protobuf:"bytes,2,opt,name=remote_message_id,json=remoteMessageId,proto3" json:"remote_message_id,omitempty"`
+	Poll            *ProtoPoll             `protobuf:"bytes,3,opt,name=poll,proto3" json:"poll,omitempty"`
+	ErrorMessage    string                 `protobuf:"bytes,4,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *PluginSendPollResponse) Reset() {
+	*x = PluginSendPollResponse{}
+	mi := &file_conduit_proto_msgTypes[110]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PluginSendPollResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PluginSendPollResponse) ProtoMessage() {}
+
+func (x *PluginSendPollResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[110]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PluginSendPollResponse.ProtoReflect.Descriptor instead.
+func (*PluginSendPollResponse) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{110}
+}
+
+func (x *PluginSendPollResponse) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
+func (x *PluginSendPollResponse) GetRemoteMessageId() string {
+	if x != nil {
+		return x.RemoteMessageId
+	}
+	return ""
+}
+
+func (x *PluginSendPollResponse) GetPoll() *ProtoPoll {
+	if x != nil {
+		return x.Poll
+	}
+	return nil
+}
+
+func (x *PluginSendPollResponse) GetErrorMessage() string {
+	if x != nil {
+		return x.ErrorMessage
+	}
+	return ""
+}
+
+type PluginClosePollRequest struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	RemoteChatId    string                 `protobuf:"bytes,1,opt,name=remote_chat_id,json=remoteChatId,proto3" json:"remote_chat_id,omitempty"`
+	RemoteMessageId string                 `protobuf:"bytes,2,opt,name=remote_message_id,json=remoteMessageId,proto3" json:"remote_message_id,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *PluginClosePollRequest) Reset() {
+	*x = PluginClosePollRequest{}
+	mi := &file_conduit_proto_msgTypes[111]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PluginClosePollRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PluginClosePollRequest) ProtoMessage() {}
+
+func (x *PluginClosePollRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[111]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PluginClosePollRequest.ProtoReflect.Descriptor instead.
+func (*PluginClosePollRequest) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{111}
+}
+
+func (x *PluginClosePollRequest) GetRemoteChatId() string {
+	if x != nil {
+		return x.RemoteChatId
+	}
+	return ""
+}
+
+func (x *PluginClosePollRequest) GetRemoteMessageId() string {
+	if x != nil {
+		return x.RemoteMessageId
+	}
+	return ""
+}
+
+type PluginClosePollResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Success       bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
+	Poll          *ProtoPoll             `protobuf:"bytes,2,opt,name=poll,proto3" json:"poll,omitempty"`
+	ErrorMessage  string                 `protobuf:"bytes,3,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PluginClosePollResponse) Reset() {
+	*x = PluginClosePollResponse{}
+	mi := &file_conduit_proto_msgTypes[112]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PluginClosePollResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PluginClosePollResponse) ProtoMessage() {}
+
+func (x *PluginClosePollResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[112]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PluginClosePollResponse.ProtoReflect.Descriptor instead.
+func (*PluginClosePollResponse) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{112}
+}
+
+func (x *PluginClosePollResponse) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
+func (x *PluginClosePollResponse) GetPoll() *ProtoPoll {
+	if x != nil {
+		return x.Poll
+	}
+	return nil
+}
+
+func (x *PluginClosePollResponse) GetErrorMessage() string {
+	if x != nil {
+		return x.ErrorMessage
+	}
+	return ""
+}
+
+type PluginGetPollVotersRequest struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	RemoteChatId    string                 `protobuf:"bytes,1,opt,name=remote_chat_id,json=remoteChatId,proto3" json:"remote_chat_id,omitempty"`
+	RemoteMessageId string                 `protobuf:"bytes,2,opt,name=remote_message_id,json=remoteMessageId,proto3" json:"remote_message_id,omitempty"`
+	OptionId        string                 `protobuf:"bytes,3,opt,name=option_id,json=optionId,proto3" json:"option_id,omitempty"`
+	Limit           int32                  `protobuf:"varint,4,opt,name=limit,proto3" json:"limit,omitempty"`
+	Offset          int32                  `protobuf:"varint,5,opt,name=offset,proto3" json:"offset,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *PluginGetPollVotersRequest) Reset() {
+	*x = PluginGetPollVotersRequest{}
+	mi := &file_conduit_proto_msgTypes[113]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PluginGetPollVotersRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PluginGetPollVotersRequest) ProtoMessage() {}
+
+func (x *PluginGetPollVotersRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[113]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PluginGetPollVotersRequest.ProtoReflect.Descriptor instead.
+func (*PluginGetPollVotersRequest) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{113}
+}
+
+func (x *PluginGetPollVotersRequest) GetRemoteChatId() string {
+	if x != nil {
+		return x.RemoteChatId
+	}
+	return ""
+}
+
+func (x *PluginGetPollVotersRequest) GetRemoteMessageId() string {
+	if x != nil {
+		return x.RemoteMessageId
+	}
+	return ""
+}
+
+func (x *PluginGetPollVotersRequest) GetOptionId() string {
+	if x != nil {
+		return x.OptionId
+	}
+	return ""
+}
+
+func (x *PluginGetPollVotersRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *PluginGetPollVotersRequest) GetOffset() int32 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+type PluginGetPollVotersResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Success       bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
+	Voters        []*PollVoter           `protobuf:"bytes,2,rep,name=voters,proto3" json:"voters,omitempty"`
+	HasMore       bool                   `protobuf:"varint,3,opt,name=has_more,json=hasMore,proto3" json:"has_more,omitempty"`
+	ErrorMessage  string                 `protobuf:"bytes,4,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PluginGetPollVotersResponse) Reset() {
+	*x = PluginGetPollVotersResponse{}
+	mi := &file_conduit_proto_msgTypes[114]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PluginGetPollVotersResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PluginGetPollVotersResponse) ProtoMessage() {}
+
+func (x *PluginGetPollVotersResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[114]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PluginGetPollVotersResponse.ProtoReflect.Descriptor instead.
+func (*PluginGetPollVotersResponse) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{114}
+}
+
+func (x *PluginGetPollVotersResponse) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
+func (x *PluginGetPollVotersResponse) GetVoters() []*PollVoter {
+	if x != nil {
+		return x.Voters
+	}
+	return nil
+}
+
+func (x *PluginGetPollVotersResponse) GetHasMore() bool {
+	if x != nil {
+		return x.HasMore
+	}
+	return false
+}
+
+func (x *PluginGetPollVotersResponse) GetErrorMessage() string {
+	if x != nil {
+		return x.ErrorMessage
+	}
+	return ""
+}
+
 // Botones Interactivos y Callbacks
 type ClickButtonRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -6959,7 +8035,7 @@ type ClickButtonRequest struct {
 
 func (x *ClickButtonRequest) Reset() {
 	*x = ClickButtonRequest{}
-	mi := &file_conduit_proto_msgTypes[102]
+	mi := &file_conduit_proto_msgTypes[115]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6971,7 +8047,7 @@ func (x *ClickButtonRequest) String() string {
 func (*ClickButtonRequest) ProtoMessage() {}
 
 func (x *ClickButtonRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[102]
+	mi := &file_conduit_proto_msgTypes[115]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6984,7 +8060,7 @@ func (x *ClickButtonRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClickButtonRequest.ProtoReflect.Descriptor instead.
 func (*ClickButtonRequest) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{102}
+	return file_conduit_proto_rawDescGZIP(), []int{115}
 }
 
 func (x *ClickButtonRequest) GetMessageId() string {
@@ -7020,7 +8096,7 @@ type ClickButtonResponse struct {
 
 func (x *ClickButtonResponse) Reset() {
 	*x = ClickButtonResponse{}
-	mi := &file_conduit_proto_msgTypes[103]
+	mi := &file_conduit_proto_msgTypes[116]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7032,7 +8108,7 @@ func (x *ClickButtonResponse) String() string {
 func (*ClickButtonResponse) ProtoMessage() {}
 
 func (x *ClickButtonResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[103]
+	mi := &file_conduit_proto_msgTypes[116]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7045,7 +8121,7 @@ func (x *ClickButtonResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClickButtonResponse.ProtoReflect.Descriptor instead.
 func (*ClickButtonResponse) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{103}
+	return file_conduit_proto_rawDescGZIP(), []int{116}
 }
 
 func (x *ClickButtonResponse) GetSuccess() bool {
@@ -7088,7 +8164,7 @@ type PluginClickButtonRequest struct {
 
 func (x *PluginClickButtonRequest) Reset() {
 	*x = PluginClickButtonRequest{}
-	mi := &file_conduit_proto_msgTypes[104]
+	mi := &file_conduit_proto_msgTypes[117]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7100,7 +8176,7 @@ func (x *PluginClickButtonRequest) String() string {
 func (*PluginClickButtonRequest) ProtoMessage() {}
 
 func (x *PluginClickButtonRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[104]
+	mi := &file_conduit_proto_msgTypes[117]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7113,7 +8189,7 @@ func (x *PluginClickButtonRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginClickButtonRequest.ProtoReflect.Descriptor instead.
 func (*PluginClickButtonRequest) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{104}
+	return file_conduit_proto_rawDescGZIP(), []int{117}
 }
 
 func (x *PluginClickButtonRequest) GetRemoteChatId() string {
@@ -7157,7 +8233,7 @@ type PluginClickButtonResponse struct {
 
 func (x *PluginClickButtonResponse) Reset() {
 	*x = PluginClickButtonResponse{}
-	mi := &file_conduit_proto_msgTypes[105]
+	mi := &file_conduit_proto_msgTypes[118]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7169,7 +8245,7 @@ func (x *PluginClickButtonResponse) String() string {
 func (*PluginClickButtonResponse) ProtoMessage() {}
 
 func (x *PluginClickButtonResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[105]
+	mi := &file_conduit_proto_msgTypes[118]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7182,7 +8258,7 @@ func (x *PluginClickButtonResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginClickButtonResponse.ProtoReflect.Descriptor instead.
 func (*PluginClickButtonResponse) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{105}
+	return file_conduit_proto_rawDescGZIP(), []int{118}
 }
 
 func (x *PluginClickButtonResponse) GetSuccess() bool {
@@ -7231,7 +8307,7 @@ type EditMessageRequest struct {
 
 func (x *EditMessageRequest) Reset() {
 	*x = EditMessageRequest{}
-	mi := &file_conduit_proto_msgTypes[106]
+	mi := &file_conduit_proto_msgTypes[119]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7243,7 +8319,7 @@ func (x *EditMessageRequest) String() string {
 func (*EditMessageRequest) ProtoMessage() {}
 
 func (x *EditMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[106]
+	mi := &file_conduit_proto_msgTypes[119]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7256,7 +8332,7 @@ func (x *EditMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditMessageRequest.ProtoReflect.Descriptor instead.
 func (*EditMessageRequest) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{106}
+	return file_conduit_proto_rawDescGZIP(), []int{119}
 }
 
 func (x *EditMessageRequest) GetMessageId() string {
@@ -7283,7 +8359,7 @@ type EditMessageResponse struct {
 
 func (x *EditMessageResponse) Reset() {
 	*x = EditMessageResponse{}
-	mi := &file_conduit_proto_msgTypes[107]
+	mi := &file_conduit_proto_msgTypes[120]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7295,7 +8371,7 @@ func (x *EditMessageResponse) String() string {
 func (*EditMessageResponse) ProtoMessage() {}
 
 func (x *EditMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[107]
+	mi := &file_conduit_proto_msgTypes[120]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7308,7 +8384,7 @@ func (x *EditMessageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditMessageResponse.ProtoReflect.Descriptor instead.
 func (*EditMessageResponse) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{107}
+	return file_conduit_proto_rawDescGZIP(), []int{120}
 }
 
 func (x *EditMessageResponse) GetSuccess() bool {
@@ -7334,7 +8410,7 @@ type DeleteMessageRequest struct {
 
 func (x *DeleteMessageRequest) Reset() {
 	*x = DeleteMessageRequest{}
-	mi := &file_conduit_proto_msgTypes[108]
+	mi := &file_conduit_proto_msgTypes[121]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7346,7 +8422,7 @@ func (x *DeleteMessageRequest) String() string {
 func (*DeleteMessageRequest) ProtoMessage() {}
 
 func (x *DeleteMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[108]
+	mi := &file_conduit_proto_msgTypes[121]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7359,7 +8435,7 @@ func (x *DeleteMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteMessageRequest.ProtoReflect.Descriptor instead.
 func (*DeleteMessageRequest) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{108}
+	return file_conduit_proto_rawDescGZIP(), []int{121}
 }
 
 func (x *DeleteMessageRequest) GetMessageId() string {
@@ -7378,7 +8454,7 @@ type DeleteMessageResponse struct {
 
 func (x *DeleteMessageResponse) Reset() {
 	*x = DeleteMessageResponse{}
-	mi := &file_conduit_proto_msgTypes[109]
+	mi := &file_conduit_proto_msgTypes[122]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7390,7 +8466,7 @@ func (x *DeleteMessageResponse) String() string {
 func (*DeleteMessageResponse) ProtoMessage() {}
 
 func (x *DeleteMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[109]
+	mi := &file_conduit_proto_msgTypes[122]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7403,7 +8479,7 @@ func (x *DeleteMessageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteMessageResponse.ProtoReflect.Descriptor instead.
 func (*DeleteMessageResponse) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{109}
+	return file_conduit_proto_rawDescGZIP(), []int{122}
 }
 
 func (x *DeleteMessageResponse) GetSuccess() bool {
@@ -7423,7 +8499,7 @@ type PinMessageRequest struct {
 
 func (x *PinMessageRequest) Reset() {
 	*x = PinMessageRequest{}
-	mi := &file_conduit_proto_msgTypes[110]
+	mi := &file_conduit_proto_msgTypes[123]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7435,7 +8511,7 @@ func (x *PinMessageRequest) String() string {
 func (*PinMessageRequest) ProtoMessage() {}
 
 func (x *PinMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[110]
+	mi := &file_conduit_proto_msgTypes[123]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7448,7 +8524,7 @@ func (x *PinMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PinMessageRequest.ProtoReflect.Descriptor instead.
 func (*PinMessageRequest) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{110}
+	return file_conduit_proto_rawDescGZIP(), []int{123}
 }
 
 func (x *PinMessageRequest) GetMessageId() string {
@@ -7475,7 +8551,7 @@ type PinMessageResponse struct {
 
 func (x *PinMessageResponse) Reset() {
 	*x = PinMessageResponse{}
-	mi := &file_conduit_proto_msgTypes[111]
+	mi := &file_conduit_proto_msgTypes[124]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7487,7 +8563,7 @@ func (x *PinMessageResponse) String() string {
 func (*PinMessageResponse) ProtoMessage() {}
 
 func (x *PinMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[111]
+	mi := &file_conduit_proto_msgTypes[124]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7500,7 +8576,7 @@ func (x *PinMessageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PinMessageResponse.ProtoReflect.Descriptor instead.
 func (*PinMessageResponse) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{111}
+	return file_conduit_proto_rawDescGZIP(), []int{124}
 }
 
 func (x *PinMessageResponse) GetSuccess() bool {
@@ -7528,7 +8604,7 @@ type PluginEditMessageRequest struct {
 
 func (x *PluginEditMessageRequest) Reset() {
 	*x = PluginEditMessageRequest{}
-	mi := &file_conduit_proto_msgTypes[112]
+	mi := &file_conduit_proto_msgTypes[125]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7540,7 +8616,7 @@ func (x *PluginEditMessageRequest) String() string {
 func (*PluginEditMessageRequest) ProtoMessage() {}
 
 func (x *PluginEditMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[112]
+	mi := &file_conduit_proto_msgTypes[125]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7553,7 +8629,7 @@ func (x *PluginEditMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginEditMessageRequest.ProtoReflect.Descriptor instead.
 func (*PluginEditMessageRequest) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{112}
+	return file_conduit_proto_rawDescGZIP(), []int{125}
 }
 
 func (x *PluginEditMessageRequest) GetRemoteChatId() string {
@@ -7587,7 +8663,7 @@ type PluginEditMessageResponse struct {
 
 func (x *PluginEditMessageResponse) Reset() {
 	*x = PluginEditMessageResponse{}
-	mi := &file_conduit_proto_msgTypes[113]
+	mi := &file_conduit_proto_msgTypes[126]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7599,7 +8675,7 @@ func (x *PluginEditMessageResponse) String() string {
 func (*PluginEditMessageResponse) ProtoMessage() {}
 
 func (x *PluginEditMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[113]
+	mi := &file_conduit_proto_msgTypes[126]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7612,7 +8688,7 @@ func (x *PluginEditMessageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginEditMessageResponse.ProtoReflect.Descriptor instead.
 func (*PluginEditMessageResponse) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{113}
+	return file_conduit_proto_rawDescGZIP(), []int{126}
 }
 
 func (x *PluginEditMessageResponse) GetSuccess() bool {
@@ -7639,7 +8715,7 @@ type PluginDeleteMessageRequest struct {
 
 func (x *PluginDeleteMessageRequest) Reset() {
 	*x = PluginDeleteMessageRequest{}
-	mi := &file_conduit_proto_msgTypes[114]
+	mi := &file_conduit_proto_msgTypes[127]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7651,7 +8727,7 @@ func (x *PluginDeleteMessageRequest) String() string {
 func (*PluginDeleteMessageRequest) ProtoMessage() {}
 
 func (x *PluginDeleteMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[114]
+	mi := &file_conduit_proto_msgTypes[127]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7664,7 +8740,7 @@ func (x *PluginDeleteMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginDeleteMessageRequest.ProtoReflect.Descriptor instead.
 func (*PluginDeleteMessageRequest) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{114}
+	return file_conduit_proto_rawDescGZIP(), []int{127}
 }
 
 func (x *PluginDeleteMessageRequest) GetRemoteChatId() string {
@@ -7691,7 +8767,7 @@ type PluginDeleteMessageResponse struct {
 
 func (x *PluginDeleteMessageResponse) Reset() {
 	*x = PluginDeleteMessageResponse{}
-	mi := &file_conduit_proto_msgTypes[115]
+	mi := &file_conduit_proto_msgTypes[128]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7703,7 +8779,7 @@ func (x *PluginDeleteMessageResponse) String() string {
 func (*PluginDeleteMessageResponse) ProtoMessage() {}
 
 func (x *PluginDeleteMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[115]
+	mi := &file_conduit_proto_msgTypes[128]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7716,7 +8792,7 @@ func (x *PluginDeleteMessageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginDeleteMessageResponse.ProtoReflect.Descriptor instead.
 func (*PluginDeleteMessageResponse) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{115}
+	return file_conduit_proto_rawDescGZIP(), []int{128}
 }
 
 func (x *PluginDeleteMessageResponse) GetSuccess() bool {
@@ -7746,7 +8822,7 @@ type PluginPinMessageRequest struct {
 
 func (x *PluginPinMessageRequest) Reset() {
 	*x = PluginPinMessageRequest{}
-	mi := &file_conduit_proto_msgTypes[116]
+	mi := &file_conduit_proto_msgTypes[129]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7758,7 +8834,7 @@ func (x *PluginPinMessageRequest) String() string {
 func (*PluginPinMessageRequest) ProtoMessage() {}
 
 func (x *PluginPinMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[116]
+	mi := &file_conduit_proto_msgTypes[129]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7771,7 +8847,7 @@ func (x *PluginPinMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginPinMessageRequest.ProtoReflect.Descriptor instead.
 func (*PluginPinMessageRequest) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{116}
+	return file_conduit_proto_rawDescGZIP(), []int{129}
 }
 
 func (x *PluginPinMessageRequest) GetRemoteChatId() string {
@@ -7819,7 +8895,7 @@ type PluginPinMessageResponse struct {
 
 func (x *PluginPinMessageResponse) Reset() {
 	*x = PluginPinMessageResponse{}
-	mi := &file_conduit_proto_msgTypes[117]
+	mi := &file_conduit_proto_msgTypes[130]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7831,7 +8907,7 @@ func (x *PluginPinMessageResponse) String() string {
 func (*PluginPinMessageResponse) ProtoMessage() {}
 
 func (x *PluginPinMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[117]
+	mi := &file_conduit_proto_msgTypes[130]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7844,7 +8920,7 @@ func (x *PluginPinMessageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginPinMessageResponse.ProtoReflect.Descriptor instead.
 func (*PluginPinMessageResponse) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{117}
+	return file_conduit_proto_rawDescGZIP(), []int{130}
 }
 
 func (x *PluginPinMessageResponse) GetSuccess() bool {
@@ -7871,7 +8947,7 @@ type MarkConversationReadRequest struct {
 
 func (x *MarkConversationReadRequest) Reset() {
 	*x = MarkConversationReadRequest{}
-	mi := &file_conduit_proto_msgTypes[118]
+	mi := &file_conduit_proto_msgTypes[131]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7883,7 +8959,7 @@ func (x *MarkConversationReadRequest) String() string {
 func (*MarkConversationReadRequest) ProtoMessage() {}
 
 func (x *MarkConversationReadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[118]
+	mi := &file_conduit_proto_msgTypes[131]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7896,7 +8972,7 @@ func (x *MarkConversationReadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MarkConversationReadRequest.ProtoReflect.Descriptor instead.
 func (*MarkConversationReadRequest) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{118}
+	return file_conduit_proto_rawDescGZIP(), []int{131}
 }
 
 func (x *MarkConversationReadRequest) GetConversationId() string {
@@ -7916,7 +8992,7 @@ type MarkConversationReadResponse struct {
 
 func (x *MarkConversationReadResponse) Reset() {
 	*x = MarkConversationReadResponse{}
-	mi := &file_conduit_proto_msgTypes[119]
+	mi := &file_conduit_proto_msgTypes[132]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7928,7 +9004,7 @@ func (x *MarkConversationReadResponse) String() string {
 func (*MarkConversationReadResponse) ProtoMessage() {}
 
 func (x *MarkConversationReadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[119]
+	mi := &file_conduit_proto_msgTypes[132]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7941,7 +9017,7 @@ func (x *MarkConversationReadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MarkConversationReadResponse.ProtoReflect.Descriptor instead.
 func (*MarkConversationReadResponse) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{119}
+	return file_conduit_proto_rawDescGZIP(), []int{132}
 }
 
 func (x *MarkConversationReadResponse) GetSuccess() bool {
@@ -7971,7 +9047,7 @@ type PluginMarkReadRequest struct {
 
 func (x *PluginMarkReadRequest) Reset() {
 	*x = PluginMarkReadRequest{}
-	mi := &file_conduit_proto_msgTypes[120]
+	mi := &file_conduit_proto_msgTypes[133]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7983,7 +9059,7 @@ func (x *PluginMarkReadRequest) String() string {
 func (*PluginMarkReadRequest) ProtoMessage() {}
 
 func (x *PluginMarkReadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[120]
+	mi := &file_conduit_proto_msgTypes[133]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7996,7 +9072,7 @@ func (x *PluginMarkReadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginMarkReadRequest.ProtoReflect.Descriptor instead.
 func (*PluginMarkReadRequest) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{120}
+	return file_conduit_proto_rawDescGZIP(), []int{133}
 }
 
 func (x *PluginMarkReadRequest) GetRemoteChatId() string {
@@ -8044,7 +9120,7 @@ type PluginMarkReadResponse struct {
 
 func (x *PluginMarkReadResponse) Reset() {
 	*x = PluginMarkReadResponse{}
-	mi := &file_conduit_proto_msgTypes[121]
+	mi := &file_conduit_proto_msgTypes[134]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8056,7 +9132,7 @@ func (x *PluginMarkReadResponse) String() string {
 func (*PluginMarkReadResponse) ProtoMessage() {}
 
 func (x *PluginMarkReadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[121]
+	mi := &file_conduit_proto_msgTypes[134]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8069,7 +9145,7 @@ func (x *PluginMarkReadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginMarkReadResponse.ProtoReflect.Descriptor instead.
 func (*PluginMarkReadResponse) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{121}
+	return file_conduit_proto_rawDescGZIP(), []int{134}
 }
 
 func (x *PluginMarkReadResponse) GetSuccess() bool {
@@ -8097,7 +9173,7 @@ type DownloadAttachmentRequest struct {
 
 func (x *DownloadAttachmentRequest) Reset() {
 	*x = DownloadAttachmentRequest{}
-	mi := &file_conduit_proto_msgTypes[122]
+	mi := &file_conduit_proto_msgTypes[135]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8109,7 +9185,7 @@ func (x *DownloadAttachmentRequest) String() string {
 func (*DownloadAttachmentRequest) ProtoMessage() {}
 
 func (x *DownloadAttachmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[122]
+	mi := &file_conduit_proto_msgTypes[135]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8122,7 +9198,7 @@ func (x *DownloadAttachmentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DownloadAttachmentRequest.ProtoReflect.Descriptor instead.
 func (*DownloadAttachmentRequest) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{122}
+	return file_conduit_proto_rawDescGZIP(), []int{135}
 }
 
 func (x *DownloadAttachmentRequest) GetAttachmentId() string {
@@ -8148,7 +9224,7 @@ type DownloadAttachmentResponse struct {
 
 func (x *DownloadAttachmentResponse) Reset() {
 	*x = DownloadAttachmentResponse{}
-	mi := &file_conduit_proto_msgTypes[123]
+	mi := &file_conduit_proto_msgTypes[136]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8160,7 +9236,7 @@ func (x *DownloadAttachmentResponse) String() string {
 func (*DownloadAttachmentResponse) ProtoMessage() {}
 
 func (x *DownloadAttachmentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[123]
+	mi := &file_conduit_proto_msgTypes[136]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8173,7 +9249,7 @@ func (x *DownloadAttachmentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DownloadAttachmentResponse.ProtoReflect.Descriptor instead.
 func (*DownloadAttachmentResponse) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{123}
+	return file_conduit_proto_rawDescGZIP(), []int{136}
 }
 
 func (x *DownloadAttachmentResponse) GetAttachment() *ProtoAttachment {
@@ -8195,7 +9271,7 @@ type PluginDownloadMediaRequest struct {
 
 func (x *PluginDownloadMediaRequest) Reset() {
 	*x = PluginDownloadMediaRequest{}
-	mi := &file_conduit_proto_msgTypes[124]
+	mi := &file_conduit_proto_msgTypes[137]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8207,7 +9283,7 @@ func (x *PluginDownloadMediaRequest) String() string {
 func (*PluginDownloadMediaRequest) ProtoMessage() {}
 
 func (x *PluginDownloadMediaRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[124]
+	mi := &file_conduit_proto_msgTypes[137]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8220,7 +9296,7 @@ func (x *PluginDownloadMediaRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginDownloadMediaRequest.ProtoReflect.Descriptor instead.
 func (*PluginDownloadMediaRequest) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{124}
+	return file_conduit_proto_rawDescGZIP(), []int{137}
 }
 
 func (x *PluginDownloadMediaRequest) GetRemoteRef() string {
@@ -8263,7 +9339,7 @@ type PluginDownloadMediaResponse struct {
 
 func (x *PluginDownloadMediaResponse) Reset() {
 	*x = PluginDownloadMediaResponse{}
-	mi := &file_conduit_proto_msgTypes[125]
+	mi := &file_conduit_proto_msgTypes[138]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8275,7 +9351,7 @@ func (x *PluginDownloadMediaResponse) String() string {
 func (*PluginDownloadMediaResponse) ProtoMessage() {}
 
 func (x *PluginDownloadMediaResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[125]
+	mi := &file_conduit_proto_msgTypes[138]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8288,7 +9364,7 @@ func (x *PluginDownloadMediaResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginDownloadMediaResponse.ProtoReflect.Descriptor instead.
 func (*PluginDownloadMediaResponse) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{125}
+	return file_conduit_proto_rawDescGZIP(), []int{138}
 }
 
 func (x *PluginDownloadMediaResponse) GetSuccess() bool {
@@ -8339,7 +9415,7 @@ type GroupParticipant struct {
 
 func (x *GroupParticipant) Reset() {
 	*x = GroupParticipant{}
-	mi := &file_conduit_proto_msgTypes[126]
+	mi := &file_conduit_proto_msgTypes[139]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8351,7 +9427,7 @@ func (x *GroupParticipant) String() string {
 func (*GroupParticipant) ProtoMessage() {}
 
 func (x *GroupParticipant) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[126]
+	mi := &file_conduit_proto_msgTypes[139]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8364,7 +9440,7 @@ func (x *GroupParticipant) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GroupParticipant.ProtoReflect.Descriptor instead.
 func (*GroupParticipant) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{126}
+	return file_conduit_proto_rawDescGZIP(), []int{139}
 }
 
 func (x *GroupParticipant) GetRemoteId() string {
@@ -8454,7 +9530,7 @@ type GetConversationDetailsRequest struct {
 
 func (x *GetConversationDetailsRequest) Reset() {
 	*x = GetConversationDetailsRequest{}
-	mi := &file_conduit_proto_msgTypes[127]
+	mi := &file_conduit_proto_msgTypes[140]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8466,7 +9542,7 @@ func (x *GetConversationDetailsRequest) String() string {
 func (*GetConversationDetailsRequest) ProtoMessage() {}
 
 func (x *GetConversationDetailsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[127]
+	mi := &file_conduit_proto_msgTypes[140]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8479,7 +9555,7 @@ func (x *GetConversationDetailsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetConversationDetailsRequest.ProtoReflect.Descriptor instead.
 func (*GetConversationDetailsRequest) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{127}
+	return file_conduit_proto_rawDescGZIP(), []int{140}
 }
 
 func (x *GetConversationDetailsRequest) GetConversationId() string {
@@ -8511,7 +9587,7 @@ type GetConversationDetailsResponse struct {
 
 func (x *GetConversationDetailsResponse) Reset() {
 	*x = GetConversationDetailsResponse{}
-	mi := &file_conduit_proto_msgTypes[128]
+	mi := &file_conduit_proto_msgTypes[141]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8523,7 +9599,7 @@ func (x *GetConversationDetailsResponse) String() string {
 func (*GetConversationDetailsResponse) ProtoMessage() {}
 
 func (x *GetConversationDetailsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[128]
+	mi := &file_conduit_proto_msgTypes[141]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8536,7 +9612,7 @@ func (x *GetConversationDetailsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetConversationDetailsResponse.ProtoReflect.Descriptor instead.
 func (*GetConversationDetailsResponse) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{128}
+	return file_conduit_proto_rawDescGZIP(), []int{141}
 }
 
 func (x *GetConversationDetailsResponse) GetConversation() *ProtoConversation {
@@ -8604,7 +9680,7 @@ type PluginGroupParticipant struct {
 
 func (x *PluginGroupParticipant) Reset() {
 	*x = PluginGroupParticipant{}
-	mi := &file_conduit_proto_msgTypes[129]
+	mi := &file_conduit_proto_msgTypes[142]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8616,7 +9692,7 @@ func (x *PluginGroupParticipant) String() string {
 func (*PluginGroupParticipant) ProtoMessage() {}
 
 func (x *PluginGroupParticipant) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[129]
+	mi := &file_conduit_proto_msgTypes[142]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8629,7 +9705,7 @@ func (x *PluginGroupParticipant) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginGroupParticipant.ProtoReflect.Descriptor instead.
 func (*PluginGroupParticipant) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{129}
+	return file_conduit_proto_rawDescGZIP(), []int{142}
 }
 
 func (x *PluginGroupParticipant) GetRemoteId() string {
@@ -8691,7 +9767,7 @@ type PluginGetGroupInfoRequest struct {
 
 func (x *PluginGetGroupInfoRequest) Reset() {
 	*x = PluginGetGroupInfoRequest{}
-	mi := &file_conduit_proto_msgTypes[130]
+	mi := &file_conduit_proto_msgTypes[143]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8703,7 +9779,7 @@ func (x *PluginGetGroupInfoRequest) String() string {
 func (*PluginGetGroupInfoRequest) ProtoMessage() {}
 
 func (x *PluginGetGroupInfoRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[130]
+	mi := &file_conduit_proto_msgTypes[143]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8716,7 +9792,7 @@ func (x *PluginGetGroupInfoRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginGetGroupInfoRequest.ProtoReflect.Descriptor instead.
 func (*PluginGetGroupInfoRequest) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{130}
+	return file_conduit_proto_rawDescGZIP(), []int{143}
 }
 
 func (x *PluginGetGroupInfoRequest) GetAccountId() string {
@@ -8747,7 +9823,7 @@ type PluginGroupInfoResponse struct {
 
 func (x *PluginGroupInfoResponse) Reset() {
 	*x = PluginGroupInfoResponse{}
-	mi := &file_conduit_proto_msgTypes[131]
+	mi := &file_conduit_proto_msgTypes[144]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8759,7 +9835,7 @@ func (x *PluginGroupInfoResponse) String() string {
 func (*PluginGroupInfoResponse) ProtoMessage() {}
 
 func (x *PluginGroupInfoResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[131]
+	mi := &file_conduit_proto_msgTypes[144]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8772,7 +9848,7 @@ func (x *PluginGroupInfoResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginGroupInfoResponse.ProtoReflect.Descriptor instead.
 func (*PluginGroupInfoResponse) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{131}
+	return file_conduit_proto_rawDescGZIP(), []int{144}
 }
 
 func (x *PluginGroupInfoResponse) GetTitle() string {
@@ -8829,7 +9905,7 @@ type PluginGroupAdminRequest struct {
 
 func (x *PluginGroupAdminRequest) Reset() {
 	*x = PluginGroupAdminRequest{}
-	mi := &file_conduit_proto_msgTypes[132]
+	mi := &file_conduit_proto_msgTypes[145]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8841,7 +9917,7 @@ func (x *PluginGroupAdminRequest) String() string {
 func (*PluginGroupAdminRequest) ProtoMessage() {}
 
 func (x *PluginGroupAdminRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[132]
+	mi := &file_conduit_proto_msgTypes[145]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8854,7 +9930,7 @@ func (x *PluginGroupAdminRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginGroupAdminRequest.ProtoReflect.Descriptor instead.
 func (*PluginGroupAdminRequest) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{132}
+	return file_conduit_proto_rawDescGZIP(), []int{145}
 }
 
 func (x *PluginGroupAdminRequest) GetAccountId() string {
@@ -8902,7 +9978,7 @@ type PluginGroupAdminResponse struct {
 
 func (x *PluginGroupAdminResponse) Reset() {
 	*x = PluginGroupAdminResponse{}
-	mi := &file_conduit_proto_msgTypes[133]
+	mi := &file_conduit_proto_msgTypes[146]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8914,7 +9990,7 @@ func (x *PluginGroupAdminResponse) String() string {
 func (*PluginGroupAdminResponse) ProtoMessage() {}
 
 func (x *PluginGroupAdminResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[133]
+	mi := &file_conduit_proto_msgTypes[146]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8927,7 +10003,7 @@ func (x *PluginGroupAdminResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginGroupAdminResponse.ProtoReflect.Descriptor instead.
 func (*PluginGroupAdminResponse) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{133}
+	return file_conduit_proto_rawDescGZIP(), []int{146}
 }
 
 func (x *PluginGroupAdminResponse) GetSuccess() bool {
@@ -8994,7 +10070,7 @@ type PluginDirectoryEntry struct {
 
 func (x *PluginDirectoryEntry) Reset() {
 	*x = PluginDirectoryEntry{}
-	mi := &file_conduit_proto_msgTypes[134]
+	mi := &file_conduit_proto_msgTypes[147]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9006,7 +10082,7 @@ func (x *PluginDirectoryEntry) String() string {
 func (*PluginDirectoryEntry) ProtoMessage() {}
 
 func (x *PluginDirectoryEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[134]
+	mi := &file_conduit_proto_msgTypes[147]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9019,7 +10095,7 @@ func (x *PluginDirectoryEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginDirectoryEntry.ProtoReflect.Descriptor instead.
 func (*PluginDirectoryEntry) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{134}
+	return file_conduit_proto_rawDescGZIP(), []int{147}
 }
 
 func (x *PluginDirectoryEntry) GetRemoteId() string {
@@ -9075,7 +10151,7 @@ type PluginSearchDirectoryRequest struct {
 
 func (x *PluginSearchDirectoryRequest) Reset() {
 	*x = PluginSearchDirectoryRequest{}
-	mi := &file_conduit_proto_msgTypes[135]
+	mi := &file_conduit_proto_msgTypes[148]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9087,7 +10163,7 @@ func (x *PluginSearchDirectoryRequest) String() string {
 func (*PluginSearchDirectoryRequest) ProtoMessage() {}
 
 func (x *PluginSearchDirectoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[135]
+	mi := &file_conduit_proto_msgTypes[148]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9100,7 +10176,7 @@ func (x *PluginSearchDirectoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginSearchDirectoryRequest.ProtoReflect.Descriptor instead.
 func (*PluginSearchDirectoryRequest) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{135}
+	return file_conduit_proto_rawDescGZIP(), []int{148}
 }
 
 func (x *PluginSearchDirectoryRequest) GetAccountId() string {
@@ -9134,7 +10210,7 @@ type PluginSearchDirectoryResponse struct {
 
 func (x *PluginSearchDirectoryResponse) Reset() {
 	*x = PluginSearchDirectoryResponse{}
-	mi := &file_conduit_proto_msgTypes[136]
+	mi := &file_conduit_proto_msgTypes[149]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9146,7 +10222,7 @@ func (x *PluginSearchDirectoryResponse) String() string {
 func (*PluginSearchDirectoryResponse) ProtoMessage() {}
 
 func (x *PluginSearchDirectoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[136]
+	mi := &file_conduit_proto_msgTypes[149]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9159,7 +10235,7 @@ func (x *PluginSearchDirectoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginSearchDirectoryResponse.ProtoReflect.Descriptor instead.
 func (*PluginSearchDirectoryResponse) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{136}
+	return file_conduit_proto_rawDescGZIP(), []int{149}
 }
 
 func (x *PluginSearchDirectoryResponse) GetEntries() []*PluginDirectoryEntry {
@@ -9188,7 +10264,7 @@ type AddGroupMemberRequest struct {
 
 func (x *AddGroupMemberRequest) Reset() {
 	*x = AddGroupMemberRequest{}
-	mi := &file_conduit_proto_msgTypes[137]
+	mi := &file_conduit_proto_msgTypes[150]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9200,7 +10276,7 @@ func (x *AddGroupMemberRequest) String() string {
 func (*AddGroupMemberRequest) ProtoMessage() {}
 
 func (x *AddGroupMemberRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[137]
+	mi := &file_conduit_proto_msgTypes[150]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9213,7 +10289,7 @@ func (x *AddGroupMemberRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddGroupMemberRequest.ProtoReflect.Descriptor instead.
 func (*AddGroupMemberRequest) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{137}
+	return file_conduit_proto_rawDescGZIP(), []int{150}
 }
 
 func (x *AddGroupMemberRequest) GetConversationId() string {
@@ -9254,7 +10330,7 @@ type RemoveGroupMemberRequest struct {
 
 func (x *RemoveGroupMemberRequest) Reset() {
 	*x = RemoveGroupMemberRequest{}
-	mi := &file_conduit_proto_msgTypes[138]
+	mi := &file_conduit_proto_msgTypes[151]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9266,7 +10342,7 @@ func (x *RemoveGroupMemberRequest) String() string {
 func (*RemoveGroupMemberRequest) ProtoMessage() {}
 
 func (x *RemoveGroupMemberRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[138]
+	mi := &file_conduit_proto_msgTypes[151]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9279,7 +10355,7 @@ func (x *RemoveGroupMemberRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveGroupMemberRequest.ProtoReflect.Descriptor instead.
 func (*RemoveGroupMemberRequest) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{138}
+	return file_conduit_proto_rawDescGZIP(), []int{151}
 }
 
 func (x *RemoveGroupMemberRequest) GetConversationId() string {
@@ -9307,7 +10383,7 @@ type SetGroupMemberRoleRequest struct {
 
 func (x *SetGroupMemberRoleRequest) Reset() {
 	*x = SetGroupMemberRoleRequest{}
-	mi := &file_conduit_proto_msgTypes[139]
+	mi := &file_conduit_proto_msgTypes[152]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9319,7 +10395,7 @@ func (x *SetGroupMemberRoleRequest) String() string {
 func (*SetGroupMemberRoleRequest) ProtoMessage() {}
 
 func (x *SetGroupMemberRoleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[139]
+	mi := &file_conduit_proto_msgTypes[152]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9332,7 +10408,7 @@ func (x *SetGroupMemberRoleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetGroupMemberRoleRequest.ProtoReflect.Descriptor instead.
 func (*SetGroupMemberRoleRequest) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{139}
+	return file_conduit_proto_rawDescGZIP(), []int{152}
 }
 
 func (x *SetGroupMemberRoleRequest) GetConversationId() string {
@@ -9365,7 +10441,7 @@ type LeaveGroupRequest struct {
 
 func (x *LeaveGroupRequest) Reset() {
 	*x = LeaveGroupRequest{}
-	mi := &file_conduit_proto_msgTypes[140]
+	mi := &file_conduit_proto_msgTypes[153]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9377,7 +10453,7 @@ func (x *LeaveGroupRequest) String() string {
 func (*LeaveGroupRequest) ProtoMessage() {}
 
 func (x *LeaveGroupRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[140]
+	mi := &file_conduit_proto_msgTypes[153]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9390,7 +10466,7 @@ func (x *LeaveGroupRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LeaveGroupRequest.ProtoReflect.Descriptor instead.
 func (*LeaveGroupRequest) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{140}
+	return file_conduit_proto_rawDescGZIP(), []int{153}
 }
 
 func (x *LeaveGroupRequest) GetConversationId() string {
@@ -9416,7 +10492,7 @@ type DirectoryEntry struct {
 
 func (x *DirectoryEntry) Reset() {
 	*x = DirectoryEntry{}
-	mi := &file_conduit_proto_msgTypes[141]
+	mi := &file_conduit_proto_msgTypes[154]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9428,7 +10504,7 @@ func (x *DirectoryEntry) String() string {
 func (*DirectoryEntry) ProtoMessage() {}
 
 func (x *DirectoryEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[141]
+	mi := &file_conduit_proto_msgTypes[154]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9441,7 +10517,7 @@ func (x *DirectoryEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DirectoryEntry.ProtoReflect.Descriptor instead.
 func (*DirectoryEntry) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{141}
+	return file_conduit_proto_rawDescGZIP(), []int{154}
 }
 
 func (x *DirectoryEntry) GetRemoteId() string {
@@ -9504,7 +10580,7 @@ type SearchDirectoryRequest struct {
 
 func (x *SearchDirectoryRequest) Reset() {
 	*x = SearchDirectoryRequest{}
-	mi := &file_conduit_proto_msgTypes[142]
+	mi := &file_conduit_proto_msgTypes[155]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9516,7 +10592,7 @@ func (x *SearchDirectoryRequest) String() string {
 func (*SearchDirectoryRequest) ProtoMessage() {}
 
 func (x *SearchDirectoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[142]
+	mi := &file_conduit_proto_msgTypes[155]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9529,7 +10605,7 @@ func (x *SearchDirectoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchDirectoryRequest.ProtoReflect.Descriptor instead.
 func (*SearchDirectoryRequest) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{142}
+	return file_conduit_proto_rawDescGZIP(), []int{155}
 }
 
 func (x *SearchDirectoryRequest) GetAccountId() string {
@@ -9563,7 +10639,7 @@ type SearchDirectoryResponse struct {
 
 func (x *SearchDirectoryResponse) Reset() {
 	*x = SearchDirectoryResponse{}
-	mi := &file_conduit_proto_msgTypes[143]
+	mi := &file_conduit_proto_msgTypes[156]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9575,7 +10651,7 @@ func (x *SearchDirectoryResponse) String() string {
 func (*SearchDirectoryResponse) ProtoMessage() {}
 
 func (x *SearchDirectoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_conduit_proto_msgTypes[143]
+	mi := &file_conduit_proto_msgTypes[156]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9588,7 +10664,7 @@ func (x *SearchDirectoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchDirectoryResponse.ProtoReflect.Descriptor instead.
 func (*SearchDirectoryResponse) Descriptor() ([]byte, []int) {
-	return file_conduit_proto_rawDescGZIP(), []int{143}
+	return file_conduit_proto_rawDescGZIP(), []int{156}
 }
 
 func (x *SearchDirectoryResponse) GetEntries() []*DirectoryEntry {
@@ -9704,14 +10780,16 @@ const file_conduit_proto_rawDesc = "" +
 	"\x05count\x18\x02 \x01(\x05R\x05count\x12\x18\n" +
 	"\asenders\x18\x03 \x03(\tR\asenders\x12\x1f\n" +
 	"\vincludes_me\x18\x04 \x01(\bR\n" +
-	"includesMe\"\x84\x01\n" +
+	"includesMe\"\xb8\x01\n" +
 	"\x0fProtoPollOption\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x1d\n" +
 	"\n" +
 	"vote_count\x18\x03 \x01(\x05R\tvoteCount\x12\x16\n" +
 	"\x06voters\x18\x04 \x03(\tR\x06voters\x12\x16\n" +
-	"\x06chosen\x18\x05 \x01(\bR\x06chosen\"\xe0\x01\n" +
+	"\x06chosen\x18\x05 \x01(\bR\x06chosen\x12\x15\n" +
+	"\x06raw_id\x18\x06 \x01(\fR\x05rawId\x12\x1b\n" +
+	"\tmedia_ref\x18\a \x01(\tR\bmediaRef\"\xe2\x04\n" +
 	"\tProtoPoll\x12\x1a\n" +
 	"\bquestion\x18\x01 \x01(\tR\bquestion\x125\n" +
 	"\aoptions\x18\x02 \x03(\v2\x1b.conduit.v1.ProtoPollOptionR\aoptions\x12)\n" +
@@ -9719,7 +10797,18 @@ const file_conduit_proto_rawDesc = "" +
 	"\tis_closed\x18\x04 \x01(\bR\bisClosed\x12\x1f\n" +
 	"\vtotal_votes\x18\x05 \x01(\x05R\n" +
 	"totalVotes\x12\x17\n" +
-	"\ais_quiz\x18\x06 \x01(\bR\x06isQuiz\"W\n" +
+	"\ais_quiz\x18\x06 \x01(\bR\x06isQuiz\x12\x17\n" +
+	"\apoll_id\x18\a \x01(\tR\x06pollId\x12!\n" +
+	"\fis_anonymous\x18\b \x01(\bR\visAnonymous\x12%\n" +
+	"\x0eallow_multiple\x18\t \x01(\bR\rallowMultiple\x12#\n" +
+	"\rallow_retract\x18\n" +
+	" \x01(\bR\fallowRetract\x127\n" +
+	"\x18hide_results_until_close\x18\v \x01(\bR\x15hideResultsUntilClose\x12'\n" +
+	"\x0fshuffle_options\x18\f \x01(\bR\x0eshuffleOptions\x12,\n" +
+	"\x12correct_option_ids\x18\r \x03(\tR\x10correctOptionIds\x12 \n" +
+	"\vexplanation\x18\x0e \x01(\tR\vexplanation\x12\"\n" +
+	"\rclose_at_unix\x18\x0f \x01(\x03R\vcloseAtUnix\x12\"\n" +
+	"\rcreator_is_me\x18\x10 \x01(\bR\vcreatorIsMe\"W\n" +
 	"\vProtoButton\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x12\n" +
@@ -10152,7 +11241,88 @@ const file_conduit_proto_rawDesc = "" +
 	"\x10selected_options\x18\x03 \x03(\tR\x0fselectedOptions\"S\n" +
 	"\x12PluginVoteResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12#\n" +
-	"\rerror_message\x18\x02 \x01(\tR\ferrorMessage\"q\n" +
+	"\rerror_message\x18\x02 \x01(\tR\ferrorMessage\"\x97\x04\n" +
+	"\x0fSendPollRequest\x12'\n" +
+	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x1a\n" +
+	"\bquestion\x18\x02 \x01(\tR\bquestion\x12\x18\n" +
+	"\aoptions\x18\x03 \x03(\tR\aoptions\x12)\n" +
+	"\x10selectable_count\x18\x04 \x01(\x05R\x0fselectableCount\x12!\n" +
+	"\fis_anonymous\x18\x05 \x01(\bR\visAnonymous\x12\x17\n" +
+	"\ais_quiz\x18\x06 \x01(\bR\x06isQuiz\x12,\n" +
+	"\x12correct_option_ids\x18\a \x03(\tR\x10correctOptionIds\x12 \n" +
+	"\vexplanation\x18\b \x01(\tR\vexplanation\x12\"\n" +
+	"\rclose_at_unix\x18\t \x01(\x03R\vcloseAtUnix\x12#\n" +
+	"\rallow_retract\x18\n" +
+	" \x01(\bR\fallowRetract\x127\n" +
+	"\x18hide_results_until_close\x18\v \x01(\bR\x15hideResultsUntilClose\x12'\n" +
+	"\x0fshuffle_options\x18\f \x01(\bR\x0eshuffleOptions\x12\x14\n" +
+	"\x05title\x18\r \x01(\tR\x05title\x12-\n" +
+	"\x13reply_to_message_id\x18\x0e \x01(\tR\x10replyToMessageId\"\x85\x01\n" +
+	"\x10SendPollResponse\x12\x18\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\x122\n" +
+	"\amessage\x18\x02 \x01(\v2\x18.conduit.v1.ProtoMessageR\amessage\x12#\n" +
+	"\rerror_message\x18\x03 \x01(\tR\ferrorMessage\"1\n" +
+	"\x10ClosePollRequest\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x01 \x01(\tR\tmessageId\"}\n" +
+	"\x11ClosePollResponse\x12\x18\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\x12)\n" +
+	"\x04poll\x18\x02 \x01(\v2\x15.conduit.v1.ProtoPollR\x04poll\x12#\n" +
+	"\rerror_message\x18\x03 \x01(\tR\ferrorMessage\"\x80\x01\n" +
+	"\x14GetPollVotersRequest\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x01 \x01(\tR\tmessageId\x12\x1b\n" +
+	"\toption_id\x18\x02 \x01(\tR\boptionId\x12\x14\n" +
+	"\x05limit\x18\x03 \x01(\x05R\x05limit\x12\x16\n" +
+	"\x06offset\x18\x04 \x01(\x05R\x06offset\"k\n" +
+	"\tPollVoter\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\x12!\n" +
+	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\"\n" +
+	"\rvoted_at_unix\x18\x03 \x01(\x03R\vvotedAtUnix\"\xa0\x01\n" +
+	"\x15GetPollVotersResponse\x12\x18\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\x12-\n" +
+	"\x06voters\x18\x02 \x03(\v2\x15.conduit.v1.PollVoterR\x06voters\x12\x19\n" +
+	"\bhas_more\x18\x03 \x01(\bR\ahasMore\x12#\n" +
+	"\rerror_message\x18\x04 \x01(\tR\ferrorMessage\"\x9a\x04\n" +
+	"\x15PluginSendPollRequest\x12$\n" +
+	"\x0eremote_chat_id\x18\x01 \x01(\tR\fremoteChatId\x12\x1a\n" +
+	"\bquestion\x18\x02 \x01(\tR\bquestion\x12\x18\n" +
+	"\aoptions\x18\x03 \x03(\tR\aoptions\x12)\n" +
+	"\x10selectable_count\x18\x04 \x01(\x05R\x0fselectableCount\x12!\n" +
+	"\fis_anonymous\x18\x05 \x01(\bR\visAnonymous\x12\x17\n" +
+	"\ais_quiz\x18\x06 \x01(\bR\x06isQuiz\x12,\n" +
+	"\x12correct_option_ids\x18\a \x03(\tR\x10correctOptionIds\x12 \n" +
+	"\vexplanation\x18\b \x01(\tR\vexplanation\x12\"\n" +
+	"\rclose_at_unix\x18\t \x01(\x03R\vcloseAtUnix\x12#\n" +
+	"\rallow_retract\x18\n" +
+	" \x01(\bR\fallowRetract\x127\n" +
+	"\x18hide_results_until_close\x18\v \x01(\bR\x15hideResultsUntilClose\x12'\n" +
+	"\x0fshuffle_options\x18\f \x01(\bR\x0eshuffleOptions\x12\x14\n" +
+	"\x05title\x18\r \x01(\tR\x05title\x12-\n" +
+	"\x13reply_to_message_id\x18\x0e \x01(\tR\x10replyToMessageId\"\xae\x01\n" +
+	"\x16PluginSendPollResponse\x12\x18\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\x12*\n" +
+	"\x11remote_message_id\x18\x02 \x01(\tR\x0fremoteMessageId\x12)\n" +
+	"\x04poll\x18\x03 \x01(\v2\x15.conduit.v1.ProtoPollR\x04poll\x12#\n" +
+	"\rerror_message\x18\x04 \x01(\tR\ferrorMessage\"j\n" +
+	"\x16PluginClosePollRequest\x12$\n" +
+	"\x0eremote_chat_id\x18\x01 \x01(\tR\fremoteChatId\x12*\n" +
+	"\x11remote_message_id\x18\x02 \x01(\tR\x0fremoteMessageId\"\x83\x01\n" +
+	"\x17PluginClosePollResponse\x12\x18\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\x12)\n" +
+	"\x04poll\x18\x02 \x01(\v2\x15.conduit.v1.ProtoPollR\x04poll\x12#\n" +
+	"\rerror_message\x18\x03 \x01(\tR\ferrorMessage\"\xb9\x01\n" +
+	"\x1aPluginGetPollVotersRequest\x12$\n" +
+	"\x0eremote_chat_id\x18\x01 \x01(\tR\fremoteChatId\x12*\n" +
+	"\x11remote_message_id\x18\x02 \x01(\tR\x0fremoteMessageId\x12\x1b\n" +
+	"\toption_id\x18\x03 \x01(\tR\boptionId\x12\x14\n" +
+	"\x05limit\x18\x04 \x01(\x05R\x05limit\x12\x16\n" +
+	"\x06offset\x18\x05 \x01(\x05R\x06offset\"\xa6\x01\n" +
+	"\x1bPluginGetPollVotersResponse\x12\x18\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\x12-\n" +
+	"\x06voters\x18\x02 \x03(\v2\x15.conduit.v1.PollVoterR\x06voters\x12\x19\n" +
+	"\bhas_more\x18\x03 \x01(\bR\ahasMore\x12#\n" +
+	"\rerror_message\x18\x04 \x01(\tR\ferrorMessage\"q\n" +
 	"\x12ClickButtonRequest\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x01 \x01(\tR\tmessageId\x12\x1b\n" +
@@ -10388,7 +11558,7 @@ const file_conduit_proto_rawDesc = "" +
 	"\x15GROUP_ADMIN_OP_REMOVE\x10\x02\x12\x1a\n" +
 	"\x16GROUP_ADMIN_OP_PROMOTE\x10\x03\x12\x19\n" +
 	"\x15GROUP_ADMIN_OP_DEMOTE\x10\x04\x12\x18\n" +
-	"\x14GROUP_ADMIN_OP_LEAVE\x10\x052\xdf\x1d\n" +
+	"\x14GROUP_ADMIN_OP_LEAVE\x10\x052\xc6\x1f\n" +
 	"\x0eConduitService\x12N\n" +
 	"\vSendMessage\x12\x1e.conduit.v1.SendMessageRequest\x1a\x1f.conduit.v1.SendMessageResponse\x12L\n" +
 	"\fStreamEvents\x12\x1f.conduit.v1.StreamEventsRequest\x1a\x19.conduit.v1.EventEnvelope0\x01\x12`\n" +
@@ -10422,7 +11592,10 @@ const file_conduit_proto_rawDesc = "" +
 	"\x0eUpdateSettings\x12!.conduit.v1.UpdateSettingsRequest\x1a\".conduit.v1.UpdateSettingsResponse\x12H\n" +
 	"\tGetStatus\x12\x1c.conduit.v1.GetStatusRequest\x1a\x1d.conduit.v1.GetStatusResponse\x12Q\n" +
 	"\fSendReaction\x12\x1f.conduit.v1.SendReactionRequest\x1a .conduit.v1.SendReactionResponse\x12E\n" +
-	"\bSendVote\x12\x1b.conduit.v1.SendVoteRequest\x1a\x1c.conduit.v1.SendVoteResponse\x12N\n" +
+	"\bSendVote\x12\x1b.conduit.v1.SendVoteRequest\x1a\x1c.conduit.v1.SendVoteResponse\x12E\n" +
+	"\bSendPoll\x12\x1b.conduit.v1.SendPollRequest\x1a\x1c.conduit.v1.SendPollResponse\x12H\n" +
+	"\tClosePoll\x12\x1c.conduit.v1.ClosePollRequest\x1a\x1d.conduit.v1.ClosePollResponse\x12T\n" +
+	"\rGetPollVoters\x12 .conduit.v1.GetPollVotersRequest\x1a!.conduit.v1.GetPollVotersResponse\x12N\n" +
 	"\vClickButton\x12\x1e.conduit.v1.ClickButtonRequest\x1a\x1f.conduit.v1.ClickButtonResponse\x12N\n" +
 	"\vEditMessage\x12\x1e.conduit.v1.EditMessageRequest\x1a\x1f.conduit.v1.EditMessageResponse\x12T\n" +
 	"\rDeleteMessage\x12 .conduit.v1.DeleteMessageRequest\x1a!.conduit.v1.DeleteMessageResponse\x12K\n" +
@@ -10435,7 +11608,7 @@ const file_conduit_proto_rawDesc = "" +
 	"\x12SetGroupMemberRole\x12%.conduit.v1.SetGroupMemberRoleRequest\x1a*.conduit.v1.GetConversationDetailsResponse\x12W\n" +
 	"\n" +
 	"LeaveGroup\x12\x1d.conduit.v1.LeaveGroupRequest\x1a*.conduit.v1.GetConversationDetailsResponse\x12Z\n" +
-	"\x0fSearchDirectory\x12\".conduit.v1.SearchDirectoryRequest\x1a#.conduit.v1.SearchDirectoryResponse2\xbb\f\n" +
+	"\x0fSearchDirectory\x12\".conduit.v1.SearchDirectoryRequest\x1a#.conduit.v1.SearchDirectoryResponse2\xc6\x0e\n" +
 	"\rPluginService\x12B\n" +
 	"\aConnect\x12\x1a.conduit.v1.ConnectRequest\x1a\x1b.conduit.v1.ConnectResponse\x12K\n" +
 	"\n" +
@@ -10446,7 +11619,10 @@ const file_conduit_proto_rawDesc = "" +
 	"\fSyncContacts\x12\x1f.conduit.v1.SyncContactsRequest\x1a&.conduit.v1.PluginSyncContactsResponse\x12Z\n" +
 	"\fGetGroupInfo\x12%.conduit.v1.PluginGetGroupInfoRequest\x1a#.conduit.v1.PluginGroupInfoResponse\x12U\n" +
 	"\fSendReaction\x12!.conduit.v1.PluginReactionRequest\x1a\".conduit.v1.PluginReactionResponse\x12I\n" +
-	"\bSendVote\x12\x1d.conduit.v1.PluginVoteRequest\x1a\x1e.conduit.v1.PluginVoteResponse\x12Z\n" +
+	"\bSendVote\x12\x1d.conduit.v1.PluginVoteRequest\x1a\x1e.conduit.v1.PluginVoteResponse\x12Q\n" +
+	"\bSendPoll\x12!.conduit.v1.PluginSendPollRequest\x1a\".conduit.v1.PluginSendPollResponse\x12T\n" +
+	"\tClosePoll\x12\".conduit.v1.PluginClosePollRequest\x1a#.conduit.v1.PluginClosePollResponse\x12`\n" +
+	"\rGetPollVoters\x12&.conduit.v1.PluginGetPollVotersRequest\x1a'.conduit.v1.PluginGetPollVotersResponse\x12Z\n" +
 	"\vClickButton\x12$.conduit.v1.PluginClickButtonRequest\x1a%.conduit.v1.PluginClickButtonResponse\x12Z\n" +
 	"\vEditMessage\x12$.conduit.v1.PluginEditMessageRequest\x1a%.conduit.v1.PluginEditMessageResponse\x12`\n" +
 	"\rDeleteMessage\x12&.conduit.v1.PluginDeleteMessageRequest\x1a'.conduit.v1.PluginDeleteMessageResponse\x12W\n" +
@@ -10472,7 +11648,7 @@ func file_conduit_proto_rawDescGZIP() []byte {
 }
 
 var file_conduit_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_conduit_proto_msgTypes = make([]protoimpl.MessageInfo, 146)
+var file_conduit_proto_msgTypes = make([]protoimpl.MessageInfo, 159)
 var file_conduit_proto_goTypes = []any{
 	(CredentialFieldKind)(0),               // 0: conduit.v1.CredentialFieldKind
 	(LoginFlow)(0),                         // 1: conduit.v1.LoginFlow
@@ -10580,50 +11756,63 @@ var file_conduit_proto_goTypes = []any{
 	(*SendVoteResponse)(nil),               // 103: conduit.v1.SendVoteResponse
 	(*PluginVoteRequest)(nil),              // 104: conduit.v1.PluginVoteRequest
 	(*PluginVoteResponse)(nil),             // 105: conduit.v1.PluginVoteResponse
-	(*ClickButtonRequest)(nil),             // 106: conduit.v1.ClickButtonRequest
-	(*ClickButtonResponse)(nil),            // 107: conduit.v1.ClickButtonResponse
-	(*PluginClickButtonRequest)(nil),       // 108: conduit.v1.PluginClickButtonRequest
-	(*PluginClickButtonResponse)(nil),      // 109: conduit.v1.PluginClickButtonResponse
-	(*EditMessageRequest)(nil),             // 110: conduit.v1.EditMessageRequest
-	(*EditMessageResponse)(nil),            // 111: conduit.v1.EditMessageResponse
-	(*DeleteMessageRequest)(nil),           // 112: conduit.v1.DeleteMessageRequest
-	(*DeleteMessageResponse)(nil),          // 113: conduit.v1.DeleteMessageResponse
-	(*PinMessageRequest)(nil),              // 114: conduit.v1.PinMessageRequest
-	(*PinMessageResponse)(nil),             // 115: conduit.v1.PinMessageResponse
-	(*PluginEditMessageRequest)(nil),       // 116: conduit.v1.PluginEditMessageRequest
-	(*PluginEditMessageResponse)(nil),      // 117: conduit.v1.PluginEditMessageResponse
-	(*PluginDeleteMessageRequest)(nil),     // 118: conduit.v1.PluginDeleteMessageRequest
-	(*PluginDeleteMessageResponse)(nil),    // 119: conduit.v1.PluginDeleteMessageResponse
-	(*PluginPinMessageRequest)(nil),        // 120: conduit.v1.PluginPinMessageRequest
-	(*PluginPinMessageResponse)(nil),       // 121: conduit.v1.PluginPinMessageResponse
-	(*MarkConversationReadRequest)(nil),    // 122: conduit.v1.MarkConversationReadRequest
-	(*MarkConversationReadResponse)(nil),   // 123: conduit.v1.MarkConversationReadResponse
-	(*PluginMarkReadRequest)(nil),          // 124: conduit.v1.PluginMarkReadRequest
-	(*PluginMarkReadResponse)(nil),         // 125: conduit.v1.PluginMarkReadResponse
-	(*DownloadAttachmentRequest)(nil),      // 126: conduit.v1.DownloadAttachmentRequest
-	(*DownloadAttachmentResponse)(nil),     // 127: conduit.v1.DownloadAttachmentResponse
-	(*PluginDownloadMediaRequest)(nil),     // 128: conduit.v1.PluginDownloadMediaRequest
-	(*PluginDownloadMediaResponse)(nil),    // 129: conduit.v1.PluginDownloadMediaResponse
-	(*GroupParticipant)(nil),               // 130: conduit.v1.GroupParticipant
-	(*GetConversationDetailsRequest)(nil),  // 131: conduit.v1.GetConversationDetailsRequest
-	(*GetConversationDetailsResponse)(nil), // 132: conduit.v1.GetConversationDetailsResponse
-	(*PluginGroupParticipant)(nil),         // 133: conduit.v1.PluginGroupParticipant
-	(*PluginGetGroupInfoRequest)(nil),      // 134: conduit.v1.PluginGetGroupInfoRequest
-	(*PluginGroupInfoResponse)(nil),        // 135: conduit.v1.PluginGroupInfoResponse
-	(*PluginGroupAdminRequest)(nil),        // 136: conduit.v1.PluginGroupAdminRequest
-	(*PluginGroupAdminResponse)(nil),       // 137: conduit.v1.PluginGroupAdminResponse
-	(*PluginDirectoryEntry)(nil),           // 138: conduit.v1.PluginDirectoryEntry
-	(*PluginSearchDirectoryRequest)(nil),   // 139: conduit.v1.PluginSearchDirectoryRequest
-	(*PluginSearchDirectoryResponse)(nil),  // 140: conduit.v1.PluginSearchDirectoryResponse
-	(*AddGroupMemberRequest)(nil),          // 141: conduit.v1.AddGroupMemberRequest
-	(*RemoveGroupMemberRequest)(nil),       // 142: conduit.v1.RemoveGroupMemberRequest
-	(*SetGroupMemberRoleRequest)(nil),      // 143: conduit.v1.SetGroupMemberRoleRequest
-	(*LeaveGroupRequest)(nil),              // 144: conduit.v1.LeaveGroupRequest
-	(*DirectoryEntry)(nil),                 // 145: conduit.v1.DirectoryEntry
-	(*SearchDirectoryRequest)(nil),         // 146: conduit.v1.SearchDirectoryRequest
-	(*SearchDirectoryResponse)(nil),        // 147: conduit.v1.SearchDirectoryResponse
-	nil,                                    // 148: conduit.v1.GetStatusResponse.ChannelStatusesEntry
-	nil,                                    // 149: conduit.v1.ProviderCredentials.ValuesEntry
+	(*SendPollRequest)(nil),                // 106: conduit.v1.SendPollRequest
+	(*SendPollResponse)(nil),               // 107: conduit.v1.SendPollResponse
+	(*ClosePollRequest)(nil),               // 108: conduit.v1.ClosePollRequest
+	(*ClosePollResponse)(nil),              // 109: conduit.v1.ClosePollResponse
+	(*GetPollVotersRequest)(nil),           // 110: conduit.v1.GetPollVotersRequest
+	(*PollVoter)(nil),                      // 111: conduit.v1.PollVoter
+	(*GetPollVotersResponse)(nil),          // 112: conduit.v1.GetPollVotersResponse
+	(*PluginSendPollRequest)(nil),          // 113: conduit.v1.PluginSendPollRequest
+	(*PluginSendPollResponse)(nil),         // 114: conduit.v1.PluginSendPollResponse
+	(*PluginClosePollRequest)(nil),         // 115: conduit.v1.PluginClosePollRequest
+	(*PluginClosePollResponse)(nil),        // 116: conduit.v1.PluginClosePollResponse
+	(*PluginGetPollVotersRequest)(nil),     // 117: conduit.v1.PluginGetPollVotersRequest
+	(*PluginGetPollVotersResponse)(nil),    // 118: conduit.v1.PluginGetPollVotersResponse
+	(*ClickButtonRequest)(nil),             // 119: conduit.v1.ClickButtonRequest
+	(*ClickButtonResponse)(nil),            // 120: conduit.v1.ClickButtonResponse
+	(*PluginClickButtonRequest)(nil),       // 121: conduit.v1.PluginClickButtonRequest
+	(*PluginClickButtonResponse)(nil),      // 122: conduit.v1.PluginClickButtonResponse
+	(*EditMessageRequest)(nil),             // 123: conduit.v1.EditMessageRequest
+	(*EditMessageResponse)(nil),            // 124: conduit.v1.EditMessageResponse
+	(*DeleteMessageRequest)(nil),           // 125: conduit.v1.DeleteMessageRequest
+	(*DeleteMessageResponse)(nil),          // 126: conduit.v1.DeleteMessageResponse
+	(*PinMessageRequest)(nil),              // 127: conduit.v1.PinMessageRequest
+	(*PinMessageResponse)(nil),             // 128: conduit.v1.PinMessageResponse
+	(*PluginEditMessageRequest)(nil),       // 129: conduit.v1.PluginEditMessageRequest
+	(*PluginEditMessageResponse)(nil),      // 130: conduit.v1.PluginEditMessageResponse
+	(*PluginDeleteMessageRequest)(nil),     // 131: conduit.v1.PluginDeleteMessageRequest
+	(*PluginDeleteMessageResponse)(nil),    // 132: conduit.v1.PluginDeleteMessageResponse
+	(*PluginPinMessageRequest)(nil),        // 133: conduit.v1.PluginPinMessageRequest
+	(*PluginPinMessageResponse)(nil),       // 134: conduit.v1.PluginPinMessageResponse
+	(*MarkConversationReadRequest)(nil),    // 135: conduit.v1.MarkConversationReadRequest
+	(*MarkConversationReadResponse)(nil),   // 136: conduit.v1.MarkConversationReadResponse
+	(*PluginMarkReadRequest)(nil),          // 137: conduit.v1.PluginMarkReadRequest
+	(*PluginMarkReadResponse)(nil),         // 138: conduit.v1.PluginMarkReadResponse
+	(*DownloadAttachmentRequest)(nil),      // 139: conduit.v1.DownloadAttachmentRequest
+	(*DownloadAttachmentResponse)(nil),     // 140: conduit.v1.DownloadAttachmentResponse
+	(*PluginDownloadMediaRequest)(nil),     // 141: conduit.v1.PluginDownloadMediaRequest
+	(*PluginDownloadMediaResponse)(nil),    // 142: conduit.v1.PluginDownloadMediaResponse
+	(*GroupParticipant)(nil),               // 143: conduit.v1.GroupParticipant
+	(*GetConversationDetailsRequest)(nil),  // 144: conduit.v1.GetConversationDetailsRequest
+	(*GetConversationDetailsResponse)(nil), // 145: conduit.v1.GetConversationDetailsResponse
+	(*PluginGroupParticipant)(nil),         // 146: conduit.v1.PluginGroupParticipant
+	(*PluginGetGroupInfoRequest)(nil),      // 147: conduit.v1.PluginGetGroupInfoRequest
+	(*PluginGroupInfoResponse)(nil),        // 148: conduit.v1.PluginGroupInfoResponse
+	(*PluginGroupAdminRequest)(nil),        // 149: conduit.v1.PluginGroupAdminRequest
+	(*PluginGroupAdminResponse)(nil),       // 150: conduit.v1.PluginGroupAdminResponse
+	(*PluginDirectoryEntry)(nil),           // 151: conduit.v1.PluginDirectoryEntry
+	(*PluginSearchDirectoryRequest)(nil),   // 152: conduit.v1.PluginSearchDirectoryRequest
+	(*PluginSearchDirectoryResponse)(nil),  // 153: conduit.v1.PluginSearchDirectoryResponse
+	(*AddGroupMemberRequest)(nil),          // 154: conduit.v1.AddGroupMemberRequest
+	(*RemoveGroupMemberRequest)(nil),       // 155: conduit.v1.RemoveGroupMemberRequest
+	(*SetGroupMemberRoleRequest)(nil),      // 156: conduit.v1.SetGroupMemberRoleRequest
+	(*LeaveGroupRequest)(nil),              // 157: conduit.v1.LeaveGroupRequest
+	(*DirectoryEntry)(nil),                 // 158: conduit.v1.DirectoryEntry
+	(*SearchDirectoryRequest)(nil),         // 159: conduit.v1.SearchDirectoryRequest
+	(*SearchDirectoryResponse)(nil),        // 160: conduit.v1.SearchDirectoryResponse
+	nil,                                    // 161: conduit.v1.GetStatusResponse.ChannelStatusesEntry
+	nil,                                    // 162: conduit.v1.ProviderCredentials.ValuesEntry
 }
 var file_conduit_proto_depIdxs = []int32{
 	0,   // 0: conduit.v1.CredentialField.kind:type_name -> conduit.v1.CredentialFieldKind
@@ -10661,8 +11850,8 @@ var file_conduit_proto_depIdxs = []int32{
 	7,   // 32: conduit.v1.FindContactsByIdentityResponse.contacts:type_name -> conduit.v1.ProtoContact
 	49,  // 33: conduit.v1.PluginSyncContactsResponse.contacts:type_name -> conduit.v1.PluginContact
 	9,   // 34: conduit.v1.StartChatResponse.conversation:type_name -> conduit.v1.ProtoConversation
-	148, // 35: conduit.v1.GetStatusResponse.channel_statuses:type_name -> conduit.v1.GetStatusResponse.ChannelStatusesEntry
-	149, // 36: conduit.v1.ProviderCredentials.values:type_name -> conduit.v1.ProviderCredentials.ValuesEntry
+	161, // 35: conduit.v1.GetStatusResponse.channel_statuses:type_name -> conduit.v1.GetStatusResponse.ChannelStatusesEntry
+	162, // 36: conduit.v1.ProviderCredentials.values:type_name -> conduit.v1.ProviderCredentials.ValuesEntry
 	55,  // 37: conduit.v1.ConnectRequest.credentials:type_name -> conduit.v1.ProviderCredentials
 	19,  // 38: conduit.v1.OutgoingMessageRequest.attachments:type_name -> conduit.v1.OutgoingAttachment
 	10,  // 39: conduit.v1.PluginEvent.attachments:type_name -> conduit.v1.ProtoAttachment
@@ -10686,142 +11875,160 @@ var file_conduit_proto_depIdxs = []int32{
 	93,  // 57: conduit.v1.UpdateSettingsResponse.settings:type_name -> conduit.v1.AppSettings
 	11,  // 58: conduit.v1.SendReactionResponse.reactions:type_name -> conduit.v1.ProtoReaction
 	13,  // 59: conduit.v1.SendVoteResponse.poll:type_name -> conduit.v1.ProtoPoll
-	18,  // 60: conduit.v1.EditMessageResponse.message:type_name -> conduit.v1.ProtoMessage
-	10,  // 61: conduit.v1.DownloadAttachmentResponse.attachment:type_name -> conduit.v1.ProtoAttachment
-	9,   // 62: conduit.v1.GetConversationDetailsResponse.conversation:type_name -> conduit.v1.ProtoConversation
-	130, // 63: conduit.v1.GetConversationDetailsResponse.participants:type_name -> conduit.v1.GroupParticipant
-	133, // 64: conduit.v1.PluginGroupInfoResponse.participants:type_name -> conduit.v1.PluginGroupParticipant
-	3,   // 65: conduit.v1.PluginGroupAdminRequest.op:type_name -> conduit.v1.GroupAdminOp
-	133, // 66: conduit.v1.PluginGroupAdminResponse.participants:type_name -> conduit.v1.PluginGroupParticipant
-	138, // 67: conduit.v1.PluginSearchDirectoryResponse.entries:type_name -> conduit.v1.PluginDirectoryEntry
-	145, // 68: conduit.v1.SearchDirectoryResponse.entries:type_name -> conduit.v1.DirectoryEntry
-	20,  // 69: conduit.v1.ConduitService.SendMessage:input_type -> conduit.v1.SendMessageRequest
-	22,  // 70: conduit.v1.ConduitService.StreamEvents:input_type -> conduit.v1.StreamEventsRequest
-	29,  // 71: conduit.v1.ConduitService.ListConversations:input_type -> conduit.v1.ListConversationsRequest
-	131, // 72: conduit.v1.ConduitService.GetConversationDetails:input_type -> conduit.v1.GetConversationDetailsRequest
-	31,  // 73: conduit.v1.ConduitService.GetMessages:input_type -> conduit.v1.GetMessagesRequest
-	33,  // 74: conduit.v1.ConduitService.GetPinnedMessages:input_type -> conduit.v1.GetPinnedMessagesRequest
-	35,  // 75: conduit.v1.ConduitService.SearchMessages:input_type -> conduit.v1.SearchMessagesRequest
-	37,  // 76: conduit.v1.ConduitService.ListContacts:input_type -> conduit.v1.ListContactsRequest
-	39,  // 77: conduit.v1.ConduitService.MergeContacts:input_type -> conduit.v1.MergeContactsRequest
-	41,  // 78: conduit.v1.ConduitService.SplitChannel:input_type -> conduit.v1.SplitChannelRequest
-	47,  // 79: conduit.v1.ConduitService.SyncContacts:input_type -> conduit.v1.SyncContactsRequest
-	51,  // 80: conduit.v1.ConduitService.StartChat:input_type -> conduit.v1.StartChatRequest
-	25,  // 81: conduit.v1.ConduitService.RenameContact:input_type -> conduit.v1.RenameContactRequest
-	43,  // 82: conduit.v1.ConduitService.SetContactIdentity:input_type -> conduit.v1.SetContactIdentityRequest
-	45,  // 83: conduit.v1.ConduitService.FindContactsByIdentity:input_type -> conduit.v1.FindContactsByIdentityRequest
-	67,  // 84: conduit.v1.ConduitService.ListAccounts:input_type -> conduit.v1.ListAccountsRequest
-	69,  // 85: conduit.v1.ConduitService.AddAccount:input_type -> conduit.v1.AddAccountRequest
-	71,  // 86: conduit.v1.ConduitService.RemoveAccount:input_type -> conduit.v1.RemoveAccountRequest
-	73,  // 87: conduit.v1.ConduitService.ConnectAccount:input_type -> conduit.v1.ConnectAccountRequest
-	75,  // 88: conduit.v1.ConduitService.DisconnectAccount:input_type -> conduit.v1.DisconnectAccountRequest
-	78,  // 89: conduit.v1.ConduitService.ListPlugins:input_type -> conduit.v1.ListPluginsRequest
-	80,  // 90: conduit.v1.ConduitService.InstallPlugin:input_type -> conduit.v1.InstallPluginRequest
-	82,  // 91: conduit.v1.ConduitService.TogglePlugin:input_type -> conduit.v1.TogglePluginRequest
-	84,  // 92: conduit.v1.ConduitService.UninstallPlugin:input_type -> conduit.v1.UninstallPluginRequest
-	86,  // 93: conduit.v1.ConduitService.UpdatePlugin:input_type -> conduit.v1.UpdatePluginRequest
-	89,  // 94: conduit.v1.ConduitService.CheckUpdates:input_type -> conduit.v1.CheckUpdatesRequest
-	91,  // 95: conduit.v1.ConduitService.MarkPluginsSeen:input_type -> conduit.v1.MarkPluginsSeenRequest
-	94,  // 96: conduit.v1.ConduitService.GetSettings:input_type -> conduit.v1.GetSettingsRequest
-	96,  // 97: conduit.v1.ConduitService.UpdateSettings:input_type -> conduit.v1.UpdateSettingsRequest
-	53,  // 98: conduit.v1.ConduitService.GetStatus:input_type -> conduit.v1.GetStatusRequest
-	98,  // 99: conduit.v1.ConduitService.SendReaction:input_type -> conduit.v1.SendReactionRequest
-	102, // 100: conduit.v1.ConduitService.SendVote:input_type -> conduit.v1.SendVoteRequest
-	106, // 101: conduit.v1.ConduitService.ClickButton:input_type -> conduit.v1.ClickButtonRequest
-	110, // 102: conduit.v1.ConduitService.EditMessage:input_type -> conduit.v1.EditMessageRequest
-	112, // 103: conduit.v1.ConduitService.DeleteMessage:input_type -> conduit.v1.DeleteMessageRequest
-	114, // 104: conduit.v1.ConduitService.PinMessage:input_type -> conduit.v1.PinMessageRequest
-	122, // 105: conduit.v1.ConduitService.MarkConversationRead:input_type -> conduit.v1.MarkConversationReadRequest
-	126, // 106: conduit.v1.ConduitService.DownloadAttachment:input_type -> conduit.v1.DownloadAttachmentRequest
-	141, // 107: conduit.v1.ConduitService.AddGroupMember:input_type -> conduit.v1.AddGroupMemberRequest
-	142, // 108: conduit.v1.ConduitService.RemoveGroupMember:input_type -> conduit.v1.RemoveGroupMemberRequest
-	143, // 109: conduit.v1.ConduitService.SetGroupMemberRole:input_type -> conduit.v1.SetGroupMemberRoleRequest
-	144, // 110: conduit.v1.ConduitService.LeaveGroup:input_type -> conduit.v1.LeaveGroupRequest
-	146, // 111: conduit.v1.ConduitService.SearchDirectory:input_type -> conduit.v1.SearchDirectoryRequest
-	56,  // 112: conduit.v1.PluginService.Connect:input_type -> conduit.v1.ConnectRequest
-	58,  // 113: conduit.v1.PluginService.Disconnect:input_type -> conduit.v1.DisconnectRequest
-	60,  // 114: conduit.v1.PluginService.SendOutgoingMessage:input_type -> conduit.v1.OutgoingMessageRequest
-	64,  // 115: conduit.v1.PluginService.StreamIncomingEvents:input_type -> conduit.v1.PluginStreamRequest
-	62,  // 116: conduit.v1.PluginService.SyncChatHistory:input_type -> conduit.v1.SyncChatHistoryRequest
-	47,  // 117: conduit.v1.PluginService.SyncContacts:input_type -> conduit.v1.SyncContactsRequest
-	134, // 118: conduit.v1.PluginService.GetGroupInfo:input_type -> conduit.v1.PluginGetGroupInfoRequest
-	100, // 119: conduit.v1.PluginService.SendReaction:input_type -> conduit.v1.PluginReactionRequest
-	104, // 120: conduit.v1.PluginService.SendVote:input_type -> conduit.v1.PluginVoteRequest
-	108, // 121: conduit.v1.PluginService.ClickButton:input_type -> conduit.v1.PluginClickButtonRequest
-	116, // 122: conduit.v1.PluginService.EditMessage:input_type -> conduit.v1.PluginEditMessageRequest
-	118, // 123: conduit.v1.PluginService.DeleteMessage:input_type -> conduit.v1.PluginDeleteMessageRequest
-	120, // 124: conduit.v1.PluginService.PinMessage:input_type -> conduit.v1.PluginPinMessageRequest
-	124, // 125: conduit.v1.PluginService.MarkRead:input_type -> conduit.v1.PluginMarkReadRequest
-	128, // 126: conduit.v1.PluginService.DownloadMedia:input_type -> conduit.v1.PluginDownloadMediaRequest
-	4,   // 127: conduit.v1.PluginService.GetManifest:input_type -> conduit.v1.GetManifestRequest
-	136, // 128: conduit.v1.PluginService.GroupAdmin:input_type -> conduit.v1.PluginGroupAdminRequest
-	139, // 129: conduit.v1.PluginService.SearchDirectory:input_type -> conduit.v1.PluginSearchDirectoryRequest
-	21,  // 130: conduit.v1.ConduitService.SendMessage:output_type -> conduit.v1.SendMessageResponse
-	23,  // 131: conduit.v1.ConduitService.StreamEvents:output_type -> conduit.v1.EventEnvelope
-	30,  // 132: conduit.v1.ConduitService.ListConversations:output_type -> conduit.v1.ListConversationsResponse
-	132, // 133: conduit.v1.ConduitService.GetConversationDetails:output_type -> conduit.v1.GetConversationDetailsResponse
-	32,  // 134: conduit.v1.ConduitService.GetMessages:output_type -> conduit.v1.GetMessagesResponse
-	34,  // 135: conduit.v1.ConduitService.GetPinnedMessages:output_type -> conduit.v1.GetPinnedMessagesResponse
-	36,  // 136: conduit.v1.ConduitService.SearchMessages:output_type -> conduit.v1.SearchMessagesResponse
-	38,  // 137: conduit.v1.ConduitService.ListContacts:output_type -> conduit.v1.ListContactsResponse
-	40,  // 138: conduit.v1.ConduitService.MergeContacts:output_type -> conduit.v1.MergeContactsResponse
-	42,  // 139: conduit.v1.ConduitService.SplitChannel:output_type -> conduit.v1.SplitChannelResponse
-	48,  // 140: conduit.v1.ConduitService.SyncContacts:output_type -> conduit.v1.SyncContactsResponse
-	52,  // 141: conduit.v1.ConduitService.StartChat:output_type -> conduit.v1.StartChatResponse
-	26,  // 142: conduit.v1.ConduitService.RenameContact:output_type -> conduit.v1.RenameContactResponse
-	44,  // 143: conduit.v1.ConduitService.SetContactIdentity:output_type -> conduit.v1.SetContactIdentityResponse
-	46,  // 144: conduit.v1.ConduitService.FindContactsByIdentity:output_type -> conduit.v1.FindContactsByIdentityResponse
-	68,  // 145: conduit.v1.ConduitService.ListAccounts:output_type -> conduit.v1.ListAccountsResponse
-	70,  // 146: conduit.v1.ConduitService.AddAccount:output_type -> conduit.v1.AddAccountResponse
-	72,  // 147: conduit.v1.ConduitService.RemoveAccount:output_type -> conduit.v1.RemoveAccountResponse
-	74,  // 148: conduit.v1.ConduitService.ConnectAccount:output_type -> conduit.v1.ConnectAccountResponse
-	76,  // 149: conduit.v1.ConduitService.DisconnectAccount:output_type -> conduit.v1.DisconnectAccountResponse
-	79,  // 150: conduit.v1.ConduitService.ListPlugins:output_type -> conduit.v1.ListPluginsResponse
-	81,  // 151: conduit.v1.ConduitService.InstallPlugin:output_type -> conduit.v1.InstallPluginResponse
-	83,  // 152: conduit.v1.ConduitService.TogglePlugin:output_type -> conduit.v1.TogglePluginResponse
-	85,  // 153: conduit.v1.ConduitService.UninstallPlugin:output_type -> conduit.v1.UninstallPluginResponse
-	88,  // 154: conduit.v1.ConduitService.UpdatePlugin:output_type -> conduit.v1.UpdatePluginResponse
-	90,  // 155: conduit.v1.ConduitService.CheckUpdates:output_type -> conduit.v1.CheckUpdatesResponse
-	92,  // 156: conduit.v1.ConduitService.MarkPluginsSeen:output_type -> conduit.v1.MarkPluginsSeenResponse
-	95,  // 157: conduit.v1.ConduitService.GetSettings:output_type -> conduit.v1.GetSettingsResponse
-	97,  // 158: conduit.v1.ConduitService.UpdateSettings:output_type -> conduit.v1.UpdateSettingsResponse
-	54,  // 159: conduit.v1.ConduitService.GetStatus:output_type -> conduit.v1.GetStatusResponse
-	99,  // 160: conduit.v1.ConduitService.SendReaction:output_type -> conduit.v1.SendReactionResponse
-	103, // 161: conduit.v1.ConduitService.SendVote:output_type -> conduit.v1.SendVoteResponse
-	107, // 162: conduit.v1.ConduitService.ClickButton:output_type -> conduit.v1.ClickButtonResponse
-	111, // 163: conduit.v1.ConduitService.EditMessage:output_type -> conduit.v1.EditMessageResponse
-	113, // 164: conduit.v1.ConduitService.DeleteMessage:output_type -> conduit.v1.DeleteMessageResponse
-	115, // 165: conduit.v1.ConduitService.PinMessage:output_type -> conduit.v1.PinMessageResponse
-	123, // 166: conduit.v1.ConduitService.MarkConversationRead:output_type -> conduit.v1.MarkConversationReadResponse
-	127, // 167: conduit.v1.ConduitService.DownloadAttachment:output_type -> conduit.v1.DownloadAttachmentResponse
-	132, // 168: conduit.v1.ConduitService.AddGroupMember:output_type -> conduit.v1.GetConversationDetailsResponse
-	132, // 169: conduit.v1.ConduitService.RemoveGroupMember:output_type -> conduit.v1.GetConversationDetailsResponse
-	132, // 170: conduit.v1.ConduitService.SetGroupMemberRole:output_type -> conduit.v1.GetConversationDetailsResponse
-	132, // 171: conduit.v1.ConduitService.LeaveGroup:output_type -> conduit.v1.GetConversationDetailsResponse
-	147, // 172: conduit.v1.ConduitService.SearchDirectory:output_type -> conduit.v1.SearchDirectoryResponse
-	57,  // 173: conduit.v1.PluginService.Connect:output_type -> conduit.v1.ConnectResponse
-	59,  // 174: conduit.v1.PluginService.Disconnect:output_type -> conduit.v1.DisconnectResponse
-	61,  // 175: conduit.v1.PluginService.SendOutgoingMessage:output_type -> conduit.v1.OutgoingMessageResponse
-	65,  // 176: conduit.v1.PluginService.StreamIncomingEvents:output_type -> conduit.v1.PluginEvent
-	63,  // 177: conduit.v1.PluginService.SyncChatHistory:output_type -> conduit.v1.SyncChatHistoryResponse
-	50,  // 178: conduit.v1.PluginService.SyncContacts:output_type -> conduit.v1.PluginSyncContactsResponse
-	135, // 179: conduit.v1.PluginService.GetGroupInfo:output_type -> conduit.v1.PluginGroupInfoResponse
-	101, // 180: conduit.v1.PluginService.SendReaction:output_type -> conduit.v1.PluginReactionResponse
-	105, // 181: conduit.v1.PluginService.SendVote:output_type -> conduit.v1.PluginVoteResponse
-	109, // 182: conduit.v1.PluginService.ClickButton:output_type -> conduit.v1.PluginClickButtonResponse
-	117, // 183: conduit.v1.PluginService.EditMessage:output_type -> conduit.v1.PluginEditMessageResponse
-	119, // 184: conduit.v1.PluginService.DeleteMessage:output_type -> conduit.v1.PluginDeleteMessageResponse
-	121, // 185: conduit.v1.PluginService.PinMessage:output_type -> conduit.v1.PluginPinMessageResponse
-	125, // 186: conduit.v1.PluginService.MarkRead:output_type -> conduit.v1.PluginMarkReadResponse
-	129, // 187: conduit.v1.PluginService.DownloadMedia:output_type -> conduit.v1.PluginDownloadMediaResponse
-	6,   // 188: conduit.v1.PluginService.GetManifest:output_type -> conduit.v1.PluginManifest
-	137, // 189: conduit.v1.PluginService.GroupAdmin:output_type -> conduit.v1.PluginGroupAdminResponse
-	140, // 190: conduit.v1.PluginService.SearchDirectory:output_type -> conduit.v1.PluginSearchDirectoryResponse
-	130, // [130:191] is the sub-list for method output_type
-	69,  // [69:130] is the sub-list for method input_type
-	69,  // [69:69] is the sub-list for extension type_name
-	69,  // [69:69] is the sub-list for extension extendee
-	0,   // [0:69] is the sub-list for field type_name
+	18,  // 60: conduit.v1.SendPollResponse.message:type_name -> conduit.v1.ProtoMessage
+	13,  // 61: conduit.v1.ClosePollResponse.poll:type_name -> conduit.v1.ProtoPoll
+	111, // 62: conduit.v1.GetPollVotersResponse.voters:type_name -> conduit.v1.PollVoter
+	13,  // 63: conduit.v1.PluginSendPollResponse.poll:type_name -> conduit.v1.ProtoPoll
+	13,  // 64: conduit.v1.PluginClosePollResponse.poll:type_name -> conduit.v1.ProtoPoll
+	111, // 65: conduit.v1.PluginGetPollVotersResponse.voters:type_name -> conduit.v1.PollVoter
+	18,  // 66: conduit.v1.EditMessageResponse.message:type_name -> conduit.v1.ProtoMessage
+	10,  // 67: conduit.v1.DownloadAttachmentResponse.attachment:type_name -> conduit.v1.ProtoAttachment
+	9,   // 68: conduit.v1.GetConversationDetailsResponse.conversation:type_name -> conduit.v1.ProtoConversation
+	143, // 69: conduit.v1.GetConversationDetailsResponse.participants:type_name -> conduit.v1.GroupParticipant
+	146, // 70: conduit.v1.PluginGroupInfoResponse.participants:type_name -> conduit.v1.PluginGroupParticipant
+	3,   // 71: conduit.v1.PluginGroupAdminRequest.op:type_name -> conduit.v1.GroupAdminOp
+	146, // 72: conduit.v1.PluginGroupAdminResponse.participants:type_name -> conduit.v1.PluginGroupParticipant
+	151, // 73: conduit.v1.PluginSearchDirectoryResponse.entries:type_name -> conduit.v1.PluginDirectoryEntry
+	158, // 74: conduit.v1.SearchDirectoryResponse.entries:type_name -> conduit.v1.DirectoryEntry
+	20,  // 75: conduit.v1.ConduitService.SendMessage:input_type -> conduit.v1.SendMessageRequest
+	22,  // 76: conduit.v1.ConduitService.StreamEvents:input_type -> conduit.v1.StreamEventsRequest
+	29,  // 77: conduit.v1.ConduitService.ListConversations:input_type -> conduit.v1.ListConversationsRequest
+	144, // 78: conduit.v1.ConduitService.GetConversationDetails:input_type -> conduit.v1.GetConversationDetailsRequest
+	31,  // 79: conduit.v1.ConduitService.GetMessages:input_type -> conduit.v1.GetMessagesRequest
+	33,  // 80: conduit.v1.ConduitService.GetPinnedMessages:input_type -> conduit.v1.GetPinnedMessagesRequest
+	35,  // 81: conduit.v1.ConduitService.SearchMessages:input_type -> conduit.v1.SearchMessagesRequest
+	37,  // 82: conduit.v1.ConduitService.ListContacts:input_type -> conduit.v1.ListContactsRequest
+	39,  // 83: conduit.v1.ConduitService.MergeContacts:input_type -> conduit.v1.MergeContactsRequest
+	41,  // 84: conduit.v1.ConduitService.SplitChannel:input_type -> conduit.v1.SplitChannelRequest
+	47,  // 85: conduit.v1.ConduitService.SyncContacts:input_type -> conduit.v1.SyncContactsRequest
+	51,  // 86: conduit.v1.ConduitService.StartChat:input_type -> conduit.v1.StartChatRequest
+	25,  // 87: conduit.v1.ConduitService.RenameContact:input_type -> conduit.v1.RenameContactRequest
+	43,  // 88: conduit.v1.ConduitService.SetContactIdentity:input_type -> conduit.v1.SetContactIdentityRequest
+	45,  // 89: conduit.v1.ConduitService.FindContactsByIdentity:input_type -> conduit.v1.FindContactsByIdentityRequest
+	67,  // 90: conduit.v1.ConduitService.ListAccounts:input_type -> conduit.v1.ListAccountsRequest
+	69,  // 91: conduit.v1.ConduitService.AddAccount:input_type -> conduit.v1.AddAccountRequest
+	71,  // 92: conduit.v1.ConduitService.RemoveAccount:input_type -> conduit.v1.RemoveAccountRequest
+	73,  // 93: conduit.v1.ConduitService.ConnectAccount:input_type -> conduit.v1.ConnectAccountRequest
+	75,  // 94: conduit.v1.ConduitService.DisconnectAccount:input_type -> conduit.v1.DisconnectAccountRequest
+	78,  // 95: conduit.v1.ConduitService.ListPlugins:input_type -> conduit.v1.ListPluginsRequest
+	80,  // 96: conduit.v1.ConduitService.InstallPlugin:input_type -> conduit.v1.InstallPluginRequest
+	82,  // 97: conduit.v1.ConduitService.TogglePlugin:input_type -> conduit.v1.TogglePluginRequest
+	84,  // 98: conduit.v1.ConduitService.UninstallPlugin:input_type -> conduit.v1.UninstallPluginRequest
+	86,  // 99: conduit.v1.ConduitService.UpdatePlugin:input_type -> conduit.v1.UpdatePluginRequest
+	89,  // 100: conduit.v1.ConduitService.CheckUpdates:input_type -> conduit.v1.CheckUpdatesRequest
+	91,  // 101: conduit.v1.ConduitService.MarkPluginsSeen:input_type -> conduit.v1.MarkPluginsSeenRequest
+	94,  // 102: conduit.v1.ConduitService.GetSettings:input_type -> conduit.v1.GetSettingsRequest
+	96,  // 103: conduit.v1.ConduitService.UpdateSettings:input_type -> conduit.v1.UpdateSettingsRequest
+	53,  // 104: conduit.v1.ConduitService.GetStatus:input_type -> conduit.v1.GetStatusRequest
+	98,  // 105: conduit.v1.ConduitService.SendReaction:input_type -> conduit.v1.SendReactionRequest
+	102, // 106: conduit.v1.ConduitService.SendVote:input_type -> conduit.v1.SendVoteRequest
+	106, // 107: conduit.v1.ConduitService.SendPoll:input_type -> conduit.v1.SendPollRequest
+	108, // 108: conduit.v1.ConduitService.ClosePoll:input_type -> conduit.v1.ClosePollRequest
+	110, // 109: conduit.v1.ConduitService.GetPollVoters:input_type -> conduit.v1.GetPollVotersRequest
+	119, // 110: conduit.v1.ConduitService.ClickButton:input_type -> conduit.v1.ClickButtonRequest
+	123, // 111: conduit.v1.ConduitService.EditMessage:input_type -> conduit.v1.EditMessageRequest
+	125, // 112: conduit.v1.ConduitService.DeleteMessage:input_type -> conduit.v1.DeleteMessageRequest
+	127, // 113: conduit.v1.ConduitService.PinMessage:input_type -> conduit.v1.PinMessageRequest
+	135, // 114: conduit.v1.ConduitService.MarkConversationRead:input_type -> conduit.v1.MarkConversationReadRequest
+	139, // 115: conduit.v1.ConduitService.DownloadAttachment:input_type -> conduit.v1.DownloadAttachmentRequest
+	154, // 116: conduit.v1.ConduitService.AddGroupMember:input_type -> conduit.v1.AddGroupMemberRequest
+	155, // 117: conduit.v1.ConduitService.RemoveGroupMember:input_type -> conduit.v1.RemoveGroupMemberRequest
+	156, // 118: conduit.v1.ConduitService.SetGroupMemberRole:input_type -> conduit.v1.SetGroupMemberRoleRequest
+	157, // 119: conduit.v1.ConduitService.LeaveGroup:input_type -> conduit.v1.LeaveGroupRequest
+	159, // 120: conduit.v1.ConduitService.SearchDirectory:input_type -> conduit.v1.SearchDirectoryRequest
+	56,  // 121: conduit.v1.PluginService.Connect:input_type -> conduit.v1.ConnectRequest
+	58,  // 122: conduit.v1.PluginService.Disconnect:input_type -> conduit.v1.DisconnectRequest
+	60,  // 123: conduit.v1.PluginService.SendOutgoingMessage:input_type -> conduit.v1.OutgoingMessageRequest
+	64,  // 124: conduit.v1.PluginService.StreamIncomingEvents:input_type -> conduit.v1.PluginStreamRequest
+	62,  // 125: conduit.v1.PluginService.SyncChatHistory:input_type -> conduit.v1.SyncChatHistoryRequest
+	47,  // 126: conduit.v1.PluginService.SyncContacts:input_type -> conduit.v1.SyncContactsRequest
+	147, // 127: conduit.v1.PluginService.GetGroupInfo:input_type -> conduit.v1.PluginGetGroupInfoRequest
+	100, // 128: conduit.v1.PluginService.SendReaction:input_type -> conduit.v1.PluginReactionRequest
+	104, // 129: conduit.v1.PluginService.SendVote:input_type -> conduit.v1.PluginVoteRequest
+	113, // 130: conduit.v1.PluginService.SendPoll:input_type -> conduit.v1.PluginSendPollRequest
+	115, // 131: conduit.v1.PluginService.ClosePoll:input_type -> conduit.v1.PluginClosePollRequest
+	117, // 132: conduit.v1.PluginService.GetPollVoters:input_type -> conduit.v1.PluginGetPollVotersRequest
+	121, // 133: conduit.v1.PluginService.ClickButton:input_type -> conduit.v1.PluginClickButtonRequest
+	129, // 134: conduit.v1.PluginService.EditMessage:input_type -> conduit.v1.PluginEditMessageRequest
+	131, // 135: conduit.v1.PluginService.DeleteMessage:input_type -> conduit.v1.PluginDeleteMessageRequest
+	133, // 136: conduit.v1.PluginService.PinMessage:input_type -> conduit.v1.PluginPinMessageRequest
+	137, // 137: conduit.v1.PluginService.MarkRead:input_type -> conduit.v1.PluginMarkReadRequest
+	141, // 138: conduit.v1.PluginService.DownloadMedia:input_type -> conduit.v1.PluginDownloadMediaRequest
+	4,   // 139: conduit.v1.PluginService.GetManifest:input_type -> conduit.v1.GetManifestRequest
+	149, // 140: conduit.v1.PluginService.GroupAdmin:input_type -> conduit.v1.PluginGroupAdminRequest
+	152, // 141: conduit.v1.PluginService.SearchDirectory:input_type -> conduit.v1.PluginSearchDirectoryRequest
+	21,  // 142: conduit.v1.ConduitService.SendMessage:output_type -> conduit.v1.SendMessageResponse
+	23,  // 143: conduit.v1.ConduitService.StreamEvents:output_type -> conduit.v1.EventEnvelope
+	30,  // 144: conduit.v1.ConduitService.ListConversations:output_type -> conduit.v1.ListConversationsResponse
+	145, // 145: conduit.v1.ConduitService.GetConversationDetails:output_type -> conduit.v1.GetConversationDetailsResponse
+	32,  // 146: conduit.v1.ConduitService.GetMessages:output_type -> conduit.v1.GetMessagesResponse
+	34,  // 147: conduit.v1.ConduitService.GetPinnedMessages:output_type -> conduit.v1.GetPinnedMessagesResponse
+	36,  // 148: conduit.v1.ConduitService.SearchMessages:output_type -> conduit.v1.SearchMessagesResponse
+	38,  // 149: conduit.v1.ConduitService.ListContacts:output_type -> conduit.v1.ListContactsResponse
+	40,  // 150: conduit.v1.ConduitService.MergeContacts:output_type -> conduit.v1.MergeContactsResponse
+	42,  // 151: conduit.v1.ConduitService.SplitChannel:output_type -> conduit.v1.SplitChannelResponse
+	48,  // 152: conduit.v1.ConduitService.SyncContacts:output_type -> conduit.v1.SyncContactsResponse
+	52,  // 153: conduit.v1.ConduitService.StartChat:output_type -> conduit.v1.StartChatResponse
+	26,  // 154: conduit.v1.ConduitService.RenameContact:output_type -> conduit.v1.RenameContactResponse
+	44,  // 155: conduit.v1.ConduitService.SetContactIdentity:output_type -> conduit.v1.SetContactIdentityResponse
+	46,  // 156: conduit.v1.ConduitService.FindContactsByIdentity:output_type -> conduit.v1.FindContactsByIdentityResponse
+	68,  // 157: conduit.v1.ConduitService.ListAccounts:output_type -> conduit.v1.ListAccountsResponse
+	70,  // 158: conduit.v1.ConduitService.AddAccount:output_type -> conduit.v1.AddAccountResponse
+	72,  // 159: conduit.v1.ConduitService.RemoveAccount:output_type -> conduit.v1.RemoveAccountResponse
+	74,  // 160: conduit.v1.ConduitService.ConnectAccount:output_type -> conduit.v1.ConnectAccountResponse
+	76,  // 161: conduit.v1.ConduitService.DisconnectAccount:output_type -> conduit.v1.DisconnectAccountResponse
+	79,  // 162: conduit.v1.ConduitService.ListPlugins:output_type -> conduit.v1.ListPluginsResponse
+	81,  // 163: conduit.v1.ConduitService.InstallPlugin:output_type -> conduit.v1.InstallPluginResponse
+	83,  // 164: conduit.v1.ConduitService.TogglePlugin:output_type -> conduit.v1.TogglePluginResponse
+	85,  // 165: conduit.v1.ConduitService.UninstallPlugin:output_type -> conduit.v1.UninstallPluginResponse
+	88,  // 166: conduit.v1.ConduitService.UpdatePlugin:output_type -> conduit.v1.UpdatePluginResponse
+	90,  // 167: conduit.v1.ConduitService.CheckUpdates:output_type -> conduit.v1.CheckUpdatesResponse
+	92,  // 168: conduit.v1.ConduitService.MarkPluginsSeen:output_type -> conduit.v1.MarkPluginsSeenResponse
+	95,  // 169: conduit.v1.ConduitService.GetSettings:output_type -> conduit.v1.GetSettingsResponse
+	97,  // 170: conduit.v1.ConduitService.UpdateSettings:output_type -> conduit.v1.UpdateSettingsResponse
+	54,  // 171: conduit.v1.ConduitService.GetStatus:output_type -> conduit.v1.GetStatusResponse
+	99,  // 172: conduit.v1.ConduitService.SendReaction:output_type -> conduit.v1.SendReactionResponse
+	103, // 173: conduit.v1.ConduitService.SendVote:output_type -> conduit.v1.SendVoteResponse
+	107, // 174: conduit.v1.ConduitService.SendPoll:output_type -> conduit.v1.SendPollResponse
+	109, // 175: conduit.v1.ConduitService.ClosePoll:output_type -> conduit.v1.ClosePollResponse
+	112, // 176: conduit.v1.ConduitService.GetPollVoters:output_type -> conduit.v1.GetPollVotersResponse
+	120, // 177: conduit.v1.ConduitService.ClickButton:output_type -> conduit.v1.ClickButtonResponse
+	124, // 178: conduit.v1.ConduitService.EditMessage:output_type -> conduit.v1.EditMessageResponse
+	126, // 179: conduit.v1.ConduitService.DeleteMessage:output_type -> conduit.v1.DeleteMessageResponse
+	128, // 180: conduit.v1.ConduitService.PinMessage:output_type -> conduit.v1.PinMessageResponse
+	136, // 181: conduit.v1.ConduitService.MarkConversationRead:output_type -> conduit.v1.MarkConversationReadResponse
+	140, // 182: conduit.v1.ConduitService.DownloadAttachment:output_type -> conduit.v1.DownloadAttachmentResponse
+	145, // 183: conduit.v1.ConduitService.AddGroupMember:output_type -> conduit.v1.GetConversationDetailsResponse
+	145, // 184: conduit.v1.ConduitService.RemoveGroupMember:output_type -> conduit.v1.GetConversationDetailsResponse
+	145, // 185: conduit.v1.ConduitService.SetGroupMemberRole:output_type -> conduit.v1.GetConversationDetailsResponse
+	145, // 186: conduit.v1.ConduitService.LeaveGroup:output_type -> conduit.v1.GetConversationDetailsResponse
+	160, // 187: conduit.v1.ConduitService.SearchDirectory:output_type -> conduit.v1.SearchDirectoryResponse
+	57,  // 188: conduit.v1.PluginService.Connect:output_type -> conduit.v1.ConnectResponse
+	59,  // 189: conduit.v1.PluginService.Disconnect:output_type -> conduit.v1.DisconnectResponse
+	61,  // 190: conduit.v1.PluginService.SendOutgoingMessage:output_type -> conduit.v1.OutgoingMessageResponse
+	65,  // 191: conduit.v1.PluginService.StreamIncomingEvents:output_type -> conduit.v1.PluginEvent
+	63,  // 192: conduit.v1.PluginService.SyncChatHistory:output_type -> conduit.v1.SyncChatHistoryResponse
+	50,  // 193: conduit.v1.PluginService.SyncContacts:output_type -> conduit.v1.PluginSyncContactsResponse
+	148, // 194: conduit.v1.PluginService.GetGroupInfo:output_type -> conduit.v1.PluginGroupInfoResponse
+	101, // 195: conduit.v1.PluginService.SendReaction:output_type -> conduit.v1.PluginReactionResponse
+	105, // 196: conduit.v1.PluginService.SendVote:output_type -> conduit.v1.PluginVoteResponse
+	114, // 197: conduit.v1.PluginService.SendPoll:output_type -> conduit.v1.PluginSendPollResponse
+	116, // 198: conduit.v1.PluginService.ClosePoll:output_type -> conduit.v1.PluginClosePollResponse
+	118, // 199: conduit.v1.PluginService.GetPollVoters:output_type -> conduit.v1.PluginGetPollVotersResponse
+	122, // 200: conduit.v1.PluginService.ClickButton:output_type -> conduit.v1.PluginClickButtonResponse
+	130, // 201: conduit.v1.PluginService.EditMessage:output_type -> conduit.v1.PluginEditMessageResponse
+	132, // 202: conduit.v1.PluginService.DeleteMessage:output_type -> conduit.v1.PluginDeleteMessageResponse
+	134, // 203: conduit.v1.PluginService.PinMessage:output_type -> conduit.v1.PluginPinMessageResponse
+	138, // 204: conduit.v1.PluginService.MarkRead:output_type -> conduit.v1.PluginMarkReadResponse
+	142, // 205: conduit.v1.PluginService.DownloadMedia:output_type -> conduit.v1.PluginDownloadMediaResponse
+	6,   // 206: conduit.v1.PluginService.GetManifest:output_type -> conduit.v1.PluginManifest
+	150, // 207: conduit.v1.PluginService.GroupAdmin:output_type -> conduit.v1.PluginGroupAdminResponse
+	153, // 208: conduit.v1.PluginService.SearchDirectory:output_type -> conduit.v1.PluginSearchDirectoryResponse
+	142, // [142:209] is the sub-list for method output_type
+	75,  // [75:142] is the sub-list for method input_type
+	75,  // [75:75] is the sub-list for extension type_name
+	75,  // [75:75] is the sub-list for extension extendee
+	0,   // [0:75] is the sub-list for field type_name
 }
 
 func init() { file_conduit_proto_init() }
@@ -10845,7 +12052,7 @@ func file_conduit_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_conduit_proto_rawDesc), len(file_conduit_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   146,
+			NumMessages:   159,
 			NumExtensions: 0,
 			NumServices:   2,
 		},
