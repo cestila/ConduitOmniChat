@@ -38,6 +38,20 @@ const CapabilityGroupAdmin = "group_admin"
 // when the plugin declares it; without it, existing polls still render.
 const CapabilityPollCreate = "poll_create"
 
+// CapabilityForward marks a plugin that answers ForwardMessage with native
+// provider forwarding (keeping forwarded-from metadata).
+const CapabilityForward = "forward"
+
+// CapabilityTyping marks a plugin that can send and report chat actions
+// (typing, recording audio, uploading media).
+const CapabilityTyping = "typing"
+
+// CapabilityPresence marks a plugin that reports online/last-seen presence.
+const CapabilityPresence = "presence"
+
+// CapabilityDrafts marks a plugin that syncs drafts with the provider.
+const CapabilityDrafts = "drafts"
+
 // CapabilityContactDirectory marks a plugin that answers SearchDirectory with
 // candidates from the provider-side contact directory. It is optional: without
 // it, or when a directory search fails, adding members still works from the
