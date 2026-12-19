@@ -24,6 +24,8 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use serde_json::Value;
+
+use crate::tray;
 use tauri::{Manager, WebviewWindow};
 
 use crate::daemon;
@@ -334,8 +336,6 @@ mod tests {
             "conduit:saveDraft",
             "conduit:clearDraft",
             "conduit:listDrafts",
-            "conduit:applyShellSettings",
-            "conduit:setUnreadBadge",
             "conduit:updateConversationState",
             "conduit:deleteConversation",
             "conduit:clearConversation",
@@ -399,6 +399,12 @@ mod tests {
             Action::IoShowNotification
         );
         assert_eq!(route("conduit:flashFrame"), Action::IoFlashFrame);
+        // Fase 3: ajustes de shell y badge de no leídos.
+        assert_eq!(
+            route("conduit:applyShellSettings"),
+            Action::ShellApplySettings
+        );
+        assert_eq!(route("conduit:setUnreadBadge"), Action::ShellUnreadBadge);
         // Los eventos (`conduit:event`, `conduit:appUpdateEvent`,
         // `conduit:openConversation`) no son canales de método.
         assert_eq!(route("conduit:event"), Action::Unimplemented);
@@ -463,7 +469,7 @@ mod tests {
     #[test]
     fn owner_table_comes_from_the_versioned_channel_map() {
         let map = owners();
-        assert_eq!(map.len(), 60);
+        assert_eq!(map.len(), 76);
         assert_eq!(map.get("window:minimize"), Some(&Owner::ShellWindow));
         assert_eq!(map.get("conduit:getDaemonInfo"), Some(&Owner::Daemon));
         assert_eq!(map.get("conduit:getStatus"), Some(&Owner::Io));

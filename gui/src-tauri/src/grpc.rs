@@ -1057,6 +1057,12 @@ async fn call_channel(channel: &str, args: &Value, app_version: &str) -> Result<
             let request = proto::SearchMessagesRequest {
                 query: arg_string(args, 0),
                 limit: arg_i32(args, 1, 0),
+                conversation_id: arg_string(args, 2),
+                provider: arg_string(args, 3),
+                sender: arg_string(args, 4),
+                since_unix: arg_i64(args, 5, 0),
+                until_unix: arg_i64(args, 6, 0),
+                has_media: arg_bool(args, 7, false),
             };
             match unary::<_, proto::SearchMessagesResponse>(
                 "/conduit.v1.ConduitService/SearchMessages",
