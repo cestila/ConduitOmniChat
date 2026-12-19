@@ -311,7 +311,7 @@ func TestPurgeTopicContacts(t *testing.T) {
 
 	// 5. Conversación de tema con server_id contaminado ('c4308592267_topic_6') y título 'Tema 6' teniendo handle real
 	badTopicChanID := uuid.New().String()
-	_, _ = db.conn.Exec("INSERT INTO contact_channels (id, contact_id, provider, remote_id, handle) VALUES (?, '', 'telegram', 'c4308592267_topic_6', 'MuniJK-Despliegues')", badTopicChanID)
+	_, _ = db.conn.Exec("INSERT INTO contact_channels (id, contact_id, provider, remote_id, handle) VALUES (?, NULL, 'telegram', 'c4308592267_topic_6', 'MuniJK-Despliegues')", badTopicChanID)
 	_, _ = db.conn.Exec("INSERT INTO conversations (id, is_group, title, server_id, parent_channel_id, channel_type, active_channel_id) VALUES ('telegram:c4308592267_topic_6', 1, 'Tema 6', 'c4308592267_topic_6', 'c4308592267_topic_6', 'forum', ?)", badTopicChanID)
 
 	if err := db.migrate(); err != nil {

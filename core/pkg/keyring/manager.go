@@ -1,6 +1,7 @@
 package keyring
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/zalando/go-keyring"
@@ -37,9 +38,17 @@ func (k *KeyringManager) GetSecret(key string) (string, error) {
 	return secret, nil
 }
 
-// DeleteSecret elimina un secreto del keyring del SO.
+// Available informa si el keyring del SO responde en este entorno.
+// Un "no encontrado" cuenta como disponible: el servicio respondió.
+func (k *KeyringManager) Available() bool {
+	_, err := keyring.Get(k.service, "availability-probe")
+	return err == nil || errors.Is(err, keyring.ErrNotFound)
+}
+
+// DeleteSecret elimina un secreto del keyring del SO. Un secreto inexistente no
+// es un error: borrar dos veces la misma entrada es idempotente.
 func (k *KeyringManager) DeleteSecret(key string) error {
-	if err := keyring.Delete(k.service, key); err != nil {
+	if err := keyring.Delete(k.service, key); err != nil && !errors.Is(err, keyring.ErrNotFound) {
 		return fmt.Errorf("error eliminando secreto de keyring: %w", err)
 	}
 	return nil

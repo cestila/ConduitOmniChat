@@ -5,9 +5,9 @@
 - **conduitd** (`core/cmd/conduitd`): local daemon. It serves `ConduitService`
   over gRPC on `127.0.0.1:50051` (loopback only), owns the SQLite database and
   supervises the plugin processes.
-- **GUI** (`gui/`): Electron app. It talks to `conduitd` over gRPC (the
-  `.proto` is shipped in the app resources) and starts the bundled daemon if
-  none is running.
+- **GUI** (`gui/`): Tauri v2 desktop app (renderer in `gui/src/`, Rust shell in
+  `gui/src-tauri/`). It talks to `conduitd` over gRPC and starts the bundled
+  daemon if none is running.
 - **Plugins**: one executable per network, launched by `conduitd` with
   hashicorp/go-plugin and speaking `conduit.v1.PluginService` over gRPC. See
   [PLUGINS.md](PLUGINS.md).

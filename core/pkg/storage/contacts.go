@@ -274,10 +274,11 @@ type channelScanner interface {
 func scanContactChannel(s channelScanner) (domain.ContactChannel, error) {
 	var ch domain.ContactChannel
 	var provider string
-	var handle, meta sql.NullString
-	if err := s.Scan(&ch.ID, &ch.ContactID, &provider, &ch.AccountID, &ch.RemoteID, &handle, &ch.IsPreferred, &meta); err != nil {
+	var handle, meta, contactID sql.NullString
+	if err := s.Scan(&ch.ID, &contactID, &provider, &ch.AccountID, &ch.RemoteID, &handle, &ch.IsPreferred, &meta); err != nil {
 		return ch, err
 	}
+	ch.ContactID = contactID.String
 	ch.Provider = domain.Provider(provider)
 	if handle.Valid {
 		ch.Handle = handle.String
@@ -298,7 +299,7 @@ func (d *DB) SaveChannel(ctx context.Context, ch *domain.ContactChannel) error {
 		handle=excluded.handle,
 		is_preferred=excluded.is_preferred;
 	`
-	_, err := d.conn.ExecContext(ctx, query, ch.ID, ch.ContactID, string(ch.Provider), ch.AccountID, ch.RemoteID, ch.Handle, ch.IsPreferred, ch.Metadata)
+	_, err := d.conn.ExecContext(ctx, query, ch.ID, nullableIdentity(ch.ContactID), string(ch.Provider), ch.AccountID, ch.RemoteID, ch.Handle, ch.IsPreferred, ch.Metadata)
 	return err
 }
 
@@ -421,7 +422,7 @@ func (d *DB) CleanupNonPersonContacts(ctx context.Context) (int64, error) {
 		// Preserve channels still referenced by group conversations or historical messages by detaching them.
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE contact_channels
-			SET contact_id = ''
+			SET contact_id = NULL
 			WHERE contact_id = ?
 			  AND (
 			    id IN (SELECT active_channel_id FROM conversations WHERE active_channel_id IS NOT NULL AND (is_group = 1 OR id LIKE 'whatsapp:%'))

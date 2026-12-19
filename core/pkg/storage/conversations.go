@@ -509,91 +509,97 @@ func (d *DB) GetMessagesByConversation(ctx context.Context, convID string, limit
 		list = append(list, &m)
 	}
 
-	if len(list) > 0 {
-		msgIDs := make([]string, len(list))
-		parentIDsMap := make(map[string]bool)
-		for i, m := range list {
-			msgIDs[i] = m.Id
-			if m.ReplyToMessageId != "" {
-				parentIDsMap[m.ReplyToMessageId] = true
+	d.enrichProtoMessages(ctx, list)
+
+	return list, nil
+}
+
+// enrichProtoMessages completa adjuntos, citas y reacciones de una lista de mensajes.
+func (d *DB) enrichProtoMessages(ctx context.Context, list []*conduitv1.ProtoMessage) {
+	if len(list) == 0 {
+		return
+	}
+	msgIDs := make([]string, len(list))
+	parentIDsMap := make(map[string]bool)
+	for i, m := range list {
+		msgIDs[i] = m.Id
+		if m.ReplyToMessageId != "" {
+			parentIDsMap[m.ReplyToMessageId] = true
+		}
+	}
+
+	// 1. Cargar y vincular adjuntos
+	attsMap, err := d.GetAttachmentsByMessageIDs(ctx, msgIDs)
+	if err == nil && len(attsMap) > 0 {
+		for _, m := range list {
+			if atts, exists := attsMap[m.Id]; exists {
+				for _, a := range atts {
+					locPath := ""
+					if a.LocalPath != nil {
+						locPath = *a.LocalPath
+					}
+					m.Attachments = append(m.Attachments, &conduitv1.ProtoAttachment{
+						Id:             a.ID,
+						MessageId:      a.MessageID,
+						FileName:       a.FileName,
+						MimeType:       a.MimeType,
+						FileSize:       a.FileSize,
+						LocalPath:      locPath,
+						DownloadStatus: string(a.DownloadStatus),
+						Checksum:       a.Checksum,
+					})
+				}
 			}
 		}
+	}
 
-		// 1. Cargar y vincular adjuntos
-		attsMap, err := d.GetAttachmentsByMessageIDs(ctx, msgIDs)
-		if err == nil && len(attsMap) > 0 {
+	// 2. Cargar vistas previas de mensajes citados (reply_to_sender y reply_to_body)
+	if len(parentIDsMap) > 0 {
+		var pIDs []string
+		var pArgs []any
+		for pID := range parentIDsMap {
+			pIDs = append(pIDs, "?")
+			pArgs = append(pArgs, pID)
+		}
+		pQuery := fmt.Sprintf(`SELECT id, sender_type, coalesce(body, '') FROM messages WHERE id IN (%s)`, strings.Join(pIDs, ","))
+		if pRows, err := d.conn.QueryContext(ctx, pQuery, pArgs...); err == nil {
+			type parentInfo struct{ sender, body string }
+			parents := make(map[string]parentInfo)
+			for pRows.Next() {
+				var id, sType, b string
+				if err := pRows.Scan(&id, &sType, &b); err == nil {
+					parents[id] = parentInfo{sender: sType, body: b}
+				}
+			}
+			pRows.Close()
+
 			for _, m := range list {
-				if atts, exists := attsMap[m.Id]; exists {
-					for _, a := range atts {
-						locPath := ""
-						if a.LocalPath != nil {
-							locPath = *a.LocalPath
-						}
-						m.Attachments = append(m.Attachments, &conduitv1.ProtoAttachment{
-							Id:             a.ID,
-							MessageId:      a.MessageID,
-							FileName:       a.FileName,
-							MimeType:       a.MimeType,
-							FileSize:       a.FileSize,
-							LocalPath:      locPath,
-							DownloadStatus: string(a.DownloadStatus),
-							Checksum:       a.Checksum,
-						})
-					}
-				}
-			}
-		}
-
-		// 2. Cargar vistas previas de mensajes citados (reply_to_sender y reply_to_body)
-		if len(parentIDsMap) > 0 {
-			var pIDs []string
-			var pArgs []any
-			for pID := range parentIDsMap {
-				pIDs = append(pIDs, "?")
-				pArgs = append(pArgs, pID)
-			}
-			pQuery := fmt.Sprintf(`SELECT id, sender_type, coalesce(body, '') FROM messages WHERE id IN (%s)`, strings.Join(pIDs, ","))
-			if pRows, err := d.conn.QueryContext(ctx, pQuery, pArgs...); err == nil {
-				type parentInfo struct{ sender, body string }
-				parents := make(map[string]parentInfo)
-				for pRows.Next() {
-					var id, sType, b string
-					if err := pRows.Scan(&id, &sType, &b); err == nil {
-						parents[id] = parentInfo{sender: sType, body: b}
-					}
-				}
-				pRows.Close()
-
-				for _, m := range list {
-					if m.ReplyToMessageId != "" {
-						if pi, ok := parents[m.ReplyToMessageId]; ok {
-							m.ReplyToSender = pi.sender
-							m.ReplyToBody = pi.body
-						}
-					}
-				}
-			}
-		}
-
-		// 3. Cargar reacciones asociadas
-		reactsMap, err := d.GetReactionsByMessageIDs(ctx, msgIDs)
-		if err == nil && len(reactsMap) > 0 {
-			for _, m := range list {
-				if rList, exists := reactsMap[m.Id]; exists {
-					for _, r := range rList {
-						m.Reactions = append(m.Reactions, &conduitv1.ProtoReaction{
-							Emoji:      r.Emoji,
-							Count:      int32(r.Count),
-							Senders:    r.Senders,
-							IncludesMe: r.IncludesMe,
-						})
+				if m.ReplyToMessageId != "" {
+					if pi, ok := parents[m.ReplyToMessageId]; ok {
+						m.ReplyToSender = pi.sender
+						m.ReplyToBody = pi.body
 					}
 				}
 			}
 		}
 	}
 
-	return list, nil
+	// 3. Cargar reacciones asociadas
+	reactsMap, err := d.GetReactionsByMessageIDs(ctx, msgIDs)
+	if err == nil && len(reactsMap) > 0 {
+		for _, m := range list {
+			if rList, exists := reactsMap[m.Id]; exists {
+				for _, r := range rList {
+					m.Reactions = append(m.Reactions, &conduitv1.ProtoReaction{
+						Emoji:      r.Emoji,
+						Count:      int32(r.Count),
+						Senders:    r.Senders,
+						IncludesMe: r.IncludesMe,
+					})
+				}
+			}
+		}
+	}
 }
 
 // GetPinnedMessagesByConversation devuelve todos los mensajes fijados de una conversación ordenados cronológicamente.
@@ -695,6 +701,8 @@ func (d *DB) GetPinnedMessagesByConversation(ctx context.Context, convID string)
 		}
 		list = append(list, &m)
 	}
+
+	d.enrichProtoMessages(ctx, list)
 
 	return list, nil
 }

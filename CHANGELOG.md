@@ -14,6 +14,41 @@ listed under an **SDK** heading inside each version.
 
 ## [Unreleased]
 
+### Added
+
+- Account credentials (`api_hash`, 2FA passwords and other secrets) are stored
+  in the operating system's keyring instead of plaintext SQLite when a keyring
+  is available. Existing databases are migrated on startup; without a keyring
+  the daemon keeps its previous SQLite fallback.
+
+### Fixed
+
+- Deleting a message now removes its attachment rows, reactions and local media
+  files and recalculates the conversation's last activity; SQLite foreign keys
+  are enforced and channels without a contact store `NULL` instead of an empty
+  string.
+- Any member can leave a group from the group panel; leaving no longer requires
+  owner or admin role (member management still does).
+- Telegram: deleting messages works in supergroups, channels and forums; quick
+  reply keyboard buttons send their text instead of a callback; history sync
+  registers users and chats; unread dialogs from different chats no longer
+  collide; updates use a managed gap recovery and the session reconnects after
+  transient errors.
+- WhatsApp: QR pairing reports the pairing state and handles QR timeouts and
+  errors; interactive messages (buttons, templates, lists) keep their text;
+  polls created by the account are emitted as sent messages; votes on own polls
+  send the right sender flag.
+- Core: FTS5 search escapes user text so quotes and operators no longer break
+  the query; removing a reaction with an empty emoji clears all of that sender's
+  reactions; pinned messages include attachments, reactions and quotes; pinned
+  group messages carry the sender participant; toggling a plugin starts or stops
+  it without restarting the daemon.
+- GUI: fixed the missing `renderAccountsSidebar` call when connecting an
+  account, duplicate rename/banner listeners that sent a double rename request,
+  search no longer gets overwritten by polling and jumps to the found message,
+  map links open through the shell, the daemon indicator restarts `conduitd`
+  when clicked, and outdated "Electron" wording is gone.
+
 ## [0.4.0] - 2026-12-02
 
 ### Added

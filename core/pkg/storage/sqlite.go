@@ -17,6 +17,9 @@ import (
 // DB envuelve la conexión a la base de datos SQLite.
 type DB struct {
 	conn *sql.DB
+	// secrets guarda las credenciales de las cuentas fuera de SQLite (keyring del SO).
+	// nil = fallback: las credenciales quedan en la columna accounts.credentials.
+	secrets SecretStore
 }
 
 // NewDB inicializa o abre la base de datos SQLite y ejecuta las migraciones DDL.
@@ -43,6 +46,7 @@ func NewDB(dbPath string) (*DB, error) {
 	_, _ = conn.Exec("PRAGMA journal_mode = WAL;")
 	_, _ = conn.Exec("PRAGMA busy_timeout = 10000;")
 	_, _ = conn.Exec("PRAGMA synchronous = NORMAL;")
+	_, _ = conn.Exec("PRAGMA foreign_keys = ON;")
 
 	db := &DB{conn: conn}
 	if err := db.migrate(); err != nil {
@@ -57,7 +61,7 @@ func sqliteDSN(dbPath string) string {
 	if dbPath == "" || dbPath == ":memory:" {
 		return dbPath
 	}
-	pragmas := "_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)"
+	pragmas := "_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(1)"
 	if strings.Contains(dbPath, "?") {
 		return dbPath + "&" + pragmas
 	}
@@ -89,7 +93,7 @@ func (d *DB) migrate() error {
 
 	CREATE TABLE IF NOT EXISTS contact_channels (
 		id TEXT PRIMARY KEY,
-		contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+		contact_id TEXT REFERENCES contacts(id) ON DELETE CASCADE,
 		provider TEXT NOT NULL,
 		account_id TEXT NOT NULL DEFAULT '',
 		remote_id TEXT NOT NULL,
@@ -117,8 +121,8 @@ func (d *DB) migrate() error {
 		left_at INTEGER
 	);
 
-	-- Snapshot de miembros de un grupo. Se reemplaza entero en cada refresco y no
-	-- depende de FK en cascada: SQLite no aplica foreign_keys en este proyecto.
+	-- Snapshot de miembros de un grupo. Se reemplaza entero en cada refresco y las
+	-- FK en cascada se aplican porque las conexiones abren con foreign_keys = ON.
 	CREATE TABLE IF NOT EXISTS conversation_participants (
 		conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
 		remote_id TEXT NOT NULL,
@@ -235,6 +239,9 @@ func (d *DB) migrate() error {
 	if err := d.migrateContactChannelsAccountID(); err != nil {
 		return fmt.Errorf("error migrando account_id en contact_channels: %w", err)
 	}
+	if err := d.migrateContactChannelsNullableContactID(); err != nil {
+		return fmt.Errorf("error permitiendo contact_id NULL en contact_channels: %w", err)
+	}
 	_, _ = d.conn.Exec("CREATE INDEX IF NOT EXISTS idx_contact_channels_contact ON contact_channels(contact_id);")
 
 	// El ingest 1:1 guardó los ids canónicos de Telegram como teléfonos ("+<dígitos>"):
@@ -301,16 +308,9 @@ func (d *DB) migrateContactChannelsAccountID() error {
 	}
 	rows.Close()
 	if !hasAccountID {
-		tx, err := d.conn.Begin()
-		if err != nil {
-			return err
-		}
-		defer func() { _ = tx.Rollback() }()
-
-		stmts := []string{
-			`CREATE TABLE contact_channels_new (
+		if err := d.rebuildContactChannels(`CREATE TABLE contact_channels_new (
 			id TEXT PRIMARY KEY,
-			contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+			contact_id TEXT REFERENCES contacts(id) ON DELETE CASCADE,
 			provider TEXT NOT NULL,
 			account_id TEXT NOT NULL DEFAULT '',
 			remote_id TEXT NOT NULL,
@@ -320,21 +320,90 @@ func (d *DB) migrateContactChannelsAccountID() error {
 			UNIQUE(provider, account_id, remote_id)
 		);`,
 			`INSERT INTO contact_channels_new (id, contact_id, provider, account_id, remote_id, handle, is_preferred, metadata)
-		 SELECT id, contact_id, provider, '', remote_id, handle, is_preferred, metadata FROM contact_channels;`,
-			`DROP TABLE contact_channels;`,
-			`ALTER TABLE contact_channels_new RENAME TO contact_channels;`,
-		}
-		for _, stmt := range stmts {
-			if _, err := tx.Exec(stmt); err != nil {
-				return err
-			}
-		}
-		if err := tx.Commit(); err != nil {
+		 SELECT id, CASE WHEN contact_id IN (SELECT id FROM contacts) THEN contact_id ELSE NULL END,
+		        provider, '', remote_id, handle, is_preferred, metadata FROM contact_channels;`); err != nil {
 			return err
 		}
 	}
 
 	return d.backfillContactChannelsAccountID()
+}
+
+// migrateContactChannelsNullableContactID reconstruye contact_channels en bases antiguas para quitar el
+// NOT NULL de contact_id: los canales sin contacto (grupos, temas) usan NULL y así la FK no los rechaza.
+func (d *DB) migrateContactChannelsNullableContactID() error {
+	rows, err := d.conn.Query("PRAGMA table_info(contact_channels);")
+	if err != nil {
+		return err
+	}
+	notNull := false
+	for rows.Next() {
+		var cid int
+		var name, colType string
+		var notNullFlag int
+		var dflt sql.NullString
+		var pk int
+		if err := rows.Scan(&cid, &name, &colType, &notNullFlag, &dflt, &pk); err == nil {
+			if name == "contact_id" && notNullFlag == 1 {
+				notNull = true
+			}
+		}
+	}
+	rows.Close()
+	if !notNull {
+		return nil
+	}
+	return d.rebuildContactChannels(`CREATE TABLE contact_channels_new (
+		id TEXT PRIMARY KEY,
+		contact_id TEXT REFERENCES contacts(id) ON DELETE CASCADE,
+		provider TEXT NOT NULL,
+		account_id TEXT NOT NULL DEFAULT '',
+		remote_id TEXT NOT NULL,
+		handle TEXT,
+		is_preferred BOOLEAN DEFAULT FALSE,
+		metadata TEXT,
+		UNIQUE(provider, account_id, remote_id)
+	);`,
+		`INSERT INTO contact_channels_new (id, contact_id, provider, account_id, remote_id, handle, is_preferred, metadata)
+	 SELECT id,
+	        CASE WHEN contact_id IN (SELECT id FROM contacts) THEN contact_id ELSE NULL END,
+	        provider, account_id, remote_id, handle, is_preferred, metadata
+	 FROM contact_channels;`)
+}
+
+// rebuildContactChannels recrea contact_channels en una conexión dedicada con
+// foreign_keys desactivado: DROP TABLE sobre una tabla referenciada por messages
+// y conversations dispararía borrados en cascada o fallaría con FK activo. Las
+// filas cuyo contact_id apunta a un contacto inexistente quedan con NULL.
+func (d *DB) rebuildContactChannels(createStmt, copyStmt string) error {
+	ctx := context.Background()
+	conn, err := d.conn.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+
+	if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys = OFF;"); err != nil {
+		return err
+	}
+	defer func() { _, _ = conn.ExecContext(ctx, "PRAGMA foreign_keys = ON;") }()
+
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, stmt := range []string{
+		createStmt,
+		copyStmt,
+		`DROP TABLE contact_channels;`,
+		`ALTER TABLE contact_channels_new RENAME TO contact_channels;`,
+	} {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // backfillContactChannelsAccountID assigns legacy contact_channels rows with empty account_id
@@ -771,10 +840,63 @@ func (d *DB) UpdateMessageBody(ctx context.Context, messageID, newBody string) e
 	return err
 }
 
-// DeleteMessage elimina un mensaje de la base de datos de forma permanente.
+// DeleteMessage elimina un mensaje de la base de datos de forma permanente,
+// borra los archivos locales de sus adjuntos y recalcula la actividad de la
+// conversación. Las filas dependientes (adjuntos, reacciones) se eliminan por
+// las FK en cascada; las respuestas que citaban al mensaje conservan su texto
+// y pierden la referencia.
 func (d *DB) DeleteMessage(ctx context.Context, messageID string) error {
-	_, err := d.conn.ExecContext(ctx, "DELETE FROM messages WHERE id = ?", messageID)
-	return err
+	var conversationID string
+	err := d.conn.QueryRowContext(ctx, "SELECT conversation_id FROM messages WHERE id = ?", messageID).Scan(&conversationID)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil
+		}
+		return err
+	}
+
+	rows, err := d.conn.QueryContext(ctx, "SELECT coalesce(local_path, '') FROM attachments WHERE message_id = ?", messageID)
+	if err != nil {
+		return err
+	}
+	var paths []string
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err == nil && p != "" {
+			paths = append(paths, p)
+		}
+	}
+	rows.Close()
+
+	tx, err := d.conn.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.ExecContext(ctx, "UPDATE messages SET reply_to_message_id = NULL WHERE reply_to_message_id = ?", messageID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM messages WHERE id = ?", messageID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE conversations
+		SET last_message_at = coalesce(
+			(SELECT max(sent_at) FROM messages WHERE conversation_id = ?),
+			'1970-01-01 00:00:00'
+		)
+		WHERE id = ?`, conversationID, conversationID); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+
+	for _, p := range paths {
+		_ = os.Remove(p)
+	}
+	return nil
 }
 
 // DeleteMessageByRemoteID busca y elimina un mensaje dado su canal y remote_message_id, devolviendo el id local.
@@ -794,7 +916,7 @@ func (d *DB) DeleteMessageByRemoteID(ctx context.Context, channelID, remoteMessa
 	if err != nil {
 		return "", err
 	}
-	_, err = d.conn.ExecContext(ctx, "DELETE FROM messages WHERE id = ?", localID)
+	err = d.DeleteMessage(ctx, localID)
 	return localID, err
 }
 
@@ -970,7 +1092,26 @@ func (d *DB) GetAttachmentsByMessageIDs(ctx context.Context, messageIDs []string
 }
 
 // SearchMessages realiza búsqueda de texto completo con FTS5.
+// escapeFTS5Query convierte texto libre en una consulta FTS5 segura: cada término
+// se encierra en comillas dobladas para que la sintaxis del usuario (comillas, OR,
+// NOT, paréntesis, guiones) no rompa el MATCH y se busque literalmente.
+func escapeFTS5Query(query string) string {
+	fields := strings.Fields(query)
+	if len(fields) == 0 {
+		return ""
+	}
+	terms := make([]string, 0, len(fields))
+	for _, f := range fields {
+		terms = append(terms, `"`+strings.ReplaceAll(f, `"`, `""`)+`"`)
+	}
+	return strings.Join(terms, " ")
+}
+
 func (d *DB) SearchMessages(ctx context.Context, query string, limit int) ([]domain.Message, error) {
+	safeQuery := escapeFTS5Query(query)
+	if safeQuery == "" {
+		return nil, nil
+	}
 	sqlQuery := `
 	SELECT m.id, m.conversation_id, m.channel_id, m.remote_message_id,
 	       m.sender_type, m.body, m.content_type, m.status, m.sent_at, m.received_at
@@ -980,7 +1121,7 @@ func (d *DB) SearchMessages(ctx context.Context, query string, limit int) ([]dom
 	ORDER BY m.sent_at DESC
 	LIMIT ?;
 	`
-	rows, err := d.conn.QueryContext(ctx, sqlQuery, query, limit)
+	rows, err := d.conn.QueryContext(ctx, sqlQuery, safeQuery, limit)
 	if err != nil {
 		return nil, fmt.Errorf("error en busqueda FTS5: %w", err)
 	}
@@ -1088,7 +1229,7 @@ func (d *DB) purgeTopicContacts() error {
 		}
 
 		if tc.contactID != "" {
-			_, _ = d.conn.Exec(`UPDATE contact_channels SET contact_id = '' WHERE id = ?`, tc.id)
+			_, _ = d.conn.Exec(`UPDATE contact_channels SET contact_id = NULL WHERE id = ?`, tc.id)
 			var remaining int
 			_ = d.conn.QueryRow(`SELECT COUNT(*) FROM contact_channels WHERE contact_id = ?`, tc.contactID).Scan(&remaining)
 			if remaining == 0 {

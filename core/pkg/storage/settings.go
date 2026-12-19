@@ -81,7 +81,11 @@ func (d *DB) ListAccounts(ctx context.Context) ([]*conduitv1.ProtoAccount, error
 		acc.QrCode = qr
 		acc.StatusMessage = statusMsg
 		acc.Provider = conduitv1.Provider(conduitv1.Provider_value["PROVIDER_"+prov])
-		if parsed, err := decodeCredentials(creds); err == nil {
+		resolved, resolveErr := d.resolveCredentials(acc.Id, creds)
+		if resolveErr != nil {
+			return nil, resolveErr
+		}
+		if parsed, err := decodeCredentials(resolved); err == nil {
 			acc.Credentials = parsed
 		}
 		list = append(list, &acc)
@@ -111,14 +115,26 @@ func (d *DB) SaveAccount(ctx context.Context, acc *conduitv1.ProtoAccount) error
 	if err != nil {
 		return err
 	}
+	creds = d.storeCredentials(acc.Id, creds)
 	_, err = d.conn.ExecContext(ctx, query, acc.Id, provStr, acc.Label, acc.Identifier, acc.Status, acc.QrCode, creds, acc.StatusMessage)
 	return err
 }
 
-// DeleteAccount elimina una cuenta registrada.
+// DeleteAccount elimina una cuenta registrada y luego su secreto asociado.
+// Primero borra la fila de SQLite: si esa escritura falla, la cuenta sigue
+// completa con su secreto. Después intenta siempre el borrado en el keyring
+// (idempotente: un secreto ausente no es error), así un reintento tras un fallo
+// transitorio del keyring limpia el secreto aunque la fila ya no exista.
 func (d *DB) DeleteAccount(ctx context.Context, id string) error {
-	_, err := d.conn.ExecContext(ctx, "DELETE FROM accounts WHERE id = ?", id)
-	return err
+	if _, err := d.conn.ExecContext(ctx, "DELETE FROM accounts WHERE id = ?", id); err != nil {
+		return err
+	}
+	if d.secrets != nil {
+		if err := d.secrets.DeleteSecret(accountSecretKey(id)); err != nil {
+			return fmt.Errorf("la cuenta %s se eliminó pero su secreto no se pudo borrar del keyring: %w", id, err)
+		}
+	}
+	return nil
 }
 
 // UpdateAccountsStatusByProvider actualiza el estado y mensaje de todas las cuentas de un proveedor.
@@ -144,7 +160,11 @@ func (d *DB) GetAccountByID(ctx context.Context, id string) (*conduitv1.ProtoAcc
 	acc.QrCode = qr
 	acc.StatusMessage = statusMsg
 	acc.Provider = conduitv1.Provider(conduitv1.Provider_value["PROVIDER_"+prov])
-	if parsed, err := decodeCredentials(creds); err == nil {
+	resolved, resolveErr := d.resolveCredentials(acc.Id, creds)
+	if resolveErr != nil {
+		return nil, resolveErr
+	}
+	if parsed, err := decodeCredentials(resolved); err == nil {
 		acc.Credentials = parsed
 	}
 	return &acc, nil

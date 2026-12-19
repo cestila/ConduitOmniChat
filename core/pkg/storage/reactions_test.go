@@ -22,7 +22,7 @@ func TestAddAndToggleReactions(t *testing.T) {
 	msgID := uuid.New().String()
 
 	_, _ = db.conn.Exec("INSERT INTO conversations (id, title, last_message_at) VALUES (?, ?, ?)", convID, "Chat Test", time.Now())
-	_, _ = db.conn.Exec("INSERT INTO contact_channels (id, contact_id, provider, remote_id) VALUES (?, ?, ?, ?)", chanID, convID, "telegram", "tg-123")
+	_, _ = db.conn.Exec("INSERT INTO contact_channels (id, contact_id, provider, remote_id) VALUES (?, NULL, ?, ?)", chanID, "telegram", "tg-123")
 
 	_ = db.SaveMessage(ctx, &domain.Message{
 		ID:              msgID,
@@ -109,7 +109,7 @@ func TestGetMessagesIncludesRepliesAndReactions(t *testing.T) {
 	m2ID := uuid.New().String()
 
 	_, _ = db.conn.Exec("INSERT INTO conversations (id, title, last_message_at) VALUES (?, ?, ?)", convID, "Chat Quotes", time.Now())
-	_, _ = db.conn.Exec("INSERT INTO contact_channels (id, contact_id, provider, remote_id) VALUES (?, ?, ?, ?)", chanID, convID, "whatsapp", "wa-123")
+	_, _ = db.conn.Exec("INSERT INTO contact_channels (id, contact_id, provider, remote_id) VALUES (?, NULL, ?, ?)", chanID, "whatsapp", "wa-123")
 
 	now := time.Now()
 	_ = db.SaveMessage(ctx, &domain.Message{

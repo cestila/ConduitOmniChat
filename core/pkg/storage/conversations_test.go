@@ -98,6 +98,14 @@ func TestEnsureConversationKeepsStickyChannel(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("error guardando contacto: %v", err)
 	}
+	for _, ch := range []*domain.ContactChannel{
+		{ID: waChannelID, ContactID: contactID, Provider: domain.ProviderWhatsApp, RemoteID: "wa-sticky", IsPreferred: true},
+		{ID: tgChannelID, ContactID: contactID, Provider: domain.ProviderTelegram, RemoteID: "tg-sticky"},
+	} {
+		if err := db.SaveChannel(ctx, ch); err != nil {
+			t.Fatalf("error guardando canal: %v", err)
+		}
+	}
 
 	if err := db.EnsureConversation(ctx, &domain.Conversation{
 		ID:              contactID,

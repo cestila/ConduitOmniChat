@@ -8,7 +8,7 @@ ConduitOmniChat provides a Nix Flake exposing both the official precompiled bina
 | --- | --- | --- |
 | **`default` / `conduit-gui`** | Official desktop release (`0.1.1`) | GitHub Release AppImage (FHS wrapped) |
 | **`conduitd`** | Official headless daemon (`0.1.1`) | GitHub Release precompiled tarball |
-| **`conduit-gui-source`** | Desktop Electron client | Compiled from git repository / branch |
+| **`conduit-gui-source`** | Desktop Tauri v2 client | Compiled from git repository / branch |
 | **`conduitd-source`** | Headless daemon | Compiled from Go source |
 
 ---

@@ -18,6 +18,7 @@ import (
 	"github.com/cestila/ConduitOmniChat/core/pkg/domain"
 	"github.com/cestila/ConduitOmniChat/core/pkg/eventbus"
 	"github.com/cestila/ConduitOmniChat/core/pkg/identity"
+	"github.com/cestila/ConduitOmniChat/core/pkg/keyring"
 	"github.com/cestila/ConduitOmniChat/core/pkg/plugininstall"
 	"github.com/cestila/ConduitOmniChat/core/pkg/pluginmgr"
 	"github.com/cestila/ConduitOmniChat/core/pkg/rpc"
@@ -77,6 +78,23 @@ func main() {
 	}
 	defer db.Close()
 	fmt.Printf("📦 Base de datos SQLite activa en: %s\n", dbPath)
+
+	// Credenciales de cuentas en el keyring del SO. El almacén se instala siempre
+	// (no sólo si el sondeo de arranque responde): si el keyring está caído al
+	// arrancar y vuelve después, las lecturas se recuperan sin reiniciar conduitd.
+	// La migración desde SQLite sólo corre cuando el keyring responde ahora mismo.
+	km := keyring.NewKeyringManager()
+	db.SetSecretStore(km)
+	if km.Available() {
+		migrated, err := db.MigrateAccountSecrets(context.Background())
+		if err != nil {
+			fmt.Printf("⚠️ keyring: error migrando credenciales: %v\n", err)
+		} else if migrated > 0 {
+			fmt.Printf("🔐 Credenciales de %d cuenta(s) movidas al keyring del SO\n", migrated)
+		}
+	} else {
+		fmt.Println("⚠️ Keyring del SO no disponible por ahora: las credenciales nuevas quedan en SQLite hasta que responda")
+	}
 
 	// Inicializar Event Bus
 	bus := eventbus.NewBus()
@@ -341,36 +359,7 @@ func main() {
 					}
 
 					if ev.EventType == "message.reaction" {
-						var channelID string
-						if chatTarget != "" {
-							if existingChan, _ := db.GetChannelByProviderAndRemoteID(context.Background(), string(plugCfg.Provider), chatTarget); existingChan != nil {
-								channelID = existingChan.ID
-							}
-						}
-						targetMsg, err := db.FindMessageByRemoteID(context.Background(), channelID, ev.RemoteMessageId)
-						if (err != nil || targetMsg == nil) && channelID != "" {
-							targetMsg, err = db.FindMessageByRemoteID(context.Background(), "", ev.RemoteMessageId)
-						}
-						if err == nil && targetMsg != nil {
-							sender := ev.SenderName
-							if sender == "" {
-								sender = ev.ParticipantId
-							}
-							if sender == "" {
-								sender = ev.RemoteSenderId
-							}
-							if sender == "" {
-								sender = "contact"
-							}
-							if ev.ReactionRemoved || ev.ReactionEmoji == "" {
-								_ = db.RemoveReaction(context.Background(), targetMsg.ID, sender, ev.ReactionEmoji)
-							} else {
-								_ = db.AddReaction(context.Background(), targetMsg.ID, sender, ev.ReactionEmoji)
-							}
-							reactsMap, _ := db.GetReactionsByMessageIDs(context.Background(), []string{targetMsg.ID})
-							targetMsg.Reactions = reactsMap[targetMsg.ID]
-							bus.Publish(eventbus.EventMessageUpdated, targetMsg)
-						}
+						applyReactionEvent(context.Background(), db, bus, plugCfg.Provider, ev)
 						continue
 					}
 
