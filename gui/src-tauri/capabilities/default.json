@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Permisos de la ventana principal de Conduit: eventos del núcleo (puente de conduit:event, conduit:appUpdateEvent y conduit:openConversation) y API base. Los controles de ventana se ejecutan en Rust dentro del comando conduit, por lo que no requieren ACL de JS.",
+  "windows": ["main"],
+  "permissions": ["core:default", "updater:default"]
+}

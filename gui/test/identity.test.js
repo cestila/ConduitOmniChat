@@ -101,12 +101,15 @@ const initialContacts = [
     check(`index.html no conserva #${id}`, !indexHtml.includes(id));
   }
 
-  const preloadJs = fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf8');
+  // T5b: `gui/preload.js` (shell Electron) se retiró; el contrato de
+  // `window.conduitAPI` vive en el mapa versionado del shell Tauri.
+  const channelsData = require(path.join(__dirname, '..', 'src-tauri', 'shim', 'channels.json'));
+  const conduitMethods = channelsData.methods || {};
   for (const apiName of ['mergeContacts', 'splitChannel', 'setContactIdentity', 'findContactsByIdentity']) {
-    check(`preload.js no expone ${apiName}`, !preloadJs.includes(apiName));
+    check(`el mapa de canales no expone ${apiName}`, !Object.prototype.hasOwnProperty.call(conduitMethods, apiName));
   }
-  check('preload.js expone syncContacts', preloadJs.includes('syncContacts'));
-  check('preload.js expone startChat', preloadJs.includes('startChat'));
+  check('el mapa de canales expone syncContacts', Object.prototype.hasOwnProperty.call(conduitMethods, 'syncContacts'));
+  check('el mapa de canales expone startChat', Object.prototype.hasOwnProperty.call(conduitMethods, 'startChat'));
 
   // 2. renderContactsList renderiza lista limpia y chips por canal/cuenta
   check('renderContactsList está definido', typeof app.renderContactsList === 'function');

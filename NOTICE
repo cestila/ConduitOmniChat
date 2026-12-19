@@ -13,6 +13,9 @@ licenses. Notable dependencies:
   github.com/zalando/go-keyring    MIT           (OS keyring helper)
   google.golang.org/grpc           Apache-2.0    (RPC)
   Electron                         MIT           (desktop GUI)
+  Font Awesome Free 6.5.1          fonts SIL OFL 1.1, icons CC BY 4.0, code MIT
+                                                (vendor/fontawesome in gui/src;
+                                                https://fontawesome.com/license/free)
 
 The Mozilla Public License 2.0 is a file-level copyleft license: the MPL-2.0
 files of hashicorp/go-plugin are used here unmodified, and their source is

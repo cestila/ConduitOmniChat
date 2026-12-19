@@ -599,6 +599,7 @@ function createHarness(fixtures = {}) {
     'startVoiceRecording', 'cancelVoiceRecording', 'stopAndSendVoiceRecording', 'formatRecordingTime', 'getSupportedAudioMimeType',
     // Notificaciones de escritorio y navegación
     'shouldNotifyMessage', 'buildNotificationPayload', 'handleDesktopNotification', 'selectConversation',
+    'closeSidePanelToChat',
   ];
   const source = fs.readFileSync(APP_JS, 'utf8')
     + '\n;' + exports.map(name => `globalThis.__${name} = typeof ${name} !== 'undefined' ? ${name} : undefined;`).join(' ');

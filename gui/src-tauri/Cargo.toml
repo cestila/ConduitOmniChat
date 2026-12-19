@@ -1,0 +1,53 @@
+[package]
+name = "conduit-shell"
+version = "0.2.0"
+description = "ConduitOmniChat Tauri v2 desktop shell (coexists with the Electron shell until parity)"
+authors = ["Conduit contributors"]
+license = "Apache-2.0"
+edition = "2021"
+rust-version = "1.77.2"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+tonic-build = "0.13"
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+# T4c: `conduit:openPath`/`conduit:openExternal` y `conduit:showNotification`.
+tauri-plugin-opener = "2"
+tauri-plugin-notification = "2"
+# T5: backend firmado del updater (`conduit:checkAppUpdate`/`downloadAppUpdate`/
+# `installAppUpdate`); la pubkey y los endpoints viven en `tauri.conf.json` y la
+# clave privada de firma sólo en el entorno de CI.
+tauri-plugin-updater = "2"
+# T4c: `conduit:fetchLinkPreview` (HTTP + parseo de URL y meta tags).
+# `native-tls` usa el openssl que `shell.nix` ya expone por pkg-config.
+reqwest = { version = "0.13", default-features = false, features = ["native-tls"] }
+url = "2"
+regex = "1"
+serde_json = "1"
+base64 = "0.21"
+# Cliente gRPC del shell (T4b): transporte + códecs generados desde
+# `sdk/proto/conduit.proto`, serialización JSON tipo proto-loader con
+# `prost-reflect` y runtime tokio propio para unary calls y el stream.
+tonic = { version = "0.13", default-features = false, features = ["transport", "codegen", "prost"] }
+prost = "0.13"
+prost-reflect = { version = "0.15", features = ["serde"] }
+tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "net"] }
+# `qr_data_url` de `conduit:listAccounts`/`connectAccount` (main.js usaba el
+# paquete npm `qrcode`); SVG puro, sin dependencia de imágenes.
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(any(target_os = "linux", target_os = "dragonfly", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd"))'.dependencies]
+webkit2gtk = { version = "3", features = ["v2_40"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

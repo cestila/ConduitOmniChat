@@ -6,6 +6,7 @@ const state = {
   conversations: [],
   activeConversationId: null,
   activeFilter: 'all',
+  activeAccountId: null,
   accounts: [],
   plugins: [],
   contacts: [],
@@ -263,9 +264,12 @@ function renderConversations() {
   if (state.activeFilter !== 'all') {
     list = list.filter(c => providerKindOf(c) === state.activeFilter);
   }
+  if (state.activeAccountId) {
+    list = list.filter(c => conversationAccountId(c) === state.activeAccountId);
+  }
 
   // Comprobar si hubo cambios reales en orden, previews, títulos o unread_counts antes de tocar el DOM
-  const currentHash = list.map(c => `${c.id}:${c.title}:${c.contact_phone || ''}:${c.last_message_at_unix}:${c.unread_count}:${c.last_message_preview}:${c.left_at_unix || 0}`).join('|') + `|filter:${state.activeFilter}|srv:${state.activeServerId}|active:${state.activeConversationId}`;
+  const currentHash = list.map(c => `${c.id}:${c.title}:${c.contact_phone || ''}:${c.last_message_at_unix}:${c.unread_count}:${c.last_message_preview}:${c.left_at_unix || 0}`).join('|') + `|filter:${state.activeFilter}|acct:${state.activeAccountId}|srv:${state.activeServerId}|active:${state.activeConversationId}`;
   if (currentHash === state.lastConversationsHash) {
     return; // Nada ha cambiado, evitamos reescribir el DOM para que no haya micro-congelamientos
   }
@@ -2381,8 +2385,17 @@ async function loadAccounts() {
   try {
     const accounts = await window.conduitAPI.listAccounts();
     state.accounts = accounts || [];
+    invalidateAccountMapping();
+    const hadAccountFilter = Boolean(state.activeAccountId);
+    let resetAccountFilter = false;
+    if (state.activeAccountId && !(state.accounts || []).some(acc => acc.id === state.activeAccountId)) {
+      state.activeAccountId = null;
+      resetAccountFilter = true;
+    }
     renderAccountsSidebar();
     renderAccountsGrid();
+    if (resetAccountFilter) setActiveSidebarPill(el.tabAllConvs);
+    if (hadAccountFilter) renderConversations();
   } catch (err) {
     console.error('Error loadAccounts:', err);
   }
@@ -2418,13 +2431,85 @@ function renderAccountsSidebar() {
       </div>
     `;
     pill.onclick = () => {
-      showView('view-accounts');
+      selectAccountFilter(acc, pill);
     };
+    if (state.activeAccountId === acc.id) pill.classList.add('active');
     el.accountsPills.appendChild(pill);
   });
 
   // Renderizar chips de filtro dinámicos (solo los proveedores con cuenta registrada)
   renderDynamicFilterChips(registeredProviders);
+}
+
+// Cuenta dueña de una conversación: canal activo -> cuenta; si no hay canal,
+// cae a la única cuenta del proveedor cuando es inequívoca. Se resuelve con un
+// índice O(1) que se invalida cuando cambian contactos o cuentas.
+let accountMappingIndex = { built: false, channelToAccount: new Map(), providerAccounts: new Map() };
+
+function invalidateAccountMapping() {
+  accountMappingIndex = { built: false, channelToAccount: new Map(), providerAccounts: new Map() };
+}
+
+function getAccountMappingIndex() {
+  if (accountMappingIndex.built) return accountMappingIndex;
+  const channelToAccount = new Map();
+  for (const contact of (state.contacts || [])) {
+    for (const ch of (contact.channels || [])) {
+      if (ch && ch.id && ch.account_id) channelToAccount.set(String(ch.id), String(ch.account_id));
+    }
+  }
+  const providerAccounts = new Map();
+  for (const acc of (state.accounts || [])) {
+    const key = providerKey(acc.provider);
+    const list = providerAccounts.get(key) || [];
+    list.push(String(acc.id || ''));
+    providerAccounts.set(key, list);
+  }
+  accountMappingIndex = { built: true, channelToAccount, providerAccounts };
+  return accountMappingIndex;
+}
+
+function conversationAccountId(conv) {
+  if (!conv) return '';
+  if (conv.account_id) return String(conv.account_id);
+  const index = getAccountMappingIndex();
+  const channelId = String(conv.active_channel_id || '');
+  if (channelId) {
+    const accountId = index.channelToAccount.get(channelId);
+    if (accountId) return accountId;
+  }
+  const provider = providerKindOf(conv);
+  const sameProvider = index.providerAccounts.get(provider) || [];
+  if (sameProvider.length === 1) return sameProvider[0];
+  return '';
+}
+
+// Click en la cuenta del rail: filtra los chats de esa cuenta; el click repetido vuelve a "Todas".
+function selectAccountFilter(acc, pill) {
+  const nextId = state.activeAccountId === acc.id ? null : acc.id;
+  state.activeAccountId = nextId;
+  state.activeServerId = null;
+  if (nextId) {
+    setActiveProviderFilter('all');
+    if (typeof setActiveSidebarPill === 'function') setActiveSidebarPill(pill);
+  } else if (typeof setActiveSidebarPill === 'function' && el.tabAllConvs) {
+    setActiveSidebarPill(el.tabAllConvs);
+  }
+  showView('view-chat');
+  renderConversations();
+}
+
+// Cambia el filtro de proveedor y sincroniza las chips del sidebar.
+function setActiveProviderFilter(filter) {
+  state.activeFilter = filter || 'all';
+  const container = document.getElementById('chat-filters-container');
+  if (container && typeof container.querySelectorAll === 'function') {
+    container.querySelectorAll('.filter-chip').forEach(chip => {
+      if (chip && chip.classList) {
+        chip.classList.toggle('active', chip.dataset && chip.dataset.filter === state.activeFilter);
+      }
+    });
+  }
 }
 
 function renderDynamicFilterChips(providers) {
@@ -2713,6 +2798,10 @@ async function loadContacts() {
     renderContactsList();
     renderAccountsSidebar();
     renderAccountsGrid();
+    // La cuenta de una conversación puede resolverse recién ahora (canales del contacto).
+    // El hash de renderConversations decide si hace falta reescribir el DOM.
+    invalidateAccountMapping();
+    if (state.activeAccountId) renderConversations();
     if (state.activeConversationId) {
       const activeConv = state.conversations.find(c => c.id === state.activeConversationId);
       if (activeConv) updateChannelSelector(activeConv);
@@ -2858,6 +2947,7 @@ async function startChatWithChannel(contactId, channelId) {
     } else {
       state.conversations.unshift(conv);
     }
+    state.activeAccountId = null;
     renderConversations();
 
     await selectConversation(conv.id);
@@ -4395,6 +4485,8 @@ function setupRealtimeEvents() {
       } else {
         state.contacts.push(updated);
       }
+      invalidateAccountMapping();
+      if (state.activeAccountId) renderConversations();
       scheduleContactsRender();
       if (state.activeConversationId) {
         const activeConv = state.conversations.find(c => c.id === state.activeConversationId);
@@ -5517,8 +5609,11 @@ function setupEventListeners() {
 
   // Vistas
   el.tabAllConvs.addEventListener('click', () => {
+    state.activeAccountId = null;
+    state.activeServerId = null;
     setActiveSidebarPill(el.tabAllConvs);
     showView('view-chat');
+    renderConversations();
   });
 
   el.btnOpenAccounts.addEventListener('click', () => {
@@ -5692,11 +5787,19 @@ function setupEventListeners() {
   }
 
   document.querySelectorAll('.btn-close-panel').forEach(btn => {
-    btn.addEventListener('click', () => {
-      setActiveSidebarPill(el.tabAllConvs);
-      showView('view-chat');
-    });
+    btn.addEventListener('click', closeSidePanelToChat);
   });
+}
+
+// Cierra una vista de administración volviendo al chat, sin pisar el filtro de cuenta.
+function closeSidePanelToChat() {
+  document.querySelectorAll('.provider-pill').forEach(p => p.classList.remove('active'));
+  if (state.activeAccountId) {
+    renderAccountsSidebar();
+  } else {
+    setActiveSidebarPill(el.tabAllConvs);
+  }
+  showView('view-chat');
 }
 
 function setActiveSidebarPill(pill) {
@@ -5705,6 +5808,8 @@ function setActiveSidebarPill(pill) {
 }
 
 function showView(viewId) {
+  // Cambiar de vista cierra el drawer de detalles; volver al chat no.
+  if (viewId !== 'view-chat' && state.infoPanel && state.infoPanel.open) closeInfoPanel();
   document.querySelectorAll('.view-panel').forEach(p => p.classList.remove('active'));
   const target = document.getElementById(viewId);
   if (target) target.classList.add('active');

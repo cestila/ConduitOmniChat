@@ -1,0 +1,309 @@
+{
+  "version": 1,
+  "source": "gui/preload.js",
+  "note": "Mapa versionado método→canal de window.conduitAPI. Lo consumen el shim JS (gui/src-tauri/shim/conduit-shim.js) y el dispatcher Rust; owners declara qué tarea de odd/tasks/migracion-tauri.md implementa cada canal.",
+  "methods": {
+    "getStatus": {
+      "channel": "conduit:getStatus",
+      "arity": 0
+    },
+    "getDaemonInfo": {
+      "channel": "conduit:getDaemonInfo",
+      "arity": 0
+    },
+    "restartDaemon": {
+      "channel": "conduit:restartDaemon",
+      "arity": 0
+    },
+    "restartApp": {
+      "channel": "conduit:restartApp",
+      "arity": 0
+    },
+    "listConversations": {
+      "channel": "conduit:listConversations",
+      "arity": 2
+    },
+    "getMessages": {
+      "channel": "conduit:getMessages",
+      "arity": 3
+    },
+    "markConversationRead": {
+      "channel": "conduit:markConversationRead",
+      "arity": 1
+    },
+    "sendMessage": {
+      "channel": "conduit:sendMessage",
+      "arity": 5
+    },
+    "sendReaction": {
+      "channel": "conduit:sendReaction",
+      "arity": 2
+    },
+    "sendVote": {
+      "channel": "conduit:sendVote",
+      "arity": 2
+    },
+    "clickButton": {
+      "channel": "conduit:clickButton",
+      "arity": 3
+    },
+    "editMessage": {
+      "channel": "conduit:editMessage",
+      "arity": 2
+    },
+    "deleteMessage": {
+      "channel": "conduit:deleteMessage",
+      "arity": 1
+    },
+    "pinMessage": {
+      "channel": "conduit:pinMessage",
+      "arity": 2
+    },
+    "getPinnedMessages": {
+      "channel": "conduit:getPinnedMessages",
+      "arity": 1
+    },
+    "searchMessages": {
+      "channel": "conduit:searchMessages",
+      "arity": 1
+    },
+    "listAccounts": {
+      "channel": "conduit:listAccounts",
+      "arity": 0
+    },
+    "addAccount": {
+      "channel": "conduit:addAccount",
+      "arity": 4
+    },
+    "removeAccount": {
+      "channel": "conduit:removeAccount",
+      "arity": 1
+    },
+    "connectAccount": {
+      "channel": "conduit:connectAccount",
+      "arity": 1
+    },
+    "disconnectAccount": {
+      "channel": "conduit:disconnectAccount",
+      "arity": 1
+    },
+    "listPlugins": {
+      "channel": "conduit:listPlugins",
+      "arity": 0
+    },
+    "installPlugin": {
+      "channel": "conduit:installPlugin",
+      "arity": 2
+    },
+    "uninstallPlugin": {
+      "channel": "conduit:uninstallPlugin",
+      "arity": 1
+    },
+    "updatePlugin": {
+      "channel": "conduit:updatePlugin",
+      "arity": 2
+    },
+    "checkUpdates": {
+      "channel": "conduit:checkUpdates",
+      "arity": 2
+    },
+    "markPluginsSeen": {
+      "channel": "conduit:markPluginsSeen",
+      "arity": 1
+    },
+    "togglePlugin": {
+      "channel": "conduit:togglePlugin",
+      "arity": 2
+    },
+    "listContacts": {
+      "channel": "conduit:listContacts",
+      "arity": 0
+    },
+    "getConversationDetails": {
+      "channel": "conduit:getConversationDetails",
+      "arity": 2
+    },
+    "syncContacts": {
+      "channel": "conduit:syncContacts",
+      "arity": 2
+    },
+    "addGroupMember": {
+      "channel": "conduit:addGroupMember",
+      "arity": 4
+    },
+    "removeGroupMember": {
+      "channel": "conduit:removeGroupMember",
+      "arity": 2
+    },
+    "setGroupMemberRole": {
+      "channel": "conduit:setGroupMemberRole",
+      "arity": 3
+    },
+    "leaveGroup": {
+      "channel": "conduit:leaveGroup",
+      "arity": 1
+    },
+    "searchDirectory": {
+      "channel": "conduit:searchDirectory",
+      "arity": 3
+    },
+    "startChat": {
+      "channel": "conduit:startChat",
+      "arity": 2
+    },
+    "renameContact": {
+      "channel": "conduit:renameContact",
+      "arity": 2
+    },
+    "getSettings": {
+      "channel": "conduit:getSettings",
+      "arity": 0
+    },
+    "updateSettings": {
+      "channel": "conduit:updateSettings",
+      "arity": 1
+    },
+    "openPath": {
+      "channel": "conduit:openPath",
+      "arity": 1
+    },
+    "openExternal": {
+      "channel": "conduit:openExternal",
+      "arity": 1
+    },
+    "fetchLinkPreview": {
+      "channel": "conduit:fetchLinkPreview",
+      "arity": 1
+    },
+    "downloadAttachment": {
+      "channel": "conduit:downloadAttachment",
+      "arity": 2
+    },
+    "saveAttachmentAs": {
+      "channel": "conduit:saveAttachmentAs",
+      "arity": 1
+    },
+    "pickFiles": {
+      "channel": "conduit:pickFiles",
+      "arity": 0
+    },
+    "saveTempAttachment": {
+      "channel": "conduit:saveTempAttachment",
+      "arity": 2
+    },
+    "saveVoiceNote": {
+      "channel": "conduit:saveVoiceNote",
+      "arity": 2
+    },
+    "getAppInfo": {
+      "channel": "conduit:getAppInfo",
+      "arity": 0
+    },
+    "checkAppUpdate": {
+      "channel": "conduit:checkAppUpdate",
+      "arity": 0
+    },
+    "downloadAppUpdate": {
+      "channel": "conduit:downloadAppUpdate",
+      "arity": 0
+    },
+    "installAppUpdate": {
+      "channel": "conduit:installAppUpdate",
+      "arity": 0
+    },
+    "showNotification": {
+      "channel": "conduit:showNotification",
+      "arity": 1
+    },
+    "flashFrame": {
+      "channel": "conduit:flashFrame",
+      "arity": 1
+    },
+    "minimize": {
+      "channel": "window:minimize",
+      "arity": 0
+    },
+    "maximize": {
+      "channel": "window:maximize",
+      "arity": 0
+    },
+    "close": {
+      "channel": "window:close",
+      "arity": 0
+    }
+  },
+  "events": {
+    "onEvent": "conduit:event",
+    "onAppUpdateEvent": "conduit:appUpdateEvent",
+    "onOpenConversation": "conduit:openConversation"
+  },
+  "nonIpcMethods": {
+    "getPathForFile": {
+      "arity": 1,
+      "reason": "Electron expone webUtils.getPathForFile(file) sin canal IPC (preload.js lo resuelve con require('electron').webUtils). Límite de Tauri (T4c): el webview no expone el path de un File del DOM, así que el shim devuelve '' sin lanzar; el renderer (gui/src/app.js:2196-2205,2236) cae a saveTempAttachment para stagear el buffer. Los paths reales vienen de conduit:pickFiles (diálogo nativo)."
+    }
+  },
+  "excludedChannels": [],
+  "owners": {
+    "conduit:getStatus": "t4-io",
+    "conduit:getDaemonInfo": "t3-daemon",
+    "conduit:restartDaemon": "t3-daemon",
+    "conduit:restartApp": "t3-daemon",
+    "conduit:listConversations": "t4-io",
+    "conduit:getMessages": "t4-io",
+    "conduit:markConversationRead": "t4-io",
+    "conduit:sendMessage": "t4-io",
+    "conduit:sendReaction": "t4-io",
+    "conduit:sendVote": "t4-io",
+    "conduit:clickButton": "t4-io",
+    "conduit:editMessage": "t4-io",
+    "conduit:deleteMessage": "t4-io",
+    "conduit:pinMessage": "t4-io",
+    "conduit:getPinnedMessages": "t4-io",
+    "conduit:searchMessages": "t4-io",
+    "conduit:listAccounts": "t4-io",
+    "conduit:addAccount": "t4-io",
+    "conduit:removeAccount": "t4-io",
+    "conduit:connectAccount": "t4-io",
+    "conduit:disconnectAccount": "t4-io",
+    "conduit:listPlugins": "t4-io",
+    "conduit:installPlugin": "t4-io",
+    "conduit:uninstallPlugin": "t4-io",
+    "conduit:updatePlugin": "t4-io",
+    "conduit:checkUpdates": "t4-io",
+    "conduit:markPluginsSeen": "t4-io",
+    "conduit:togglePlugin": "t4-io",
+    "conduit:listContacts": "t4-io",
+    "conduit:getConversationDetails": "t4-io",
+    "conduit:syncContacts": "t4-io",
+    "conduit:addGroupMember": "t4-io",
+    "conduit:removeGroupMember": "t4-io",
+    "conduit:setGroupMemberRole": "t4-io",
+    "conduit:leaveGroup": "t4-io",
+    "conduit:searchDirectory": "t4-io",
+    "conduit:startChat": "t4-io",
+    "conduit:renameContact": "t4-io",
+    "conduit:getSettings": "t4-io",
+    "conduit:updateSettings": "t4-io",
+    "conduit:openPath": "t4-io",
+    "conduit:openExternal": "t4-io",
+    "conduit:fetchLinkPreview": "t4-io",
+    "conduit:downloadAttachment": "t4-io",
+    "conduit:saveAttachmentAs": "t4-io",
+    "conduit:pickFiles": "t4-io",
+    "conduit:saveTempAttachment": "t4-io",
+    "conduit:saveVoiceNote": "t4-io",
+    "conduit:getAppInfo": "t4-io",
+    "conduit:checkAppUpdate": "t4-io",
+    "conduit:downloadAppUpdate": "t4-io",
+    "conduit:installAppUpdate": "t4-io",
+    "conduit:showNotification": "t4-io",
+    "conduit:flashFrame": "t4-io",
+    "window:minimize": "t2-window",
+    "window:maximize": "t2-window",
+    "window:close": "t2-window",
+    "conduit:event": "t4-io",
+    "conduit:appUpdateEvent": "t4-io",
+    "conduit:openConversation": "t4-io"
+  }
+}

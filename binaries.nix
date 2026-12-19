@@ -5,8 +5,8 @@
 # Ver docs/RELEASING.md.
 {
   version = "0.4.0";
-  # Conduit-<version>.AppImage
-  appImageHash = "sha256-ESPViHOl9cDtkjd5/Vg+eEbhEKPv75cK5Q93ilv4+/I=";
+  # Conduit-Tauri-<version>.AppImage (shell Tauri; placeholder hasta el primer release T5)
+  tauriAppImageHash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
   # conduitd_<version>_linux_amd64.tar.gz
   conduitdHash = "sha256-o0ITY1927EYgbmLzY9j4B+qO9YHWg64aoRlpgT8WUDM=";
 }
