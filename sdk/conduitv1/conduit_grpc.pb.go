@@ -19,57 +19,63 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	ConduitService_SendMessage_FullMethodName            = "/conduit.v1.ConduitService/SendMessage"
-	ConduitService_StreamEvents_FullMethodName           = "/conduit.v1.ConduitService/StreamEvents"
-	ConduitService_ListConversations_FullMethodName      = "/conduit.v1.ConduitService/ListConversations"
-	ConduitService_GetConversationDetails_FullMethodName = "/conduit.v1.ConduitService/GetConversationDetails"
-	ConduitService_GetMessages_FullMethodName            = "/conduit.v1.ConduitService/GetMessages"
-	ConduitService_GetPinnedMessages_FullMethodName      = "/conduit.v1.ConduitService/GetPinnedMessages"
-	ConduitService_SearchMessages_FullMethodName         = "/conduit.v1.ConduitService/SearchMessages"
-	ConduitService_ListContacts_FullMethodName           = "/conduit.v1.ConduitService/ListContacts"
-	ConduitService_MergeContacts_FullMethodName          = "/conduit.v1.ConduitService/MergeContacts"
-	ConduitService_SplitChannel_FullMethodName           = "/conduit.v1.ConduitService/SplitChannel"
-	ConduitService_SyncContacts_FullMethodName           = "/conduit.v1.ConduitService/SyncContacts"
-	ConduitService_StartChat_FullMethodName              = "/conduit.v1.ConduitService/StartChat"
-	ConduitService_RenameContact_FullMethodName          = "/conduit.v1.ConduitService/RenameContact"
-	ConduitService_SetContactIdentity_FullMethodName     = "/conduit.v1.ConduitService/SetContactIdentity"
-	ConduitService_FindContactsByIdentity_FullMethodName = "/conduit.v1.ConduitService/FindContactsByIdentity"
-	ConduitService_ListAccounts_FullMethodName           = "/conduit.v1.ConduitService/ListAccounts"
-	ConduitService_AddAccount_FullMethodName             = "/conduit.v1.ConduitService/AddAccount"
-	ConduitService_RemoveAccount_FullMethodName          = "/conduit.v1.ConduitService/RemoveAccount"
-	ConduitService_ConnectAccount_FullMethodName         = "/conduit.v1.ConduitService/ConnectAccount"
-	ConduitService_DisconnectAccount_FullMethodName      = "/conduit.v1.ConduitService/DisconnectAccount"
-	ConduitService_ListPlugins_FullMethodName            = "/conduit.v1.ConduitService/ListPlugins"
-	ConduitService_InstallPlugin_FullMethodName          = "/conduit.v1.ConduitService/InstallPlugin"
-	ConduitService_TogglePlugin_FullMethodName           = "/conduit.v1.ConduitService/TogglePlugin"
-	ConduitService_UninstallPlugin_FullMethodName        = "/conduit.v1.ConduitService/UninstallPlugin"
-	ConduitService_UpdatePlugin_FullMethodName           = "/conduit.v1.ConduitService/UpdatePlugin"
-	ConduitService_CheckUpdates_FullMethodName           = "/conduit.v1.ConduitService/CheckUpdates"
-	ConduitService_MarkPluginsSeen_FullMethodName        = "/conduit.v1.ConduitService/MarkPluginsSeen"
-	ConduitService_GetSettings_FullMethodName            = "/conduit.v1.ConduitService/GetSettings"
-	ConduitService_UpdateSettings_FullMethodName         = "/conduit.v1.ConduitService/UpdateSettings"
-	ConduitService_GetStatus_FullMethodName              = "/conduit.v1.ConduitService/GetStatus"
-	ConduitService_SendReaction_FullMethodName           = "/conduit.v1.ConduitService/SendReaction"
-	ConduitService_SendVote_FullMethodName               = "/conduit.v1.ConduitService/SendVote"
-	ConduitService_SendPoll_FullMethodName               = "/conduit.v1.ConduitService/SendPoll"
-	ConduitService_ClosePoll_FullMethodName              = "/conduit.v1.ConduitService/ClosePoll"
-	ConduitService_GetPollVoters_FullMethodName          = "/conduit.v1.ConduitService/GetPollVoters"
-	ConduitService_ClickButton_FullMethodName            = "/conduit.v1.ConduitService/ClickButton"
-	ConduitService_EditMessage_FullMethodName            = "/conduit.v1.ConduitService/EditMessage"
-	ConduitService_DeleteMessage_FullMethodName          = "/conduit.v1.ConduitService/DeleteMessage"
-	ConduitService_PinMessage_FullMethodName             = "/conduit.v1.ConduitService/PinMessage"
-	ConduitService_MarkConversationRead_FullMethodName   = "/conduit.v1.ConduitService/MarkConversationRead"
-	ConduitService_DownloadAttachment_FullMethodName     = "/conduit.v1.ConduitService/DownloadAttachment"
-	ConduitService_AddGroupMember_FullMethodName         = "/conduit.v1.ConduitService/AddGroupMember"
-	ConduitService_RemoveGroupMember_FullMethodName      = "/conduit.v1.ConduitService/RemoveGroupMember"
-	ConduitService_SetGroupMemberRole_FullMethodName     = "/conduit.v1.ConduitService/SetGroupMemberRole"
-	ConduitService_LeaveGroup_FullMethodName             = "/conduit.v1.ConduitService/LeaveGroup"
-	ConduitService_SearchDirectory_FullMethodName        = "/conduit.v1.ConduitService/SearchDirectory"
-	ConduitService_ForwardMessage_FullMethodName         = "/conduit.v1.ConduitService/ForwardMessage"
-	ConduitService_SendChatAction_FullMethodName         = "/conduit.v1.ConduitService/SendChatAction"
-	ConduitService_SaveDraft_FullMethodName              = "/conduit.v1.ConduitService/SaveDraft"
-	ConduitService_ClearDraft_FullMethodName             = "/conduit.v1.ConduitService/ClearDraft"
-	ConduitService_ListDrafts_FullMethodName             = "/conduit.v1.ConduitService/ListDrafts"
+	ConduitService_SendMessage_FullMethodName             = "/conduit.v1.ConduitService/SendMessage"
+	ConduitService_StreamEvents_FullMethodName            = "/conduit.v1.ConduitService/StreamEvents"
+	ConduitService_ListConversations_FullMethodName       = "/conduit.v1.ConduitService/ListConversations"
+	ConduitService_GetConversationDetails_FullMethodName  = "/conduit.v1.ConduitService/GetConversationDetails"
+	ConduitService_GetMessages_FullMethodName             = "/conduit.v1.ConduitService/GetMessages"
+	ConduitService_GetPinnedMessages_FullMethodName       = "/conduit.v1.ConduitService/GetPinnedMessages"
+	ConduitService_SearchMessages_FullMethodName          = "/conduit.v1.ConduitService/SearchMessages"
+	ConduitService_ListContacts_FullMethodName            = "/conduit.v1.ConduitService/ListContacts"
+	ConduitService_MergeContacts_FullMethodName           = "/conduit.v1.ConduitService/MergeContacts"
+	ConduitService_SplitChannel_FullMethodName            = "/conduit.v1.ConduitService/SplitChannel"
+	ConduitService_SyncContacts_FullMethodName            = "/conduit.v1.ConduitService/SyncContacts"
+	ConduitService_StartChat_FullMethodName               = "/conduit.v1.ConduitService/StartChat"
+	ConduitService_RenameContact_FullMethodName           = "/conduit.v1.ConduitService/RenameContact"
+	ConduitService_SetContactIdentity_FullMethodName      = "/conduit.v1.ConduitService/SetContactIdentity"
+	ConduitService_FindContactsByIdentity_FullMethodName  = "/conduit.v1.ConduitService/FindContactsByIdentity"
+	ConduitService_ListAccounts_FullMethodName            = "/conduit.v1.ConduitService/ListAccounts"
+	ConduitService_AddAccount_FullMethodName              = "/conduit.v1.ConduitService/AddAccount"
+	ConduitService_RemoveAccount_FullMethodName           = "/conduit.v1.ConduitService/RemoveAccount"
+	ConduitService_ConnectAccount_FullMethodName          = "/conduit.v1.ConduitService/ConnectAccount"
+	ConduitService_DisconnectAccount_FullMethodName       = "/conduit.v1.ConduitService/DisconnectAccount"
+	ConduitService_ListPlugins_FullMethodName             = "/conduit.v1.ConduitService/ListPlugins"
+	ConduitService_InstallPlugin_FullMethodName           = "/conduit.v1.ConduitService/InstallPlugin"
+	ConduitService_TogglePlugin_FullMethodName            = "/conduit.v1.ConduitService/TogglePlugin"
+	ConduitService_UninstallPlugin_FullMethodName         = "/conduit.v1.ConduitService/UninstallPlugin"
+	ConduitService_UpdatePlugin_FullMethodName            = "/conduit.v1.ConduitService/UpdatePlugin"
+	ConduitService_CheckUpdates_FullMethodName            = "/conduit.v1.ConduitService/CheckUpdates"
+	ConduitService_MarkPluginsSeen_FullMethodName         = "/conduit.v1.ConduitService/MarkPluginsSeen"
+	ConduitService_GetSettings_FullMethodName             = "/conduit.v1.ConduitService/GetSettings"
+	ConduitService_UpdateSettings_FullMethodName          = "/conduit.v1.ConduitService/UpdateSettings"
+	ConduitService_GetStatus_FullMethodName               = "/conduit.v1.ConduitService/GetStatus"
+	ConduitService_SendReaction_FullMethodName            = "/conduit.v1.ConduitService/SendReaction"
+	ConduitService_SendVote_FullMethodName                = "/conduit.v1.ConduitService/SendVote"
+	ConduitService_SendPoll_FullMethodName                = "/conduit.v1.ConduitService/SendPoll"
+	ConduitService_ClosePoll_FullMethodName               = "/conduit.v1.ConduitService/ClosePoll"
+	ConduitService_GetPollVoters_FullMethodName           = "/conduit.v1.ConduitService/GetPollVoters"
+	ConduitService_ClickButton_FullMethodName             = "/conduit.v1.ConduitService/ClickButton"
+	ConduitService_EditMessage_FullMethodName             = "/conduit.v1.ConduitService/EditMessage"
+	ConduitService_DeleteMessage_FullMethodName           = "/conduit.v1.ConduitService/DeleteMessage"
+	ConduitService_PinMessage_FullMethodName              = "/conduit.v1.ConduitService/PinMessage"
+	ConduitService_MarkConversationRead_FullMethodName    = "/conduit.v1.ConduitService/MarkConversationRead"
+	ConduitService_DownloadAttachment_FullMethodName      = "/conduit.v1.ConduitService/DownloadAttachment"
+	ConduitService_AddGroupMember_FullMethodName          = "/conduit.v1.ConduitService/AddGroupMember"
+	ConduitService_RemoveGroupMember_FullMethodName       = "/conduit.v1.ConduitService/RemoveGroupMember"
+	ConduitService_SetGroupMemberRole_FullMethodName      = "/conduit.v1.ConduitService/SetGroupMemberRole"
+	ConduitService_LeaveGroup_FullMethodName              = "/conduit.v1.ConduitService/LeaveGroup"
+	ConduitService_SearchDirectory_FullMethodName         = "/conduit.v1.ConduitService/SearchDirectory"
+	ConduitService_ForwardMessage_FullMethodName          = "/conduit.v1.ConduitService/ForwardMessage"
+	ConduitService_SendChatAction_FullMethodName          = "/conduit.v1.ConduitService/SendChatAction"
+	ConduitService_SaveDraft_FullMethodName               = "/conduit.v1.ConduitService/SaveDraft"
+	ConduitService_ClearDraft_FullMethodName              = "/conduit.v1.ConduitService/ClearDraft"
+	ConduitService_ListDrafts_FullMethodName              = "/conduit.v1.ConduitService/ListDrafts"
+	ConduitService_UpdateConversationState_FullMethodName = "/conduit.v1.ConduitService/UpdateConversationState"
+	ConduitService_DeleteConversation_FullMethodName      = "/conduit.v1.ConduitService/DeleteConversation"
+	ConduitService_ClearConversation_FullMethodName       = "/conduit.v1.ConduitService/ClearConversation"
+	ConduitService_ListFolders_FullMethodName             = "/conduit.v1.ConduitService/ListFolders"
+	ConduitService_UpdateFolder_FullMethodName            = "/conduit.v1.ConduitService/UpdateFolder"
+	ConduitService_DeleteFolder_FullMethodName            = "/conduit.v1.ConduitService/DeleteFolder"
 )
 
 // ConduitServiceClient is the client API for ConduitService service.
@@ -154,6 +160,13 @@ type ConduitServiceClient interface {
 	SaveDraft(ctx context.Context, in *SaveDraftRequest, opts ...grpc.CallOption) (*SaveDraftResponse, error)
 	ClearDraft(ctx context.Context, in *ClearDraftRequest, opts ...grpc.CallOption) (*ClearDraftResponse, error)
 	ListDrafts(ctx context.Context, in *ListDraftsRequest, opts ...grpc.CallOption) (*ListDraftsResponse, error)
+	// Fase 3: organización de chats, carpetas y búsqueda filtrada
+	UpdateConversationState(ctx context.Context, in *UpdateConversationStateRequest, opts ...grpc.CallOption) (*UpdateConversationStateResponse, error)
+	DeleteConversation(ctx context.Context, in *DeleteConversationRequest, opts ...grpc.CallOption) (*DeleteConversationResponse, error)
+	ClearConversation(ctx context.Context, in *ClearConversationRequest, opts ...grpc.CallOption) (*ClearConversationResponse, error)
+	ListFolders(ctx context.Context, in *ListFoldersRequest, opts ...grpc.CallOption) (*ListFoldersResponse, error)
+	UpdateFolder(ctx context.Context, in *UpdateFolderRequest, opts ...grpc.CallOption) (*UpdateFolderResponse, error)
+	DeleteFolder(ctx context.Context, in *DeleteFolderRequest, opts ...grpc.CallOption) (*DeleteFolderResponse, error)
 }
 
 type conduitServiceClient struct {
@@ -683,6 +696,66 @@ func (c *conduitServiceClient) ListDrafts(ctx context.Context, in *ListDraftsReq
 	return out, nil
 }
 
+func (c *conduitServiceClient) UpdateConversationState(ctx context.Context, in *UpdateConversationStateRequest, opts ...grpc.CallOption) (*UpdateConversationStateResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateConversationStateResponse)
+	err := c.cc.Invoke(ctx, ConduitService_UpdateConversationState_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) DeleteConversation(ctx context.Context, in *DeleteConversationRequest, opts ...grpc.CallOption) (*DeleteConversationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteConversationResponse)
+	err := c.cc.Invoke(ctx, ConduitService_DeleteConversation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) ClearConversation(ctx context.Context, in *ClearConversationRequest, opts ...grpc.CallOption) (*ClearConversationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ClearConversationResponse)
+	err := c.cc.Invoke(ctx, ConduitService_ClearConversation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) ListFolders(ctx context.Context, in *ListFoldersRequest, opts ...grpc.CallOption) (*ListFoldersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListFoldersResponse)
+	err := c.cc.Invoke(ctx, ConduitService_ListFolders_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) UpdateFolder(ctx context.Context, in *UpdateFolderRequest, opts ...grpc.CallOption) (*UpdateFolderResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateFolderResponse)
+	err := c.cc.Invoke(ctx, ConduitService_UpdateFolder_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) DeleteFolder(ctx context.Context, in *DeleteFolderRequest, opts ...grpc.CallOption) (*DeleteFolderResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteFolderResponse)
+	err := c.cc.Invoke(ctx, ConduitService_DeleteFolder_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ConduitServiceServer is the server API for ConduitService service.
 // All implementations must embed UnimplementedConduitServiceServer
 // for forward compatibility.
@@ -765,6 +838,13 @@ type ConduitServiceServer interface {
 	SaveDraft(context.Context, *SaveDraftRequest) (*SaveDraftResponse, error)
 	ClearDraft(context.Context, *ClearDraftRequest) (*ClearDraftResponse, error)
 	ListDrafts(context.Context, *ListDraftsRequest) (*ListDraftsResponse, error)
+	// Fase 3: organización de chats, carpetas y búsqueda filtrada
+	UpdateConversationState(context.Context, *UpdateConversationStateRequest) (*UpdateConversationStateResponse, error)
+	DeleteConversation(context.Context, *DeleteConversationRequest) (*DeleteConversationResponse, error)
+	ClearConversation(context.Context, *ClearConversationRequest) (*ClearConversationResponse, error)
+	ListFolders(context.Context, *ListFoldersRequest) (*ListFoldersResponse, error)
+	UpdateFolder(context.Context, *UpdateFolderRequest) (*UpdateFolderResponse, error)
+	DeleteFolder(context.Context, *DeleteFolderRequest) (*DeleteFolderResponse, error)
 	mustEmbedUnimplementedConduitServiceServer()
 }
 
@@ -927,6 +1007,24 @@ func (UnimplementedConduitServiceServer) ClearDraft(context.Context, *ClearDraft
 }
 func (UnimplementedConduitServiceServer) ListDrafts(context.Context, *ListDraftsRequest) (*ListDraftsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListDrafts not implemented")
+}
+func (UnimplementedConduitServiceServer) UpdateConversationState(context.Context, *UpdateConversationStateRequest) (*UpdateConversationStateResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateConversationState not implemented")
+}
+func (UnimplementedConduitServiceServer) DeleteConversation(context.Context, *DeleteConversationRequest) (*DeleteConversationResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteConversation not implemented")
+}
+func (UnimplementedConduitServiceServer) ClearConversation(context.Context, *ClearConversationRequest) (*ClearConversationResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ClearConversation not implemented")
+}
+func (UnimplementedConduitServiceServer) ListFolders(context.Context, *ListFoldersRequest) (*ListFoldersResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListFolders not implemented")
+}
+func (UnimplementedConduitServiceServer) UpdateFolder(context.Context, *UpdateFolderRequest) (*UpdateFolderResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateFolder not implemented")
+}
+func (UnimplementedConduitServiceServer) DeleteFolder(context.Context, *DeleteFolderRequest) (*DeleteFolderResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteFolder not implemented")
 }
 func (UnimplementedConduitServiceServer) mustEmbedUnimplementedConduitServiceServer() {}
 func (UnimplementedConduitServiceServer) testEmbeddedByValue()                        {}
@@ -1860,6 +1958,114 @@ func _ConduitService_ListDrafts_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ConduitService_UpdateConversationState_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateConversationStateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).UpdateConversationState(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_UpdateConversationState_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).UpdateConversationState(ctx, req.(*UpdateConversationStateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_DeleteConversation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteConversationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).DeleteConversation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_DeleteConversation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).DeleteConversation(ctx, req.(*DeleteConversationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_ClearConversation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ClearConversationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).ClearConversation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_ClearConversation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).ClearConversation(ctx, req.(*ClearConversationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_ListFolders_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListFoldersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).ListFolders(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_ListFolders_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).ListFolders(ctx, req.(*ListFoldersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_UpdateFolder_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateFolderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).UpdateFolder(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_UpdateFolder_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).UpdateFolder(ctx, req.(*UpdateFolderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_DeleteFolder_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteFolderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).DeleteFolder(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_DeleteFolder_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).DeleteFolder(ctx, req.(*DeleteFolderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ConduitService_ServiceDesc is the grpc.ServiceDesc for ConduitService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -2067,6 +2273,30 @@ var ConduitService_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "ListDrafts",
 			Handler:    _ConduitService_ListDrafts_Handler,
 		},
+		{
+			MethodName: "UpdateConversationState",
+			Handler:    _ConduitService_UpdateConversationState_Handler,
+		},
+		{
+			MethodName: "DeleteConversation",
+			Handler:    _ConduitService_DeleteConversation_Handler,
+		},
+		{
+			MethodName: "ClearConversation",
+			Handler:    _ConduitService_ClearConversation_Handler,
+		},
+		{
+			MethodName: "ListFolders",
+			Handler:    _ConduitService_ListFolders_Handler,
+		},
+		{
+			MethodName: "UpdateFolder",
+			Handler:    _ConduitService_UpdateFolder_Handler,
+		},
+		{
+			MethodName: "DeleteFolder",
+			Handler:    _ConduitService_DeleteFolder_Handler,
+		},
 	},
 	Streams: []grpc.StreamDesc{
 		{
@@ -2079,31 +2309,35 @@ var ConduitService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	PluginService_Connect_FullMethodName              = "/conduit.v1.PluginService/Connect"
-	PluginService_Disconnect_FullMethodName           = "/conduit.v1.PluginService/Disconnect"
-	PluginService_SendOutgoingMessage_FullMethodName  = "/conduit.v1.PluginService/SendOutgoingMessage"
-	PluginService_StreamIncomingEvents_FullMethodName = "/conduit.v1.PluginService/StreamIncomingEvents"
-	PluginService_SyncChatHistory_FullMethodName      = "/conduit.v1.PluginService/SyncChatHistory"
-	PluginService_SyncContacts_FullMethodName         = "/conduit.v1.PluginService/SyncContacts"
-	PluginService_GetGroupInfo_FullMethodName         = "/conduit.v1.PluginService/GetGroupInfo"
-	PluginService_SendReaction_FullMethodName         = "/conduit.v1.PluginService/SendReaction"
-	PluginService_SendVote_FullMethodName             = "/conduit.v1.PluginService/SendVote"
-	PluginService_SendPoll_FullMethodName             = "/conduit.v1.PluginService/SendPoll"
-	PluginService_ClosePoll_FullMethodName            = "/conduit.v1.PluginService/ClosePoll"
-	PluginService_GetPollVoters_FullMethodName        = "/conduit.v1.PluginService/GetPollVoters"
-	PluginService_ClickButton_FullMethodName          = "/conduit.v1.PluginService/ClickButton"
-	PluginService_EditMessage_FullMethodName          = "/conduit.v1.PluginService/EditMessage"
-	PluginService_DeleteMessage_FullMethodName        = "/conduit.v1.PluginService/DeleteMessage"
-	PluginService_PinMessage_FullMethodName           = "/conduit.v1.PluginService/PinMessage"
-	PluginService_MarkRead_FullMethodName             = "/conduit.v1.PluginService/MarkRead"
-	PluginService_DownloadMedia_FullMethodName        = "/conduit.v1.PluginService/DownloadMedia"
-	PluginService_GetManifest_FullMethodName          = "/conduit.v1.PluginService/GetManifest"
-	PluginService_GroupAdmin_FullMethodName           = "/conduit.v1.PluginService/GroupAdmin"
-	PluginService_SearchDirectory_FullMethodName      = "/conduit.v1.PluginService/SearchDirectory"
-	PluginService_ForwardMessage_FullMethodName       = "/conduit.v1.PluginService/ForwardMessage"
-	PluginService_SendChatAction_FullMethodName       = "/conduit.v1.PluginService/SendChatAction"
-	PluginService_SaveDraft_FullMethodName            = "/conduit.v1.PluginService/SaveDraft"
-	PluginService_ClearDraft_FullMethodName           = "/conduit.v1.PluginService/ClearDraft"
+	PluginService_Connect_FullMethodName                 = "/conduit.v1.PluginService/Connect"
+	PluginService_Disconnect_FullMethodName              = "/conduit.v1.PluginService/Disconnect"
+	PluginService_SendOutgoingMessage_FullMethodName     = "/conduit.v1.PluginService/SendOutgoingMessage"
+	PluginService_StreamIncomingEvents_FullMethodName    = "/conduit.v1.PluginService/StreamIncomingEvents"
+	PluginService_SyncChatHistory_FullMethodName         = "/conduit.v1.PluginService/SyncChatHistory"
+	PluginService_SyncContacts_FullMethodName            = "/conduit.v1.PluginService/SyncContacts"
+	PluginService_GetGroupInfo_FullMethodName            = "/conduit.v1.PluginService/GetGroupInfo"
+	PluginService_SendReaction_FullMethodName            = "/conduit.v1.PluginService/SendReaction"
+	PluginService_SendVote_FullMethodName                = "/conduit.v1.PluginService/SendVote"
+	PluginService_SendPoll_FullMethodName                = "/conduit.v1.PluginService/SendPoll"
+	PluginService_ClosePoll_FullMethodName               = "/conduit.v1.PluginService/ClosePoll"
+	PluginService_GetPollVoters_FullMethodName           = "/conduit.v1.PluginService/GetPollVoters"
+	PluginService_ClickButton_FullMethodName             = "/conduit.v1.PluginService/ClickButton"
+	PluginService_EditMessage_FullMethodName             = "/conduit.v1.PluginService/EditMessage"
+	PluginService_DeleteMessage_FullMethodName           = "/conduit.v1.PluginService/DeleteMessage"
+	PluginService_PinMessage_FullMethodName              = "/conduit.v1.PluginService/PinMessage"
+	PluginService_MarkRead_FullMethodName                = "/conduit.v1.PluginService/MarkRead"
+	PluginService_DownloadMedia_FullMethodName           = "/conduit.v1.PluginService/DownloadMedia"
+	PluginService_GetManifest_FullMethodName             = "/conduit.v1.PluginService/GetManifest"
+	PluginService_GroupAdmin_FullMethodName              = "/conduit.v1.PluginService/GroupAdmin"
+	PluginService_SearchDirectory_FullMethodName         = "/conduit.v1.PluginService/SearchDirectory"
+	PluginService_ForwardMessage_FullMethodName          = "/conduit.v1.PluginService/ForwardMessage"
+	PluginService_SendChatAction_FullMethodName          = "/conduit.v1.PluginService/SendChatAction"
+	PluginService_SaveDraft_FullMethodName               = "/conduit.v1.PluginService/SaveDraft"
+	PluginService_ClearDraft_FullMethodName              = "/conduit.v1.PluginService/ClearDraft"
+	PluginService_UpdateConversationState_FullMethodName = "/conduit.v1.PluginService/UpdateConversationState"
+	PluginService_DeleteConversation_FullMethodName      = "/conduit.v1.PluginService/DeleteConversation"
+	PluginService_ListFolders_FullMethodName             = "/conduit.v1.PluginService/ListFolders"
+	PluginService_UpdateFolder_FullMethodName            = "/conduit.v1.PluginService/UpdateFolder"
 )
 
 // PluginServiceClient is the client API for PluginService service.
@@ -2151,6 +2385,10 @@ type PluginServiceClient interface {
 	SendChatAction(ctx context.Context, in *PluginChatActionRequest, opts ...grpc.CallOption) (*PluginChatActionResponse, error)
 	SaveDraft(ctx context.Context, in *PluginSaveDraftRequest, opts ...grpc.CallOption) (*PluginSaveDraftResponse, error)
 	ClearDraft(ctx context.Context, in *PluginClearDraftRequest, opts ...grpc.CallOption) (*PluginClearDraftResponse, error)
+	UpdateConversationState(ctx context.Context, in *PluginConversationStateRequest, opts ...grpc.CallOption) (*PluginConversationStateResponse, error)
+	DeleteConversation(ctx context.Context, in *PluginDeleteConversationRequest, opts ...grpc.CallOption) (*PluginDeleteConversationResponse, error)
+	ListFolders(ctx context.Context, in *PluginFolderListRequest, opts ...grpc.CallOption) (*PluginFolderListResponse, error)
+	UpdateFolder(ctx context.Context, in *PluginUpdateFolderRequest, opts ...grpc.CallOption) (*PluginUpdateFolderResponse, error)
 }
 
 type pluginServiceClient struct {
@@ -2420,6 +2658,46 @@ func (c *pluginServiceClient) ClearDraft(ctx context.Context, in *PluginClearDra
 	return out, nil
 }
 
+func (c *pluginServiceClient) UpdateConversationState(ctx context.Context, in *PluginConversationStateRequest, opts ...grpc.CallOption) (*PluginConversationStateResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginConversationStateResponse)
+	err := c.cc.Invoke(ctx, PluginService_UpdateConversationState_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginServiceClient) DeleteConversation(ctx context.Context, in *PluginDeleteConversationRequest, opts ...grpc.CallOption) (*PluginDeleteConversationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginDeleteConversationResponse)
+	err := c.cc.Invoke(ctx, PluginService_DeleteConversation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginServiceClient) ListFolders(ctx context.Context, in *PluginFolderListRequest, opts ...grpc.CallOption) (*PluginFolderListResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginFolderListResponse)
+	err := c.cc.Invoke(ctx, PluginService_ListFolders_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginServiceClient) UpdateFolder(ctx context.Context, in *PluginUpdateFolderRequest, opts ...grpc.CallOption) (*PluginUpdateFolderResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginUpdateFolderResponse)
+	err := c.cc.Invoke(ctx, PluginService_UpdateFolder_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PluginServiceServer is the server API for PluginService service.
 // All implementations must embed UnimplementedPluginServiceServer
 // for forward compatibility.
@@ -2465,6 +2743,10 @@ type PluginServiceServer interface {
 	SendChatAction(context.Context, *PluginChatActionRequest) (*PluginChatActionResponse, error)
 	SaveDraft(context.Context, *PluginSaveDraftRequest) (*PluginSaveDraftResponse, error)
 	ClearDraft(context.Context, *PluginClearDraftRequest) (*PluginClearDraftResponse, error)
+	UpdateConversationState(context.Context, *PluginConversationStateRequest) (*PluginConversationStateResponse, error)
+	DeleteConversation(context.Context, *PluginDeleteConversationRequest) (*PluginDeleteConversationResponse, error)
+	ListFolders(context.Context, *PluginFolderListRequest) (*PluginFolderListResponse, error)
+	UpdateFolder(context.Context, *PluginUpdateFolderRequest) (*PluginUpdateFolderResponse, error)
 	mustEmbedUnimplementedPluginServiceServer()
 }
 
@@ -2549,6 +2831,18 @@ func (UnimplementedPluginServiceServer) SaveDraft(context.Context, *PluginSaveDr
 }
 func (UnimplementedPluginServiceServer) ClearDraft(context.Context, *PluginClearDraftRequest) (*PluginClearDraftResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ClearDraft not implemented")
+}
+func (UnimplementedPluginServiceServer) UpdateConversationState(context.Context, *PluginConversationStateRequest) (*PluginConversationStateResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateConversationState not implemented")
+}
+func (UnimplementedPluginServiceServer) DeleteConversation(context.Context, *PluginDeleteConversationRequest) (*PluginDeleteConversationResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteConversation not implemented")
+}
+func (UnimplementedPluginServiceServer) ListFolders(context.Context, *PluginFolderListRequest) (*PluginFolderListResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListFolders not implemented")
+}
+func (UnimplementedPluginServiceServer) UpdateFolder(context.Context, *PluginUpdateFolderRequest) (*PluginUpdateFolderResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateFolder not implemented")
 }
 func (UnimplementedPluginServiceServer) mustEmbedUnimplementedPluginServiceServer() {}
 func (UnimplementedPluginServiceServer) testEmbeddedByValue()                       {}
@@ -3014,6 +3308,78 @@ func _PluginService_ClearDraft_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PluginService_UpdateConversationState_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PluginConversationStateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).UpdateConversationState(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_UpdateConversationState_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).UpdateConversationState(ctx, req.(*PluginConversationStateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PluginService_DeleteConversation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PluginDeleteConversationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).DeleteConversation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_DeleteConversation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).DeleteConversation(ctx, req.(*PluginDeleteConversationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PluginService_ListFolders_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PluginFolderListRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).ListFolders(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_ListFolders_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).ListFolders(ctx, req.(*PluginFolderListRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PluginService_UpdateFolder_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PluginUpdateFolderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).UpdateFolder(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_UpdateFolder_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).UpdateFolder(ctx, req.(*PluginUpdateFolderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // PluginService_ServiceDesc is the grpc.ServiceDesc for PluginService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -3116,6 +3482,22 @@ var PluginService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ClearDraft",
 			Handler:    _PluginService_ClearDraft_Handler,
+		},
+		{
+			MethodName: "UpdateConversationState",
+			Handler:    _PluginService_UpdateConversationState_Handler,
+		},
+		{
+			MethodName: "DeleteConversation",
+			Handler:    _PluginService_DeleteConversation_Handler,
+		},
+		{
+			MethodName: "ListFolders",
+			Handler:    _PluginService_ListFolders_Handler,
+		},
+		{
+			MethodName: "UpdateFolder",
+			Handler:    _PluginService_UpdateFolder_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

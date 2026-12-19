@@ -1,0 +1,25 @@
+# Fase 3 — Organización de Chats, Búsqueda Avanzada y Desktop Polish
+
+Spec: `docs/FEATURE_AUDIT_AND_ROADMAP.md` §6 Fase 3 (P1/P2). Ramas `feat/organizacion-busqueda` en ConduitOmniChat y ambos plugins.
+
+## Specs
+
+- S1: `sdk` + `core`: `UpdateConversationState` (`archived`, `muted_until`, `pinned`, `unread_marked`, `disappearing_ttl`), `DeleteConversation`/`ClearConversation`, `ListFolders`/`UpdateFolder` (`DialogFilters` TG), búsqueda global filtrada.
+- S2: Plugins: `AppState` WA (`Archive`, `Mute`, `Pin`, `MarkChatAsRead`, `Star`, `DeleteChat`, `ClearChat`, `DisappearingTimer`) y TG (`DialogFilters`, `NotifySettings`, `UpdateDialogPinned`, `MarkDialogUnread`, `deleteHistory`, `setHistoryTTL`).
+- S3: `gui`: menú contextual de chat, filtros rápidos, carpetas TG, búsqueda **dentro del chat** (`Ctrl+F`), modularización inicial de `app.js` en `gui/src/js/`.
+- S4: Tauri (`src-tauri`): System Tray (`minimize_to_tray`), `show_unread_badge`, `start_minimized`, `hardware_acceleration`, cableado de `language` (i18n) y `timezone`, atajos de teclado (`Ctrl+K`, `Ctrl+1..9`, `Alt+↑/↓`).
+- S5: Verificación: pruebas de persistencia/sync bidireccional de archive/mute/pin/carpetas + tests de shortcuts y smoke test Tauri.
+
+## Tasks
+
+- [ ] **T1** (S1) | Route: inline | SDK: proto `UpdateConversationState`, `DeleteConversation`, `ClearConversation`, `ListFolders`/`UpdateFolder`/`DeleteFolder`, `ProtoConversation.{archived,muted_until_unix,pinned,unread_marked,disappearing_ttl_seconds}`, filtros de `SearchMessagesRequest`, RPCs de plugin y capabilities `chat_management`/`folders`.
+- [ ] **T2** (S1) | Route: inline | Core: columnas de estado en `conversations`, tabla `folders`, RPCs `UpdateConversationState`/`DeleteConversation`/`ClearConversation`/`ListFolders`/`UpdateFolder`/`DeleteFolder`, sync best-effort con plugins, búsqueda global filtrada y sanitizada.
+- [ ] **T3** (S2) | Route: inline | WhatsApp: `AppState` (Archive/Mute/Pin/MarkChatAsRead/Star/DeleteChat/ClearChat/DisappearingTimer) vía `UpdateConversationState`/`DeleteConversation`.
+- [ ] **T4** (S2) | Route: inline | Telegram: `DialogFilters`, `NotifySettings`, `UpdateDialogPinned`, `MarkDialogUnread`, `MessagesDeleteHistory`, `MessagesSetHistoryTTL`.
+- [ ] **T5** (S3) | Route: inline | GUI: menú contextual de chat (archivar/silenciar/fijar/no leído/vaciar/eliminar), filtros rápidos (Todos/No leídos/Favoritos/Archivados), carpetas TG, búsqueda dentro del chat con `Ctrl+F`, extracción inicial de módulos a `gui/src/js/`.
+- [ ] **T6** (S4) | Route: inline | Tauri: tray (`minimize_to_tray`, `start_minimized`), `show_unread_badge`, `hardware_acceleration`, `language`/`timezone`, atajos `Ctrl+K`, `Ctrl+1..9`, `Alt+↑/↓` y tests de contrato.
+- [ ] **T7** (S5) | Route: inline | Verificación completa: `go test ./...` en sdk/core/plugins, `npm test` en gui, y publicación con PRs/merge (sin tag salvo pedido).
+
+## Log
+
+- L1 (usuario): «continuemos entonces» (tras merge de Fase 2: continuar con Fase 3 del roadmap).
