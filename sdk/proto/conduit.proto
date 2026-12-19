@@ -343,6 +343,8 @@ message ProtoMessage {
   bool is_pinned = 19;
   ProtoLocation location = 20;
   ProtoSharedContact shared_contact = 21;
+  bool is_forwarded = 22;       // Mensaje reenviado (etiqueta "Reenviado" en la GUI)
+  string forwarded_from = 23;   // Autor original si se conoce
 }
 
 // OutgoingAttachment describe un archivo local que el Core debe subir al proveedor.

@@ -1610,6 +1610,8 @@ type ProtoMessage struct {
 	IsPinned         bool                   `protobuf:"varint,19,opt,name=is_pinned,json=isPinned,proto3" json:"is_pinned,omitempty"`
 	Location         *ProtoLocation         `protobuf:"bytes,20,opt,name=location,proto3" json:"location,omitempty"`
 	SharedContact    *ProtoSharedContact    `protobuf:"bytes,21,opt,name=shared_contact,json=sharedContact,proto3" json:"shared_contact,omitempty"`
+	IsForwarded      bool                   `protobuf:"varint,22,opt,name=is_forwarded,json=isForwarded,proto3" json:"is_forwarded,omitempty"`      // Mensaje reenviado (etiqueta "Reenviado" en la GUI)
+	ForwardedFrom    string                 `protobuf:"bytes,23,opt,name=forwarded_from,json=forwardedFrom,proto3" json:"forwarded_from,omitempty"` // Autor original si se conoce
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -1789,6 +1791,20 @@ func (x *ProtoMessage) GetSharedContact() *ProtoSharedContact {
 		return x.SharedContact
 	}
 	return nil
+}
+
+func (x *ProtoMessage) GetIsForwarded() bool {
+	if x != nil {
+		return x.IsForwarded
+	}
+	return false
+}
+
+func (x *ProtoMessage) GetForwardedFrom() string {
+	if x != nil {
+		return x.ForwardedFrom
+	}
+	return ""
 }
 
 // OutgoingAttachment describe un archivo local que el Core debe subir al proveedor.
@@ -12263,7 +12279,7 @@ const file_conduit_proto_rawDesc = "" +
 	"\x12ProtoSharedContact\x12!\n" +
 	"\fdisplay_name\x18\x01 \x01(\tR\vdisplayName\x12!\n" +
 	"\fphone_number\x18\x02 \x01(\tR\vphoneNumber\x12\x14\n" +
-	"\x05vcard\x18\x03 \x01(\tR\x05vcard\"\xdd\x06\n" +
+	"\x05vcard\x18\x03 \x01(\tR\x05vcard\"\xa7\a\n" +
 	"\fProtoMessage\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12'\n" +
 	"\x0fconversation_id\x18\x02 \x01(\tR\x0econversationId\x12\x1d\n" +
@@ -12290,7 +12306,9 @@ const file_conduit_proto_rawDesc = "" +
 	"\x0eedited_at_unix\x18\x12 \x01(\x03R\feditedAtUnix\x12\x1b\n" +
 	"\tis_pinned\x18\x13 \x01(\bR\bisPinned\x125\n" +
 	"\blocation\x18\x14 \x01(\v2\x19.conduit.v1.ProtoLocationR\blocation\x12E\n" +
-	"\x0eshared_contact\x18\x15 \x01(\v2\x1e.conduit.v1.ProtoSharedContactR\rsharedContact\"\x88\x01\n" +
+	"\x0eshared_contact\x18\x15 \x01(\v2\x1e.conduit.v1.ProtoSharedContactR\rsharedContact\x12!\n" +
+	"\fis_forwarded\x18\x16 \x01(\bR\visForwarded\x12%\n" +
+	"\x0eforwarded_from\x18\x17 \x01(\tR\rforwardedFrom\"\x88\x01\n" +
 	"\x12OutgoingAttachment\x12\x1b\n" +
 	"\tfile_path\x18\x01 \x01(\tR\bfilePath\x12\x1b\n" +
 	"\tfile_name\x18\x02 \x01(\tR\bfileName\x12\x1b\n" +

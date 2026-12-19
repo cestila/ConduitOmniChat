@@ -786,6 +786,12 @@ func (d *DB) SaveMessage(ctx context.Context, msg *domain.Message) error {
 		if msg.IsPinned {
 			metaMap["is_pinned"] = true
 		}
+		if msg.IsForwarded {
+			metaMap["is_forwarded"] = true
+			if msg.ForwardedFrom != "" {
+				metaMap["forwarded_from"] = msg.ForwardedFrom
+			}
+		}
 		if msg.IsEdited {
 			metaMap["is_edited"] = true
 			if msg.EditedAt != nil {
@@ -963,6 +969,12 @@ func (d *DB) buildMessageMetadataJSON(msg *domain.Message) string {
 	}
 	if msg.IsPinned {
 		metaMap["is_pinned"] = true
+	}
+	if msg.IsForwarded {
+		metaMap["is_forwarded"] = true
+		if msg.ForwardedFrom != "" {
+			metaMap["forwarded_from"] = msg.ForwardedFrom
+		}
 	}
 	if msg.IsEdited {
 		metaMap["is_edited"] = true

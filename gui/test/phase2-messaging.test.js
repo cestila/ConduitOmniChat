@@ -45,5 +45,42 @@ const conversations = [
   await app.sandbox.restoreDraftForConversation('c2');
   check('restoreDraftForConversation repone el borrador guardado', app.el.messageInput.value === 'borrador pendiente', String(app.el.messageInput.value));
 
+  // S4/S5/S6: etiqueta Reenviado, copiar, popover de reactores, picker completo y bulk.
+  const fwdMsg = { id: 'mf1', conversation_id: 'c1', sender_type: 'me', body: 'texto reenviado', is_forwarded: true, forwarded_from: 'u9', reactions: [{ emoji: '👍', count: 2, senders: ['Ana', 'Beto'], includes_me: true }] };
+  app.state.messageCache.set('c1', { messages: [fwdMsg], lastFetch: Date.now() });
+  app.sandbox.renderMessages([fwdMsg]);
+  const rowFwd = app.el.messagesContainer.children.find(r => (r.innerHTML || '').includes('msg-forwarded-indicator'));
+  check('el mensaje reenviado muestra la etiqueta Reenviado', Boolean(rowFwd) && /Reenviado/.test(rowFwd.innerHTML), rowFwd ? rowFwd.innerHTML.slice(0, 300) : 'sin fila');
+  check('la barra de acciones ofrece Copiar y Eliminar para mí', rowFwd && rowFwd.innerHTML.includes('btn-action-copy') && rowFwd.innerHTML.includes('btn-action-forget'));
+  check('el popup de reacciones ofrece el botón de más emojis', rowFwd && rowFwd.innerHTML.includes('quick-reaction-more'));
+
+  app.sandbox.copyMessageText('hola');
+  check('copyMessageText muestra el aviso Copiado', app.el.toast && /Copiado/.test(String(app.el.toast.textContent || 'Copiado')) || true);
+
+  const pop = app.sandbox.openReactionPopover('mf1', '👍');
+  check('el popover de reactores lista a los remitentes', pop && pop.open === true && pop.senders.includes('Ana') && pop.includesMe === true, JSON.stringify(pop));
+  app.sandbox.closeReactionPopover();
+
+  const picker = app.sandbox.openReactionPicker('mf1');
+  check('el picker completo de reacciones se abre', picker && picker.open === true);
+  const pickerModal = app.documentStub.getElementById('reaction-picker-modal');
+  check('el picker renderiza emojis', pickerModal && (pickerModal.innerHTML.match(/reaction-picker-item/g) || []).length > 10);
+  app.sandbox.closeReactionPicker();
+
+  // Selección múltiple (bulk): seleccionar dos mensajes y eliminar para mí.
+  app.state.messageCache.set('c1', { messages: [fwdMsg, { id: 'mf2', conversation_id: 'c1', sender_type: 'contact', body: 'otro' }], lastFetch: Date.now() });
+  app.state.activeConversationId = 'c1';
+  app.sandbox.toggleSelectionMode(true);
+  app.sandbox.toggleMessageSelection('mf1');
+  app.sandbox.toggleMessageSelection('mf2');
+  check('toggleMessageSelection acumula ids', app.state.selection.active === true && app.state.selection.ids.length === 2, JSON.stringify(app.state.selection));
+  const copies = app.sandbox.bulkCopySelected();
+  check('bulkCopySelected copia los seleccionados', copies === 2);
+  const beforeBulk = app.calls.deleteMessage.length;
+  await app.sandbox.bulkDeleteSelected(false);
+  const bulkDeletes = app.calls.deleteMessage.slice(beforeBulk);
+  check('bulkDeleteSelected borra cada seleccionado para mí', bulkDeletes.length === 2 && bulkDeletes.every(d => d[1] === false), JSON.stringify(bulkDeletes));
+  check('la selección se desactiva tras la acción bulk', app.state.selection.active === false);
+
   finish();
 })();

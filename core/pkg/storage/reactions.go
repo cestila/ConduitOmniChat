@@ -181,6 +181,8 @@ func (d *DB) FindMessageByID(ctx context.Context, id string) (*domain.Message, e
 			IsEdited      bool                  `json:"is_edited"`
 			EditedAtUnix  int64                 `json:"edited_at_unix"`
 			IsPinned      bool                  `json:"is_pinned"`
+			IsForwarded   bool                  `json:"is_forwarded"`
+			ForwardedFrom string                `json:"forwarded_from"`
 			Location      *domain.Location      `json:"location"`
 			SharedContact *domain.SharedContact `json:"shared_contact"`
 		}
@@ -191,6 +193,8 @@ func (d *DB) FindMessageByID(ctx context.Context, id string) (*domain.Message, e
 				m.EditedAt = &t
 			}
 			m.IsPinned = metaFields.IsPinned
+			m.IsForwarded = metaFields.IsForwarded
+			m.ForwardedFrom = metaFields.ForwardedFrom
 			m.Location = metaFields.Location
 			m.SharedContact = metaFields.SharedContact
 		}
@@ -259,6 +263,8 @@ func (d *DB) FindMessageByRemoteID(ctx context.Context, channelID, remoteMessage
 			IsEdited      bool                  `json:"is_edited"`
 			EditedAtUnix  int64                 `json:"edited_at_unix"`
 			IsPinned      bool                  `json:"is_pinned"`
+			IsForwarded   bool                  `json:"is_forwarded"`
+			ForwardedFrom string                `json:"forwarded_from"`
 			Location      *domain.Location      `json:"location"`
 			SharedContact *domain.SharedContact `json:"shared_contact"`
 		}
@@ -269,6 +275,8 @@ func (d *DB) FindMessageByRemoteID(ctx context.Context, channelID, remoteMessage
 				m.EditedAt = &t
 			}
 			m.IsPinned = metaFields.IsPinned
+			m.IsForwarded = metaFields.IsForwarded
+			m.ForwardedFrom = metaFields.ForwardedFrom
 			m.Location = metaFields.Location
 			m.SharedContact = metaFields.SharedContact
 		}

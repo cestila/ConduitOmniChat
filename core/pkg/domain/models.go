@@ -139,6 +139,8 @@ type Message struct {
 	RemoteMessageID  string         `json:"remote_message_id"`
 	SenderType       SenderType     `json:"sender_type"`
 	SenderRemoteID   string         `json:"sender_remote_id,omitempty"` // Remitente remoto (participante en grupos)
+	IsForwarded      bool           `json:"is_forwarded,omitempty"`     // Reenviado (etiqueta en la GUI)
+	ForwardedFrom    string         `json:"forwarded_from,omitempty"`   // Autor original si se conoce
 	Body             string         `json:"body"`
 	ContentType      ContentType    `json:"content_type"`
 	Status           MessageStatus  `json:"status"`

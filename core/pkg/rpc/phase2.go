@@ -210,6 +210,8 @@ func (s *Server) ForwardMessage(ctx context.Context, req *conduitv1.ForwardMessa
 			Poll:            src.Poll,
 			Location:        src.Location,
 			SharedContact:   src.SharedContact,
+			IsForwarded:     true,
+			ForwardedFrom:   forwardAuthor(src),
 		}
 		if err := s.db.SaveMessage(ctx, copyMsg); err != nil {
 			return nil, status.Errorf(codes.Internal, "no se pudo guardar el mensaje reenviado: %v", err)
@@ -236,6 +238,20 @@ func forwardFallbackBody(msg *domain.Message) string {
 	}
 	if msg.SharedContact != nil {
 		return msg.SharedContact.DisplayName
+	}
+	return ""
+}
+
+// forwardAuthor arma la etiqueta del autor original de un reenvío.
+func forwardAuthor(src *domain.Message) string {
+	if src == nil {
+		return ""
+	}
+	if strings.TrimSpace(src.SenderRemoteID) != "" {
+		return src.SenderRemoteID
+	}
+	if src.SenderType == domain.SenderMe {
+		return "me"
 	}
 	return ""
 }

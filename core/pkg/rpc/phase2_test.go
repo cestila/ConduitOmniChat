@@ -201,3 +201,28 @@ func TestForwardMessageFallsBackToSend(t *testing.T) {
 		t.Fatalf("mensaje inexistente debía dar NotFound, obtuvo %v", err)
 	}
 }
+
+// S4: el mensaje reenviado nativo queda marcado is_forwarded con autor original.
+func TestForwardMessageMarksIsForwarded(t *testing.T) {
+	srv, client, seed := newPhase2Fixture(t)
+	ctx := context.Background()
+	src := seed("m-fwd-meta", "r-fwd-meta", "reenviado con etiqueta")
+	client.forwardResp = &conduitv1.PluginForwardMessageResponse{Success: true, RemoteMessageIds: []string{"r-new-2"}}
+
+	resp, err := srv.ForwardMessage(ctx, &conduitv1.ForwardMessageRequest{MessageIds: []string{src}, TargetConversationId: "ct1"})
+	if err != nil || !resp.GetSuccess() {
+		t.Fatalf("ForwardMessage: %v", err)
+	}
+	msg := resp.GetMessages()[0]
+	if !msg.GetIsForwarded() {
+		t.Fatalf("el mensaje reenviado debe llevar is_forwarded: %+v", msg)
+	}
+	if msg.GetForwardedFrom() != "u9" {
+		t.Fatalf("forwarded_from = %q, se esperaba el autor original u9", msg.GetForwardedFrom())
+	}
+	// Persistido: se lee de vuelta del storage con los metadatos.
+	stored, err := srv.db.FindMessageByID(ctx, msg.GetId())
+	if err != nil || !stored.IsForwarded || stored.ForwardedFrom != "u9" {
+		t.Fatalf("el reenvío debe persistir is_forwarded/forwarded_from: %+v err=%v", stored, err)
+	}
+}

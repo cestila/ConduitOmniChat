@@ -479,6 +479,8 @@ func (d *DB) GetMessagesByConversation(ctx context.Context, convID string, limit
 				IsEdited      bool                  `json:"is_edited"`
 				EditedAtUnix  int64                 `json:"edited_at_unix"`
 				IsPinned      bool                  `json:"is_pinned"`
+				IsForwarded   bool                  `json:"is_forwarded"`
+				ForwardedFrom string                `json:"forwarded_from"`
 				Location      *domain.Location      `json:"location"`
 				SharedContact *domain.SharedContact `json:"shared_contact"`
 			}
@@ -486,6 +488,8 @@ func (d *DB) GetMessagesByConversation(ctx context.Context, convID string, limit
 				m.IsEdited = metaFields.IsEdited
 				m.EditedAtUnix = metaFields.EditedAtUnix
 				m.IsPinned = metaFields.IsPinned
+				m.IsForwarded = metaFields.IsForwarded
+				m.ForwardedFrom = metaFields.ForwardedFrom
 				if metaFields.Location != nil {
 					m.Location = &conduitv1.ProtoLocation{
 						Latitude:  metaFields.Location.Latitude,
@@ -682,6 +686,8 @@ func (d *DB) GetPinnedMessagesByConversation(ctx context.Context, convID string)
 				IsEdited      bool                  `json:"is_edited"`
 				EditedAtUnix  int64                 `json:"edited_at_unix"`
 				IsPinned      bool                  `json:"is_pinned"`
+				IsForwarded   bool                  `json:"is_forwarded"`
+				ForwardedFrom string                `json:"forwarded_from"`
 				Location      *domain.Location      `json:"location"`
 				SharedContact *domain.SharedContact `json:"shared_contact"`
 			}
@@ -689,6 +695,8 @@ func (d *DB) GetPinnedMessagesByConversation(ctx context.Context, convID string)
 				m.IsEdited = metaFields.IsEdited
 				m.EditedAtUnix = metaFields.EditedAtUnix
 				m.IsPinned = metaFields.IsPinned
+				m.IsForwarded = metaFields.IsForwarded
+				m.ForwardedFrom = metaFields.ForwardedFrom
 				if metaFields.Location != nil {
 					m.Location = &conduitv1.ProtoLocation{
 						Latitude:  metaFields.Location.Latitude,

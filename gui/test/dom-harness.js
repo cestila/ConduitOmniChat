@@ -624,6 +624,9 @@ function createHarness(fixtures = {}) {
     'renderMessages', 'setReplyTarget', 'clearReply', 'toggleReaction', 'isOnlyEmojis',
     // Encuestas (Polls)
     'handleVotePoll',
+    // Fase 2: reacciones completas, copia y selección múltiple
+    'copyMessageText', 'openReactionPopover', 'closeReactionPopover', 'openReactionPicker', 'closeReactionPicker',
+    'toggleSelectionMode', 'toggleMessageSelection', 'bulkCopySelected', 'bulkForwardSelected', 'bulkDeleteSelected',
     // Botones Interactivos
     'handleClickButton',
     // Edición, Borrado y Fijado

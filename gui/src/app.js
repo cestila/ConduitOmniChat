@@ -14,6 +14,9 @@ const state = {
   pollVoters: { open: false, messageId: '', optionId: '', voters: [] },
   typingByConversation: {},
   presenceByUser: {},
+  selection: { active: false, ids: [] },
+  reactionPicker: { open: false, messageId: '' },
+  reactionsPopover: { open: false, messageId: '', emoji: '', senders: [], includesMe: false },
   createPoll: { open: false, error: '' },
   activeServerId: null, // Servidor/supergrupo abierto en modo drill-down (null = lista unificada)
   messageCache: new Map(), // convId -> { messages: [], lastFetch: number }
@@ -1430,8 +1433,10 @@ function appendMessageBubble(msg) {
       <button class="msg-action-btn btn-action-forward" title="Reenviar"><i class="fa-solid fa-share"></i></button>
       <button class="msg-action-btn btn-action-react" title="Reaccionar"><i class="fa-regular fa-face-smile"></i></button>
       <button class="msg-action-btn btn-action-pin" title="${msg.is_pinned ? 'Desfijar' : 'Fijar'}"><i class="fa-solid fa-thumbtack ${msg.is_pinned ? 'pinned-active' : ''}"></i></button>
+      <button class="msg-action-btn btn-action-copy" title="Copiar"><i class="fa-solid fa-copy"></i></button>
       ${isOutgoing ? `<button class="msg-action-btn btn-action-edit" title="Editar"><i class="fa-solid fa-pen"></i></button>` : ''}
-      ${isOutgoing ? `<button class="msg-action-btn btn-action-delete" title="Eliminar"><i class="fa-solid fa-trash"></i></button>` : ''}
+      ${isOutgoing ? `<button class="msg-action-btn btn-action-delete" title="Eliminar para todos"><i class="fa-solid fa-trash"></i></button>` : ''}
+      <button class="msg-action-btn btn-action-forget" title="Eliminar para mí"><i class="fa-solid fa-trash-can"></i></button>
       <div class="quick-reaction-popup hidden">
         <span class="quick-emoji" data-emoji="👍">👍</span>
         <span class="quick-emoji" data-emoji="❤️">❤️</span>
@@ -1440,16 +1445,23 @@ function appendMessageBubble(msg) {
         <span class="quick-emoji" data-emoji="😢">😢</span>
         <span class="quick-emoji" data-emoji="🙏">🙏</span>
         <span class="quick-emoji" data-emoji="🔥">🔥</span>
+        <button type="button" class="quick-reaction-more" title="Más emojis">＋</button>
       </div>
     </div>
   `;
 
   const isJumbo = isOnlyEmojis(msg.body);
+  const selectionActive = Boolean(state.selection && state.selection.active);
+  const isSelected = selectionActive && (state.selection.ids || []).indexOf(msg.id) >= 0;
+  const selectHTML = selectionActive
+    ? `<input type="checkbox" class="msg-select-check" data-msg-id="${escapeHTML(msg.id || '')}" ${isSelected ? 'checked' : ''} />`
+    : '';
 
   const bubbleHTML = `
     <div class="message-bubble ${isOutgoing ? 'outgoing' : 'incoming'}">
       ${actionsHTML}
       ${msg.is_pinned ? `<div class="msg-pinned-indicator"><i class="fa-solid fa-thumbtack"></i> Fijado</div>` : ''}
+      ${msg.is_forwarded ? `<div class="msg-forwarded-indicator"><i class="fa-solid fa-share"></i> Reenviado${msg.forwarded_from ? ` de ${escapeHTML(msg.forwarded_from)}` : ''}</div>` : ''}
       ${!isOutgoing ? senderLabelHTML(msg, currentConv, senderName) : ''}
       ${quoteHTML}
       ${attachmentsHTML}
@@ -1470,9 +1482,19 @@ function appendMessageBubble(msg) {
   `;
 
   if (isOutgoing) {
-    row.innerHTML = bubbleHTML + avatarHTML;
+    row.innerHTML = selectHTML + bubbleHTML + avatarHTML;
   } else {
-    row.innerHTML = avatarHTML + bubbleHTML;
+    row.innerHTML = selectHTML + avatarHTML + bubbleHTML;
+  }
+  if (selectionActive) {
+    row.classList.toggle('selected', isSelected);
+    const selCheck = row.querySelector('.msg-select-check');
+    if (selCheck) {
+      selCheck.addEventListener('click', (e) => {
+        if (e && e.stopPropagation) e.stopPropagation();
+        window.toggleMessageSelection(msg.id);
+      });
+    }
   }
 
   if (pendingLinkPreviewUrl) {
@@ -1502,7 +1524,26 @@ function appendMessageBubble(msg) {
 
   const btnDelete = row.querySelector('.btn-action-delete');
   if (btnDelete) {
-    btnDelete.addEventListener('click', () => handleDeleteMessage(msg.id));
+    btnDelete.addEventListener('click', () => handleDeleteMessage(msg.id, true));
+  }
+
+  const btnDeleteMe = row.querySelector('.btn-action-forget');
+  if (btnDeleteMe) {
+    btnDeleteMe.addEventListener('click', () => handleDeleteMessage(msg.id, false));
+  }
+
+  const btnCopy = row.querySelector('.btn-action-copy');
+  if (btnCopy) {
+    btnCopy.addEventListener('click', () => window.copyMessageText(msg.body || ''));
+  }
+
+  const btnMoreReactions = row.querySelector('.quick-reaction-more');
+  if (btnMoreReactions) {
+    btnMoreReactions.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (popup) popup.classList.add('hidden');
+      window.openReactionPicker(msg.id);
+    });
   }
 
   const btnReact = row.querySelector('.btn-action-react');
@@ -1657,10 +1698,244 @@ function attachReactionListeners(container, messageId) {
   pills.forEach(pill => {
     pill.addEventListener('click', () => {
       const emoji = pill.dataset.emoji;
-      if (emoji) toggleReaction(messageId, emoji);
+      if (emoji) window.openReactionPopover(messageId, emoji);
     });
   });
 }
+
+// Popover de reactores: muestra quién reaccionó y permite quitar la propia reacción.
+window.copyMessageText = (text) => {
+  const body = String(text || '');
+  if (!body) return false;
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(body).catch(() => {});
+    }
+  } catch (_) { /* clipboard best-effort */ }
+  showNotice('Copiado');
+  return true;
+};
+
+window.openReactionPopover = (messageId, emoji) => {
+  const poll = null;
+  let reaction = null;
+  if (state.messageCache && typeof state.messageCache.forEach === 'function') {
+    state.messageCache.forEach(entry => {
+      const msgs = (entry && entry.messages) || [];
+      const m = msgs.find(x => x && (x.id === messageId || x.remote_message_id === messageId));
+      if (m && Array.isArray(m.reactions)) {
+        reaction = m.reactions.find(r => r && r.emoji === emoji) || null;
+      }
+    });
+  }
+  state.reactionsPopover = {
+    open: true,
+    messageId,
+    emoji,
+    senders: reaction && reaction.senders ? reaction.senders : [],
+    includesMe: Boolean(reaction && reaction.includes_me),
+  };
+  renderReactionPopoverModal();
+  return state.reactionsPopover;
+};
+
+function renderReactionPopoverModal() {
+  const info = state.reactionsPopover;
+  let modal = document.getElementById('reaction-popover-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'reaction-popover-modal';
+    modal.className = 'poll-modal-overlay hidden';
+    document.body.appendChild(modal);
+  }
+  if (!info || !info.open) {
+    modal.classList.add('hidden');
+    modal.innerHTML = '';
+    return;
+  }
+  const names = (info.senders || []).map(n => `<li>${escapeHTML(n)}</li>`).join('');
+  modal.innerHTML = `
+    <div class="poll-modal" role="dialog" aria-label="Reacciones del mensaje">
+      <div class="poll-modal-header">
+        <h4>${escapeHTML(info.emoji)} Reaccionaron</h4>
+        <button type="button" class="icon-btn" data-close-reaction-popover="1"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <ul class="reaction-senders-list">${names || '<li class="poll-voters-empty">Sin detalle de remitentes.</li>'}</ul>
+      ${info.includesMe ? '<button type="button" class="btn-card btn-secondary" data-remove-my-reaction="1">Quitar mi reacción</button>' : ''}
+    </div>`;
+  modal.classList.remove('hidden');
+  const closeBtn = modal.querySelector('[data-close-reaction-popover]');
+  if (closeBtn) closeBtn.addEventListener('click', () => window.closeReactionPopover());
+  const removeBtn = modal.querySelector('[data-remove-my-reaction]');
+  if (removeBtn) removeBtn.addEventListener('click', () => {
+    window.closeReactionPopover();
+    toggleReaction(info.messageId, info.emoji);
+  });
+}
+
+window.closeReactionPopover = () => {
+  if (state.reactionsPopover) state.reactionsPopover.open = false;
+  renderReactionPopoverModal();
+};
+
+// Picker completo de reacciones (todos los emojis del panel del compositor).
+window.openReactionPicker = (messageId) => {
+  state.reactionPicker = { open: true, messageId };
+  renderReactionPickerModal();
+  return state.reactionPicker;
+};
+
+window.closeReactionPicker = () => {
+  state.reactionPicker = { open: false, messageId: '' };
+  renderReactionPickerModal();
+};
+
+function renderReactionPickerModal() {
+  const info = state.reactionPicker;
+  let modal = document.getElementById('reaction-picker-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'reaction-picker-modal';
+    modal.className = 'poll-modal-overlay hidden';
+    document.body.appendChild(modal);
+  }
+  if (!info || !info.open) {
+    modal.classList.add('hidden');
+    modal.innerHTML = '';
+    return;
+  }
+  const allEmojis = [];
+  (typeof EMOJI_GROUPS !== 'undefined' ? EMOJI_GROUPS : []).forEach(group => {
+    (group.emojis || []).forEach(e => allEmojis.push(e));
+  });
+  const grid = allEmojis.map(e => `<button type="button" class="reaction-picker-item" data-emoji="${escapeHTML(e)}">${e}</button>`).join('');
+  modal.innerHTML = `
+    <div class="poll-modal" role="dialog" aria-label="Elegir reacción">
+      <div class="poll-modal-header">
+        <h4>Reaccionar</h4>
+        <button type="button" class="icon-btn" data-close-reaction-picker="1"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="reaction-picker-grid">${grid}</div>
+    </div>`;
+  modal.classList.remove('hidden');
+  const closeBtn = modal.querySelector('[data-close-reaction-picker]');
+  if (closeBtn) closeBtn.addEventListener('click', () => window.closeReactionPicker());
+  const items = modal.querySelectorAll ? modal.querySelectorAll('.reaction-picker-item') : [];
+  items.forEach(item => {
+    item.addEventListener('click', () => {
+      const emoji = item.dataset.emoji;
+      window.closeReactionPicker();
+      if (emoji && info.messageId) toggleReaction(info.messageId, emoji);
+    });
+  });
+}
+
+// Selección múltiple (bulk): copiar, reenviar y eliminar varios mensajes.
+window.toggleSelectionMode = (force) => {
+  const active = force === undefined ? !(state.selection && state.selection.active) : Boolean(force);
+  state.selection = { active, ids: active ? [] : [] };
+  renderSelectionToolbar();
+  if (state.activeConversationId && state.messageCache && state.messageCache.has(state.activeConversationId)) {
+    const cached = state.messageCache.get(state.activeConversationId);
+    if (cached && cached.messages) renderMessages(cached.messages);
+  }
+  return state.selection;
+};
+
+window.toggleMessageSelection = (messageId) => {
+  if (!messageId || !state.selection || !state.selection.active) return;
+  const ids = state.selection.ids || [];
+  const idx = ids.indexOf(messageId);
+  if (idx >= 0) ids.splice(idx, 1); else ids.push(messageId);
+  state.selection.ids = ids;
+  renderSelectionToolbar();
+  if (el.messagesContainer) {
+    const row = el.messagesContainer.querySelector(`.message-row[data-msg-id="${messageId}"]`);
+    if (row) {
+      row.classList.toggle('selected', ids.indexOf(messageId) >= 0);
+      const check = row.querySelector('.msg-select-check');
+      if (check) check.checked = ids.indexOf(messageId) >= 0;
+    }
+  }
+};
+
+function renderSelectionToolbar() {
+  let bar = document.getElementById('selection-toolbar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'selection-toolbar';
+    bar.className = 'selection-toolbar hidden';
+    document.body.appendChild(bar);
+  }
+  const sel = state.selection || { active: false, ids: [] };
+  if (!sel.active) {
+    bar.classList.add('hidden');
+    bar.innerHTML = '';
+    return;
+  }
+  const count = (sel.ids || []).length;
+  bar.innerHTML = `
+    <span class="selection-count">${count} seleccionado${count === 1 ? '' : 's'}</span>
+    <button type="button" class="btn-card btn-secondary" data-bulk-action="copy" ${count ? '' : 'disabled'}>Copiar</button>
+    <button type="button" class="btn-card btn-secondary" data-bulk-action="forward" ${count ? '' : 'disabled'}>Reenviar</button>
+    <button type="button" class="btn-card btn-danger" data-bulk-action="delete" ${count ? '' : 'disabled'}>Eliminar para mí</button>
+    <button type="button" class="btn-card btn-secondary" data-bulk-action="cancel">Cancelar</button>`;
+  bar.classList.remove('hidden');
+  bar.querySelectorAll('[data-bulk-action]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const action = btn.dataset.bulkAction;
+      if (action === 'copy') window.bulkCopySelected();
+      else if (action === 'forward') window.bulkForwardSelected();
+      else if (action === 'delete') window.bulkDeleteSelected(false);
+      else window.toggleSelectionMode(false);
+    });
+  });
+}
+
+function selectedMessages() {
+  const ids = (state.selection && state.selection.ids) || [];
+  const out = [];
+  const convId = state.activeConversationId;
+  if (state.messageCache && state.messageCache.has(convId)) {
+    const msgs = (state.messageCache.get(convId) || {}).messages || [];
+    ids.forEach(id => {
+      const m = msgs.find(x => x && (x.id === id || x.remote_message_id === id));
+      if (m) out.push(m);
+    });
+  }
+  return out;
+}
+
+window.bulkCopySelected = () => {
+  const msgs = selectedMessages();
+  if (!msgs.length) return 0;
+  const text = msgs.map(m => m.body || '').filter(Boolean).join('\n');
+  window.copyMessageText(text);
+  return msgs.length;
+};
+
+window.bulkForwardSelected = async () => {
+  const ids = (state.selection && state.selection.ids) || [];
+  const target = state.forwardTargetConversationId || (state.conversations && state.conversations[0] && state.conversations[0].id);
+  if (!ids.length || !target || !window.conduitAPI || typeof window.conduitAPI.forwardMessage !== 'function') return null;
+  try {
+    const res = await window.conduitAPI.forwardMessage(ids.slice(), target, false, false);
+    window.toggleSelectionMode(false);
+    return res;
+  } catch (err) {
+    showNotice('No se pudieron reenviar los mensajes: ' + (err.message || err), true);
+    return null;
+  }
+};
+
+window.bulkDeleteSelected = async (forEveryone = false) => {
+  const ids = ((state.selection && state.selection.ids) || []).slice();
+  for (const id of ids) {
+    await handleDeleteMessage(id, forEveryone);
+  }
+  window.toggleSelectionMode(false);
+  return ids.length;
+};
 
 // ==========================================================================
 // Typing y borradores (Fase 2)

@@ -542,6 +542,8 @@ func domainMsgToProto(msg *domain.Message) *conduitv1.ProtoMessage {
 		IsPinned:         msg.IsPinned,
 		Location:         protoLoc,
 		SharedContact:    protoContact,
+		IsForwarded:      msg.IsForwarded,
+		ForwardedFrom:    msg.ForwardedFrom,
 	}
 }
 
