@@ -129,12 +129,10 @@ func (s *Server) applyGroupAdmin(ctx context.Context, conversationID string, op 
 // applyGroupLeave marca la salida y vacía el snapshot en ese orden, en un solo paso
 // lógico: el usuario ya no pertenece al grupo, pero el hilo y sus mensajes no se tocan.
 func (s *Server) applyGroupLeave(ctx context.Context, target *groupAdminTarget, resp *conduitv1.PluginGroupAdminResponse) error {
-	if err := s.db.LeaveConversation(ctx, target.conversation.GetId(), time.Now()); err != nil {
-		return err
-	}
-	// El proveedor puede devolver título y avatar del grupo abandonado: se completan
-	// sólo los campos vacíos, sin borrar los metadatos locales.
-	return s.db.UpdateGroupMetadata(ctx, target.conversation.GetId(), resp.GetTitle(), resp.GetDescription(), resp.GetAvatarUrl())
+	// Salida + limpieza de participantes + metadatos que devolvió el proveedor en
+	// una única transacción (el proveedor puede completar título/avatar, nunca
+	// borrar los metadatos locales).
+	return s.db.ApplyGroupLeave(ctx, target.conversation.GetId(), time.Now(), resp.GetTitle(), resp.GetDescription(), resp.GetAvatarUrl())
 }
 
 // resolveGroupAdminTarget impone el gate de S1/S5 antes de cualquier llamada al
@@ -204,6 +202,11 @@ func (s *Server) selfGroupRole(ctx context.Context, conversationID string) (stri
 // la misma cuenta y proveedor, más el directorio del proveedor cuando el plugin declara
 // contact_directory. Un directorio ausente o que falla deja los contactos guardados y
 // se informa en error: la búsqueda nunca se cae entera por el directorio (S2).
+const (
+	searchDirectoryDefaultLimit = 50
+	searchDirectoryMaxLimit     = 100
+)
+
 func (s *Server) SearchDirectory(ctx context.Context, req *conduitv1.SearchDirectoryRequest) (*conduitv1.SearchDirectoryResponse, error) {
 	accountID := strings.TrimSpace(req.GetAccountId())
 	if accountID == "" {
@@ -238,10 +241,19 @@ func (s *Server) SearchDirectory(ctx context.Context, req *conduitv1.SearchDirec
 		return resp, nil
 	}
 
+	// El límite se acota antes de salir hacia el plugin y antes de truncar la
+	// respuesta: un 0 o negativo no puede pedir "todo" al proveedor.
+	limit := int(req.GetLimit())
+	if limit <= 0 {
+		limit = searchDirectoryDefaultLimit
+	}
+	if limit > searchDirectoryMaxLimit {
+		limit = searchDirectoryMaxLimit
+	}
 	directory, err := client.SearchDirectory(ctx, &conduitv1.PluginSearchDirectoryRequest{
 		AccountId: accountID,
 		Query:     req.GetQuery(),
-		Limit:     req.GetLimit(),
+		Limit:     int32(limit),
 	})
 	if err != nil {
 		resp.Error = fmt.Sprintf("el directorio del proveedor no está disponible: %s", status.Convert(err).Message())
@@ -276,7 +288,7 @@ func (s *Server) SearchDirectory(ctx context.Context, req *conduitv1.SearchDirec
 		})
 	}
 
-	if limit := int(req.GetLimit()); limit > 0 && len(resp.Entries) > limit {
+	if len(resp.Entries) > limit {
 		resp.Entries = resp.Entries[:limit]
 	}
 	return resp, nil

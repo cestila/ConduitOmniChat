@@ -597,7 +597,7 @@ function stepInChatSearch(delta) {
   updateInChatSearchCounter();
   const targetId = s.matches[s.index];
   if (el.messagesContainer && typeof el.messagesContainer.querySelector === 'function') {
-    const row = el.messagesContainer.querySelector(`.message-row[data-msg-id="${targetId}"]`);
+    const row = el.messagesContainer.querySelector(`.message-row[data-msg-id="${cssEscapeId(targetId)}"]`);
     if (row && typeof row.scrollIntoView === 'function') {
       row.scrollIntoView({ block: 'center' });
     }
@@ -2484,7 +2484,7 @@ function applyPollUpdateLocally(messageId, poll) {
 
 function updatePollInDOM(messageId, poll) {
   if (!el.messagesContainer || !poll) return;
-  const row = el.messagesContainer.querySelector(`.message-row[data-msg-id="${messageId}"]`);
+  const row = el.messagesContainer.querySelector(`.message-row[data-msg-id="${cssEscapeId(messageId)}"]`);
   if (!row) return;
   const existingCard = row.querySelector('.msg-poll-card');
   if (existingCard) {
@@ -4438,6 +4438,8 @@ function resetGroupAdminUiState() {
   state.infoPanel.confirm = null;
   const picker = state.infoPanel.addMember;
   if (picker.directoryTimer) clearTimeout(picker.directoryTimer);
+  // Invalida cualquier búsqueda de directorio en vuelo.
+  picker.directorySeq = (picker.directorySeq || 0) + 1;
   picker.open = false;
   picker.query = '';
   picker.directory = [];
@@ -4467,18 +4469,25 @@ async function searchGroupDirectory(query) {
     renderInfoPanelKeepingSearchFocus();
     return [];
   }
+  // Secuencia para descartar respuestas viejas: si otra búsqueda más reciente
+  // salió mientras esta estaba en vuelo, su resultado no debe pisar el actual.
+  const seq = (picker.directorySeq = (picker.directorySeq || 0) + 1);
   picker.directoryLoading = true;
   renderInfoPanelKeepingSearchFocus();
   try {
     const response = await window.conduitAPI.searchDirectory(accountId, String(query || ''), INFO_DIRECTORY_LIMIT);
+    if (picker.directorySeq !== seq) return picker.directory;
     picker.directory = Array.isArray(response && response.entries) ? response.entries : [];
     picker.directoryError = String((response && response.error) || '');
   } catch (err) {
+    if (picker.directorySeq !== seq) return picker.directory;
     picker.directory = [];
     picker.directoryError = `El directorio del proveedor no está disponible: ${(err && err.message) || 'error desconocido'}`;
   } finally {
-    picker.directoryLoading = false;
-    renderInfoPanelKeepingSearchFocus();
+    if (picker.directorySeq === seq) {
+      picker.directoryLoading = false;
+      renderInfoPanelKeepingSearchFocus();
+    }
   }
   return picker.directory;
 }
@@ -6903,6 +6912,14 @@ function showView(viewId) {
   document.querySelectorAll('.view-panel').forEach(p => p.classList.remove('active'));
   const target = document.getElementById(viewId);
   if (target) target.classList.add('active');
+}
+
+function cssEscapeId(value) {
+  const text = String(value == null ? '' : value);
+  if (typeof CSS !== 'undefined' && CSS && typeof CSS.escape === 'function') {
+    return CSS.escape(text);
+  }
+  return text.replace(/["\\]/g, '\\$&');
 }
 
 function escapeHTML(str) {

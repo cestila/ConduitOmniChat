@@ -665,7 +665,7 @@ function createHarness(fixtures = {}) {
     'setQuickFilter', 'setActiveFolder', 'renderQuickFilterBar', 'renderFoldersBar', 'loadFolders',
     'openInChatSearch', 'closeInChatSearch', 'runInChatSearch', 'stepInChatSearch', 'updateInChatSearchCounter', 'isConversationMuted',
     'visibleConversationsForShortcuts', 'cycleConversationShortcut',
-    'applyLanguageAndTimezone', 'notifyShellSettings', 'formatClockTime', 'updateUnreadBadge', 'chatOrgModule',
+    'applyLanguageAndTimezone', 'notifyShellSettings', 'formatClockTime', 'updateUnreadBadge', 'chatOrgModule', 'cssEscapeId',
     // Botones Interactivos
     'handleClickButton',
     // Edición, Borrado y Fijado

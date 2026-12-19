@@ -599,6 +599,28 @@ async function run() {
   await app.openMessageSenderInfo('conv-group', 'no-existe');
   check('un remitente sin contacto avisa que no está agendado', isOpen() && body.innerHTML.includes('data-sender-not-contact'), body.innerHTML.slice(0, 200));
 
+  // ---------- pendiente menor: una respuesta vieja del directorio no pisa la búsqueda nueva ----------
+  let resolveStale;
+  const stalePromise = new Promise((resolve) => { resolveStale = resolve; });
+  fixtures.searchDirectory = async (accountId, query) => {
+    if (String(query) === 'viejo') return stalePromise;
+    return { entries: [{ remote_id: 'dir-nuevo', display_name: 'Nuevo Resultado', is_known_contact: false }], error: '' };
+  };
+  await app.selectConversation('conv-group');
+  await wait(30);
+  await openGroupPanel({ self_role: 'admin' });
+  app.toggleAddMemberPicker();
+  await wait(30);
+  const staleCall = app.searchGroupDirectory('viejo');
+  app.setAddMemberQuery('nuevo');
+  await wait(300);
+  resolveStale({ entries: [{ remote_id: 'dir-viejo', display_name: 'Viejo Resultado', is_known_contact: false }], error: '' });
+  await staleCall;
+  const raceHtml = body.innerHTML;
+  check('una respuesta vieja del directorio no pisa la búsqueda más reciente',
+    raceHtml.includes('Nuevo Resultado') && !raceHtml.includes('Viejo Resultado'), raceHtml.slice(0, 400));
+  delete fixtures.searchDirectory;
+
   finish();
 }
 

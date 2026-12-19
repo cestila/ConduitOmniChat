@@ -400,3 +400,49 @@ func TestLeaveConversationMarksAndClearsInOneStep(t *testing.T) {
 		t.Fatalf("la marca original debía conservarse, obtenido %v", again)
 	}
 }
+
+// Pendiente menor: ApplyGroupLeave escribe salida, participantes y metadatos en
+// una sola transacción.
+func TestApplyGroupLeaveWritesStateInOneTransaction(t *testing.T) {
+	db, err := NewDB(filepath.Join(t.TempDir(), "apply_leave.db"))
+	if err != nil {
+		t.Fatalf("abriendo base: %v", err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	seedGroupWithMessage(t, db, "wa_group_apply_leave")
+	if err := db.ReplaceParticipants(ctx, "wa_group_apply_leave", []domain.GroupParticipant{
+		{ConversationID: "wa_group_apply_leave", RemoteID: "yo", DisplayName: "Yo", Role: domain.RoleMember, IsSelf: true},
+	}); err != nil {
+		t.Fatalf("participantes: %v", err)
+	}
+	if err := db.ApplyGroupLeave(ctx, "wa_group_apply_leave", time.Unix(1700000000, 0), "Grupo renombrado", "desc", "https://cdn/a.png"); err != nil {
+		t.Fatalf("ApplyGroupLeave: %v", err)
+	}
+	conv, err := db.GetConversationByID(ctx, "wa_group_apply_leave")
+	if err != nil {
+		t.Fatalf("conv: %v", err)
+	}
+	if conv.GetLeftAtUnix() != 1700000000 {
+		t.Fatalf("left_at debía ser 1700000000, fue %d", conv.GetLeftAtUnix())
+	}
+	if conv.GetTitle() != "Grupo renombrado" {
+		t.Fatalf("título debía actualizarse, fue %q", conv.GetTitle())
+	}
+	participants, err := db.ListParticipants(ctx, "wa_group_apply_leave")
+	if err != nil {
+		t.Fatalf("participantes: %v", err)
+	}
+	if len(participants) != 0 {
+		t.Fatalf("los participantes debían quedar vacíos, quedaron %d", len(participants))
+	}
+	// El historial no se toca.
+	msgs, err := db.GetMessagesByConversation(ctx, "wa_group_apply_leave", 10, "")
+	if err != nil || len(msgs) == 0 {
+		t.Fatalf("los mensajes debían conservarse: %v len=%d", err, len(msgs))
+	}
+	// Un id vacío no toca nada.
+	if err := db.ApplyGroupLeave(ctx, "   ", time.Now(), "x", "", ""); err == nil {
+		t.Fatalf("id vacío debía fallar")
+	}
+}

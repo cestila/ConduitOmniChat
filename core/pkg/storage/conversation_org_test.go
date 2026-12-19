@@ -167,3 +167,46 @@ func TestSearchMessagesFiltered(t *testing.T) {
 		t.Fatalf("filtro since falló: %+v (%v)", since, err)
 	}
 }
+
+// Pendiente menor: GetChannelsByServerIDs devuelve sólo los canales de los
+// servidores pedidos, ordenados por posición, y propaga errores de storage.
+func TestGetChannelsByServerIDsOnlyRequestedServers(t *testing.T) {
+	ctx := context.Background()
+	db := openOrgDB(t)
+	mk := func(id, server, title string, pos int) {
+		t.Helper()
+		if err := db.EnsureConversation(ctx, &domain.Conversation{
+			ID: id, Title: title, ServerID: server, ChannelType: "text", Position: pos,
+		}); err != nil {
+			t.Fatalf("conv %s: %v", id, err)
+		}
+	}
+	mk("s1-c2", "S1", "Canal 2", 2)
+	mk("s1-c1", "S1", "Canal 1", 1)
+	mk("s2-c1", "S2", "Otro servidor", 1)
+
+	channels, err := db.GetChannelsByServerIDs(ctx, []string{"S1"})
+	if err != nil {
+		t.Fatalf("GetChannelsByServerIDs: %v", err)
+	}
+	if len(channels) != 2 {
+		t.Fatalf("debía devolver 2 canales de S1, devolvió %d", len(channels))
+	}
+	if channels[0].GetId() != "s1-c1" || channels[1].GetId() != "s1-c2" {
+		t.Fatalf("orden por posición inesperado: %s, %s", channels[0].GetId(), channels[1].GetId())
+	}
+	if channels[0].GetServerId() != "S1" || channels[0].GetProvider() != "" {
+		t.Fatalf("metadatos inesperados: %+v", channels[0])
+	}
+
+	empty, err := db.GetChannelsByServerIDs(ctx, nil)
+	if err != nil || len(empty) != 0 {
+		t.Fatalf("sin servidores debía devolver vacío sin error: %v %+v", err, empty)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	if _, err := db.GetChannelsByServerIDs(ctx, []string{"S1"}); err == nil {
+		t.Fatalf("sobre una base cerrada debía propagar error de storage")
+	}
+}
