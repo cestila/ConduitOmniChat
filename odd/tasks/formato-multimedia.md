@@ -1,0 +1,28 @@
+# Fase 4 — Formato Enriquecido y Multimedia Avanzada
+
+Spec: `docs/FEATURE_AUDIT_AND_ROADMAP.md` §6 Fase 4 (P1/P2). Ramas `feat/formato-multimedia` en ConduitOmniChat y ambos plugins.
+
+## Specs
+
+- S1: `sdk` + `core`: `ProtoTextEntity`, metadatos ricos en `ProtoAttachment`, `album_id`, `view_once`, `spoiler`, rutina de limpieza de caché (`expires_at`).
+- S2: Tauri: `HTTP Range` y streaming en `local_media.rs` (eliminar tope de 64 MiB).
+- S3: Plugins + GUI: parser/renderizador Markdown + `Entities` TG (bold, italic, underline, strike, code, pre, blockquote expandible, spoiler, `@menciones`), barra de formato del compositor.
+- S4: Álbumes (`MessagesSendMultiMedia` / `GroupedID` / `AlbumMessage` + grid en burbuja).
+- S5: Notas de voz con forma de onda y duración real (`played` receipt), stickers (envío + `.tgs`/`.webm`), GIF picker + envío nativo, video notas circulares, View-Once/TTL y spoiler multimedia.
+- S6: Ubicaciones salientes (estática/live) y tarjetas de contacto salientes + acciones en tarjetas recibidas.
+- S7: Verificación: round-trip de formato/menciones/spoilers, álbum de 4 fotos, nota de voz con waveform real, reproducción de video >64 MiB con seek.
+
+## Tasks
+
+- [ ] **T1** (S1) | Route: inline | SDK: `ProtoTextEntity` + `text_entities`/`album_id`/`view_once`/`has_spoiler`/`expires_at_unix` en `ProtoMessage` y `PluginEvent`; metadatos ricos en `ProtoAttachment`/`OutgoingAttachment` (dimensiones, duración, waveform, voz, animado, thumbnail, view-once, spoiler, expiración).
+- [ ] **T2** (S1) | Route: inline | Core: persistencia de entidades/álbum/view-once/spoiler/expiración en `messages` y `attachments`, mapeo dominio↔proto, álbum automático al enviar varios adjuntos, limpieza periódica de caché por `expires_at`.
+- [ ] **T3** (S2) | Route: inline | Tauri: `Range` (`206 Partial Content`) y streaming en `local_media.rs`, sin tope de 64 MiB, con tests.
+- [ ] **T4** (S3) | Route: inline | GUI: markdown + renderizador de entidades (bold/italic/underline/strike/code/pre/blockquote expandible/spoiler/menciones), barra de formato del compositor y tests.
+- [ ] **T5** (S3, S4) | Route: inline | Telegram: entidades entrantes/salientes, álbumes `MessagesSendMultiMedia`/`GroupedID`, entidades de mensaje propias; tests.
+- [ ] **T6** (S4, S5) | Route: inline | WhatsApp/Telegram + GUI: álbum en grid, notas de voz (waveform/duración/played), stickers/GIF/video notas, view-once/TTL/spoiler.
+- [ ] **T7** (S6) | Route: inline | Ubicaciones y contactos salientes + acciones en tarjetas recibidas.
+- [ ] **T8** (S7) | Route: inline | Verificación completa: `go test` en sdk/core/plugins, `cargo test`, `npm test` y publicación (sin tags salvo pedido).
+
+## Log
+
+- L1 (usuario): «arranquemos» (arrancar Fase 4 del roadmap).
