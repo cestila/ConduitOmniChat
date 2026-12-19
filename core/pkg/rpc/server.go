@@ -1265,6 +1265,7 @@ func (s *Server) TogglePlugin(ctx context.Context, req *conduitv1.TogglePluginRe
 		return nil, status.Error(codes.InvalidArgument, "plugin_id es obligatorio")
 	}
 	key := fmt.Sprintf("plugin_%s_enabled", pluginID)
+	previous := s.db.GetSetting(ctx, key, "true")
 	val := "false"
 	if req.Enable {
 		val = "true"
@@ -1273,18 +1274,25 @@ func (s *Server) TogglePlugin(ctx context.Context, req *conduitv1.TogglePluginRe
 		return nil, status.Errorf(codes.Internal, "no se pudo guardar el estado del plugin: %v", err)
 	}
 	// Hot toggle: activar arranca el plugin ahora y desactivar lo detiene, sin reiniciar conduitd.
+	// Si la acción en caliente falla, el ajuste vuelve a su valor anterior para no
+	// dejar la base diciendo una cosa y el proceso otra.
+	var actionErr error
 	if req.Enable {
 		if _, running := s.runningPlugin(pluginID); !running {
 			if d, ok := s.findDiscovered(pluginID); ok && d.Path != "" && !d.Running && s.loader != nil {
 				if err := s.loader(ctx, d.Path); err != nil {
-					return nil, status.Errorf(codes.Internal, "no se pudo iniciar el plugin %s: %v", pluginID, err)
+					actionErr = status.Errorf(codes.Internal, "no se pudo iniciar el plugin %s: %v", pluginID, err)
 				}
 			}
 		}
 	} else if s.stopper != nil {
 		if err := s.stopper(pluginID); err != nil {
-			return nil, status.Errorf(codes.Internal, "no se pudo detener el plugin %s: %v", pluginID, err)
+			actionErr = status.Errorf(codes.Internal, "no se pudo detener el plugin %s: %v", pluginID, err)
 		}
+	}
+	if actionErr != nil {
+		_ = s.db.SetSetting(ctx, key, previous)
+		return nil, actionErr
 	}
 	return &conduitv1.TogglePluginResponse{Success: true}, nil
 }

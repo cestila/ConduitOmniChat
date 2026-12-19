@@ -250,3 +250,22 @@ func TestTogglePluginStopsAndLoadsHot(t *testing.T) {
 		t.Fatalf("loader llamado con %q, se esperaba %q", loadedPath, binPath)
 	}
 }
+
+// R4-003: si la acción en caliente falla, el ajuste guardado no queda desincronizado.
+func TestTogglePluginRollsBackSettingWhenHotActionFails(t *testing.T) {
+	srv, db := newMediaTestServer(t)
+	ctx := context.Background()
+	mgr := pluginmgr.NewManager()
+	defer mgr.StopAll()
+	manifest := &conduitv1.PluginManifest{Id: "stub", DisplayName: "Stub", Version: "1.0.0"}
+	mgr.RegisterInstance("stub", &pluginmgr.Instance{Name: "stub", Manifest: manifest, Path: "/bin/conduit-plugin-stub"})
+	srv.plugins = mgr
+	srv.SetPluginStopper(func(id string) error { return errors.New("no se pudo detener") })
+
+	if _, err := srv.TogglePlugin(ctx, &conduitv1.TogglePluginRequest{PluginId: "stub", Enable: false}); err == nil {
+		t.Fatal("se esperaba error del stopper")
+	}
+	if got := db.GetSetting(ctx, "plugin_stub_enabled", "true"); got != "true" {
+		t.Fatalf("el ajuste debía volver a true, quedó %q", got)
+	}
+}

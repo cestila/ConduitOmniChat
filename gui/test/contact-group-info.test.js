@@ -371,9 +371,6 @@ async function run() {
   // Restaurar el estado del grupo para las secciones siguientes.
   app.state.infoPanel.confirm = null;
   app.state.conversations.find(c => c.id === 'conv-group').left_at_unix = 0;
-  app.state.details && app.state.details['conv-group'];
-  await openGroupPanel({ self_role: 'admin' });
-
   await openGroupPanel({ self_role: 'admin' });
   const adminRoleHtml = body.innerHTML;
   check('con rol admin se ofrecen agregar y salir del grupo',
