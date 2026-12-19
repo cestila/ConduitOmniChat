@@ -666,6 +666,7 @@ function createHarness(fixtures = {}) {
     'openInChatSearch', 'closeInChatSearch', 'runInChatSearch', 'stepInChatSearch', 'updateInChatSearchCounter', 'isConversationMuted',
     'visibleConversationsForShortcuts', 'cycleConversationShortcut',
     'applyLanguageAndTimezone', 'notifyShellSettings', 'formatClockTime', 'updateUnreadBadge', 'chatOrgModule', 'cssEscapeId',
+    'renderMessageBodyHTML', 'applyComposerFormat', 'wireComposerFormatBar',
     // Botones Interactivos
     'handleClickButton',
     // Edición, Borrado y Fijado
@@ -686,7 +687,9 @@ function createHarness(fixtures = {}) {
     'closeSidePanelToChat',
   ];
   const orgModulePath = path.join(__dirname, '..', 'src', 'js', 'chat-organization.js');
+  const richTextPath = path.join(__dirname, '..', 'src', 'js', 'rich-text.js');
   const source = (fs.existsSync(orgModulePath) ? fs.readFileSync(orgModulePath, 'utf8') + '\n;' : '')
+    + (fs.existsSync(richTextPath) ? fs.readFileSync(richTextPath, 'utf8') + '\n;' : '')
     + fs.readFileSync(APP_JS, 'utf8')
     + '\n;' + exports.map(name => `globalThis.__${name} = typeof ${name} !== 'undefined' ? ${name} : undefined;`).join(' ');
 

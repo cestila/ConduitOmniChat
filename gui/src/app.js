@@ -1558,6 +1558,17 @@ function formatDateDivider(unixSeconds) {
   return d.toLocaleDateString([], { day: 'numeric', month: 'short', year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined });
 }
 
+// Fase 4: cuerpo enriquecido (entidades de Telegram o Markdown seguro).
+function renderMessageBodyHTML(msg) {
+  if (!msg || !msg.body) return '';
+  const mod = (typeof window !== 'undefined' && window.ConduitRichText) ? window.ConduitRichText : null;
+  if (mod && typeof mod.renderBody === 'function') {
+    const settings = state.settings || {};
+    return mod.renderBody(msg.body, msg.text_entities || [], settings.enable_markdown !== false);
+  }
+  return linkifyMessageBody(msg.body);
+}
+
 function renderMessages(messages, autoScroll = true) {
   if (!messages || messages.length === 0) {
     el.messagesContainer.innerHTML = `
@@ -1846,7 +1857,7 @@ function appendMessageBubble(msg) {
       ${locationHTML}
       ${contactCardHTML}
       ${pollHTML}
-      ${msg.body && !msg.poll && !msg.location && !msg.shared_contact ? `<div class="msg-body ${isJumbo ? 'emoji-jumbo' : ''}">${linkifyMessageBody(msg.body)}</div>` : ''}
+      ${msg.body && !msg.poll && !msg.location && !msg.shared_contact ? `<div class="msg-body ${isJumbo ? 'emoji-jumbo' : ''}">${renderMessageBodyHTML(msg)}</div>` : ''}
       ${socialVideoHTML}
       ${linkPreviewHTML}
       ${buttonsHTML}
@@ -2988,7 +2999,7 @@ function updateMessageInDOM(updatedMsg) {
   }
   applyAttachmentsToRow(updatedMsg.id || (row.dataset ? row.dataset.msgId : ''), updatedMsg.attachments);
   const bodyEl = row.querySelector('.msg-body');
-  if (bodyEl) bodyEl.innerHTML = linkifyMessageBody(updatedMsg.body || '');
+  if (bodyEl) bodyEl.innerHTML = renderMessageBodyHTML(updatedMsg);
   const metaEl = row.querySelector('.msg-meta');
   if (metaEl && updatedMsg.is_edited && !metaEl.querySelector('.msg-edited-badge')) {
     const badge = document.createElement('span');
@@ -2999,7 +3010,7 @@ function updateMessageInDOM(updatedMsg) {
   // En entornos simulados donde el DOM no parsea hijos reales en row.innerHTML:
   if (row._html) {
     if (updatedMsg.body !== undefined) {
-      row._html = row._html.replace(/<div class="msg-body[^"]*">[\s\S]*?<\/div>/, `<div class="msg-body">${linkifyMessageBody(updatedMsg.body || '')}</div>`);
+      row._html = row._html.replace(/<div class="msg-body[^"]*">[\s\S]*?<\/div>/, `<div class="msg-body">${renderMessageBodyHTML(updatedMsg)}</div>`);
     }
     if (updatedMsg.is_edited && !row._html.includes('msg-edited-badge')) {
       row._html = row._html.replace(/<div class="msg-meta">/, `<div class="msg-meta"><span class="msg-edited-badge">(editado)</span>`);
@@ -6884,6 +6895,7 @@ function setupEventListeners() {
   if (btnSaveSettings) {
     btnSaveSettings.addEventListener('click', saveSettingsFromForm);
   }
+  wireComposerFormatBar();
 
   document.querySelectorAll('.btn-close-panel').forEach(btn => {
     btn.addEventListener('click', closeSidePanelToChat);
@@ -7402,6 +7414,62 @@ function linkifyMessageBody(text) {
     result += escapeHTML(text.slice(lastIndex));
   }
   return result;
+}
+
+// Fase 4: barra de formato del compositor (envuelve la selección en Markdown).
+const COMPOSER_FORMAT_MARKERS = {
+  bold: ['**', '**'],
+  italic: ['*', '*'],
+  underline: ['__', '__'],
+  strike: ['~~', '~~'],
+  code: ['`', '`'],
+  pre: ['```\n', '\n```'],
+  spoiler: ['||', '||'],
+};
+
+function applyComposerFormat(kind) {
+  const input = el.messageInput || document.getElementById('message-input');
+  if (!input) return '';
+  const value = String(input.value || '');
+  const start = typeof input.selectionStart === 'number' ? input.selectionStart : value.length;
+  const end = typeof input.selectionEnd === 'number' ? input.selectionEnd : value.length;
+  const selected = value.slice(start, end);
+  let next = value;
+  if (kind === 'quote') {
+    const before = value.slice(0, start);
+    const lineStart = before.lastIndexOf('\n') + 1;
+    const block = value.slice(lineStart, end || value.length);
+    const quoted = (block || selected || '').split('\n').map(line => `> ${line}`).join('\n');
+    next = value.slice(0, lineStart) + quoted + value.slice(end || value.length);
+  } else {
+    const markers = COMPOSER_FORMAT_MARKERS[kind];
+    if (!markers) return value;
+    next = value.slice(0, start) + markers[0] + selected + markers[1] + value.slice(end);
+  }
+  input.value = next;
+  if (typeof input.focus === 'function') input.focus();
+  const caret = next.length;
+  try {
+    if (typeof input.setSelectionRange === 'function') {
+      const innerStart = kind === 'quote' ? 0 : start + COMPOSER_FORMAT_MARKERS[kind][0].length;
+      input.setSelectionRange(innerStart, kind === 'quote' ? caret : innerStart + selected.length);
+    }
+  } catch (_) {}
+  return next;
+}
+
+function wireComposerFormatBar() {
+  const bar = document.getElementById('composer-format-bar');
+  if (!bar || typeof bar.querySelectorAll !== 'function') return;
+  bar.querySelectorAll('[data-format]').forEach(btn => {
+    btn.addEventListener('click', (evt) => {
+      if (evt && typeof evt.preventDefault === 'function') evt.preventDefault();
+      applyComposerFormat(btn.dataset.format);
+      if (el.messageInput && typeof el.messageInput.dispatchEvent === 'function') {
+        el.messageInput.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+  });
 }
 
 function openExternalLink(event, url) {

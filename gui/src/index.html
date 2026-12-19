@@ -195,6 +195,16 @@
               <button class="icon-btn btn-cancel-edit" id="btn-cancel-edit" title="Cancelar edición"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <div id="composer-attachments" class="composer-attachments hidden"></div>
+            <div id="composer-format-bar" class="composer-format-bar" role="toolbar" aria-label="Formato de mensaje">
+              <button type="button" class="format-btn" data-format="bold" title="Negrita"><b>B</b></button>
+              <button type="button" class="format-btn" data-format="italic" title="Cursiva"><i>I</i></button>
+              <button type="button" class="format-btn" data-format="underline" title="Subrayado"><u>U</u></button>
+              <button type="button" class="format-btn" data-format="strike" title="Tachado"><s>S</s></button>
+              <button type="button" class="format-btn" data-format="code" title="Código inline">&lt;/&gt;</button>
+              <button type="button" class="format-btn" data-format="pre" title="Bloque de código">```</button>
+              <button type="button" class="format-btn" data-format="quote" title="Cita">&gt;</button>
+              <button type="button" class="format-btn" data-format="spoiler" title="Spoiler">||</button>
+            </div>
             <textarea id="message-input" placeholder="Escribe un mensaje hacia conduitd..."></textarea>
             <div id="voice-recorder-bar" class="voice-recorder-bar hidden">
               <div class="voice-recorder-info">
@@ -730,6 +740,7 @@
   </div>
 
   <script src="js/chat-organization.js"></script>
+  <script src="js/rich-text.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
