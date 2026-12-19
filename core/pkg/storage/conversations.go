@@ -178,17 +178,22 @@ func (d *DB) NextChannelPosition(ctx context.Context, serverID string) (int32, e
 
 // GetConversationByID obtiene una conversación por su ID.
 func (d *DB) GetConversationByID(ctx context.Context, id string) (*conduitv1.ProtoConversation, error) {
-	query := `SELECT id, contact_id, is_group, title, last_message_at, active_channel_id, coalesce(server_id, ''), coalesce(server_name, ''), coalesce(parent_channel_id, ''), coalesce(channel_type, ''), coalesce(avatar_url, ''), coalesce(position, 0), coalesce(left_at, 0) FROM conversations WHERE id = ?`
+	query := `SELECT id, contact_id, is_group, title, last_message_at, active_channel_id, coalesce(server_id, ''), coalesce(server_name, ''), coalesce(parent_channel_id, ''), coalesce(channel_type, ''), coalesce(avatar_url, ''), coalesce(position, 0), coalesce(left_at, 0), coalesce(archived, 0), coalesce(muted_until, 0), coalesce(pinned, 0), coalesce(unread_marked, 0), coalesce(disappearing_ttl, 0) FROM conversations WHERE id = ?`
 	row := d.conn.QueryRowContext(ctx, query, id)
 
 	var c conduitv1.ProtoConversation
 	var contactID, activeChan sql.NullString
 	var lastMsg time.Time
-	var leftAt int64
-	if err := row.Scan(&c.Id, &contactID, &c.IsGroup, &c.Title, &lastMsg, &activeChan, &c.ServerId, &c.ServerName, &c.ParentChannelId, &c.ChannelType, &c.AvatarUrl, &c.Position, &leftAt); err != nil {
+	var leftAt, archived, mutedUntil, pinned, unreadMarked, disappearingTTL int64
+	if err := row.Scan(&c.Id, &contactID, &c.IsGroup, &c.Title, &lastMsg, &activeChan, &c.ServerId, &c.ServerName, &c.ParentChannelId, &c.ChannelType, &c.AvatarUrl, &c.Position, &leftAt, &archived, &mutedUntil, &pinned, &unreadMarked, &disappearingTTL); err != nil {
 		return nil, err
 	}
 	c.LeftAtUnix = leftAt
+	c.Archived = archived != 0
+	c.MutedUntilUnix = mutedUntil
+	c.Pinned = pinned != 0
+	c.UnreadMarked = unreadMarked != 0
+	c.DisappearingTtlSeconds = disappearingTTL
 	if contactID.Valid {
 		c.ContactId = contactID.String
 	}
@@ -223,6 +228,11 @@ func (d *DB) ListConversations(ctx context.Context, limit, offset int) ([]*condu
 		coalesce(nullif(c.avatar_url, ''), (SELECT avatar_url FROM contacts ct WHERE ct.id = c.contact_id), '') as avatar_url,
 		coalesce(c.position, 0) as position,
 		coalesce(c.left_at, 0) as left_at,
+		coalesce(c.archived, 0) as archived,
+		coalesce(c.muted_until, 0) as muted_until,
+		coalesce(c.pinned, 0) as pinned,
+		coalesce(c.unread_marked, 0) as unread_marked,
+		coalesce(c.disappearing_ttl, 0) as disappearing_ttl,
 		coalesce(
 			(SELECT ch.provider FROM contact_channels ch WHERE ch.id = c.active_channel_id),
 			(SELECT ch.provider FROM contact_channels ch WHERE ch.contact_id = c.contact_id ORDER BY ch.is_preferred DESC LIMIT 1),
@@ -253,11 +263,16 @@ func (d *DB) ListConversations(ctx context.Context, limit, offset int) ([]*condu
 		var snippet string
 		var msgCount int
 		var unreadCount int
-		var leftAt int64
-		if err := rows.Scan(&c.Id, &contactID, &c.IsGroup, &c.Title, &lastMsgRaw, &activeChan, &snippet, &msgCount, &unreadCount, &c.ServerId, &c.ServerName, &c.ParentChannelId, &c.ChannelType, &c.AvatarUrl, &c.Position, &leftAt, &c.Provider, &c.ContactPhone); err != nil {
+		var leftAt, archived, mutedUntil, pinned, unreadMarked, disappearingTTL int64
+		if err := rows.Scan(&c.Id, &contactID, &c.IsGroup, &c.Title, &lastMsgRaw, &activeChan, &snippet, &msgCount, &unreadCount, &c.ServerId, &c.ServerName, &c.ParentChannelId, &c.ChannelType, &c.AvatarUrl, &c.Position, &leftAt, &archived, &mutedUntil, &pinned, &unreadMarked, &disappearingTTL, &c.Provider, &c.ContactPhone); err != nil {
 			return nil, err
 		}
 		c.LeftAtUnix = leftAt
+		c.Archived = archived != 0
+		c.MutedUntilUnix = mutedUntil
+		c.Pinned = pinned != 0
+		c.UnreadMarked = unreadMarked != 0
+		c.DisappearingTtlSeconds = disappearingTTL
 		c.UnreadCount = int32(unreadCount)
 		if contactID.Valid {
 			c.ContactId = contactID.String

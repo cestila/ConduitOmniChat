@@ -802,7 +802,14 @@ func (s *Server) SearchMessages(ctx context.Context, req *conduitv1.SearchMessag
 		limit = 20
 	}
 
-	results, err := s.db.SearchMessages(ctx, req.Query, limit)
+	results, err := s.db.SearchMessagesFiltered(ctx, req.Query, limit, storage.SearchMessageFilters{
+		ConversationID: strings.TrimSpace(req.GetConversationId()),
+		Provider:       strings.TrimSpace(req.GetProvider()),
+		Sender:         strings.TrimSpace(req.GetSender()),
+		SinceUnix:      req.GetSinceUnix(),
+		UntilUnix:      req.GetUntilUnix(),
+		HasMedia:       req.GetHasMedia(),
+	})
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "error buscando mensajes: %v", err)
 	}

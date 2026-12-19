@@ -211,6 +211,25 @@ func (d *DB) migrate() error {
 	// Marca de salida de un grupo. Las bases previas quedan en NULL (no se salió),
 	// conservando todas sus conversaciones y mensajes.
 	_, _ = d.conn.Exec("ALTER TABLE conversations ADD COLUMN left_at INTEGER;")
+	// Fase 3: organización de chats (archivar, silenciar, fijar, no leído, TTL) y carpetas.
+	_, _ = d.conn.Exec("ALTER TABLE conversations ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;")
+	_, _ = d.conn.Exec("ALTER TABLE conversations ADD COLUMN muted_until INTEGER NOT NULL DEFAULT 0;")
+	_, _ = d.conn.Exec("ALTER TABLE conversations ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;")
+	_, _ = d.conn.Exec("ALTER TABLE conversations ADD COLUMN unread_marked INTEGER NOT NULL DEFAULT 0;")
+	_, _ = d.conn.Exec("ALTER TABLE conversations ADD COLUMN disappearing_ttl INTEGER NOT NULL DEFAULT 0;")
+	_, _ = d.conn.Exec("ALTER TABLE messages ADD COLUMN is_starred INTEGER NOT NULL DEFAULT 0;")
+	_, _ = d.conn.Exec(`CREATE TABLE IF NOT EXISTS folders (
+		id TEXT PRIMARY KEY,
+		provider TEXT NOT NULL DEFAULT '',
+		account_id TEXT NOT NULL DEFAULT '',
+		remote_id TEXT NOT NULL DEFAULT '',
+		title TEXT NOT NULL DEFAULT '',
+		position INTEGER NOT NULL DEFAULT 0,
+		filter_json TEXT NOT NULL DEFAULT '',
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);`)
+	_, _ = d.conn.Exec("CREATE INDEX IF NOT EXISTS idx_folders_account ON folders(provider, account_id);")
 	_, _ = d.conn.Exec("CREATE INDEX IF NOT EXISTS idx_conversation_participants_contact ON conversation_participants(contact_id);")
 	_, _ = d.conn.Exec("ALTER TABLE contacts ADD COLUMN email TEXT;")
 	_, _ = d.conn.Exec("ALTER TABLE contacts ADD COLUMN phone TEXT;")
@@ -1138,7 +1157,21 @@ func escapeFTS5Query(query string) string {
 	return strings.Join(terms, " ")
 }
 
+// SearchMessageFilters acota la búsqueda global de mensajes.
+type SearchMessageFilters struct {
+	ConversationID string
+	Provider       string
+	Sender         string
+	SinceUnix      int64
+	UntilUnix      int64
+	HasMedia       bool
+}
+
 func (d *DB) SearchMessages(ctx context.Context, query string, limit int) ([]domain.Message, error) {
+	return d.SearchMessagesFiltered(ctx, query, limit, SearchMessageFilters{})
+}
+
+func (d *DB) SearchMessagesFiltered(ctx context.Context, query string, limit int, f SearchMessageFilters) ([]domain.Message, error) {
 	safeQuery := escapeFTS5Query(query)
 	if safeQuery == "" {
 		return nil, nil
@@ -1148,11 +1181,44 @@ func (d *DB) SearchMessages(ctx context.Context, query string, limit int) ([]dom
 	       m.sender_type, m.body, m.content_type, m.status, m.sent_at, m.received_at
 	FROM messages m
 	JOIN messages_fts fts ON m.rowid = fts.rowid
-	WHERE messages_fts MATCH ?
+	JOIN conversations c ON c.id = m.conversation_id
+	WHERE messages_fts MATCH ?`
+	args := []any{safeQuery}
+	if f.ConversationID != "" {
+		sqlQuery += ` AND m.conversation_id = ?`
+		args = append(args, f.ConversationID)
+	}
+	if f.Provider != "" {
+		sqlQuery += ` AND coalesce(
+			(SELECT ch.provider FROM contact_channels ch WHERE ch.id = c.active_channel_id),
+			(SELECT ch.provider FROM contact_channels ch WHERE ch.contact_id = c.contact_id ORDER BY ch.is_preferred DESC LIMIT 1),
+			'') = ?`
+		args = append(args, f.Provider)
+	}
+	if f.Sender != "" {
+		if strings.EqualFold(f.Sender, "me") {
+			sqlQuery += ` AND m.sender_type IN ('me', 'USER', 'OUTGOING')`
+		} else {
+			sqlQuery += ` AND (m.sender_remote_id = ? OR lower(coalesce(m.sender_remote_id, '')) LIKE ? OR m.sender_type = ?)`
+			args = append(args, f.Sender, "%"+strings.ToLower(f.Sender)+"%", f.Sender)
+		}
+	}
+	if f.SinceUnix > 0 {
+		sqlQuery += ` AND m.sent_at >= ?`
+		args = append(args, time.Unix(f.SinceUnix, 0))
+	}
+	if f.UntilUnix > 0 {
+		sqlQuery += ` AND m.sent_at <= ?`
+		args = append(args, time.Unix(f.UntilUnix, 0))
+	}
+	if f.HasMedia {
+		sqlQuery += ` AND EXISTS (SELECT 1 FROM attachments a WHERE a.message_id = m.id)`
+	}
+	sqlQuery += `
 	ORDER BY m.sent_at DESC
-	LIMIT ?;
-	`
-	rows, err := d.conn.QueryContext(ctx, sqlQuery, safeQuery, limit)
+	LIMIT ?;`
+	args = append(args, limit)
+	rows, err := d.conn.QueryContext(ctx, sqlQuery, args...)
 	if err != nil {
 		return nil, fmt.Errorf("error en busqueda FTS5: %w", err)
 	}
