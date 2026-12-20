@@ -86,3 +86,57 @@ func TestOutgoingProtoAttachmentsKeepsRichFields(t *testing.T) {
 		t.Fatalf("metadata rica no viajó al plugin: %+v", att)
 	}
 }
+
+// S6: ubicación y contacto salientes se persisten con su metadata y se marcan
+// con content_type propio; las entradas inválidas se rechazan.
+func TestSendMessageLocationAndContact(t *testing.T) {
+	srv, db := newMediaTestServer(t)
+	ctx := context.Background()
+
+	locResp, err := srv.SendMessage(ctx, &conduitv1.SendMessageRequest{
+		ConversationId: "conv-loc",
+		Location: &conduitv1.ProtoLocation{
+			Latitude: -34.6037, Longitude: -58.3816, Title: "Obelisco", Address: "CABA",
+		},
+	})
+	if err != nil {
+		t.Fatalf("ubicación saliente: %v", err)
+	}
+	locMsg := locResp.GetMessage()
+	if locMsg.GetContentType() != "location" || locMsg.GetLocation() == nil ||
+		locMsg.GetLocation().GetLatitude() != -34.6037 || locMsg.GetLocation().GetTitle() != "Obelisco" ||
+		locMsg.GetBody() != "Obelisco" {
+		t.Fatalf("ubicación mal armada: %+v", locMsg)
+	}
+	saved, err := db.GetMessagesByConversation(ctx, "conv-loc", 10, "")
+	if err != nil || len(saved) != 1 || saved[0].GetLocation() == nil || saved[0].GetLocation().GetLongitude() != -58.3816 {
+		t.Fatalf("ubicación no persistida: %v %+v", err, saved)
+	}
+
+	contactResp, err := srv.SendMessage(ctx, &conduitv1.SendMessageRequest{
+		ConversationId: "conv-contact",
+		SharedContact: &conduitv1.ProtoSharedContact{
+			DisplayName: "Ana Pérez", PhoneNumber: "+5491155550101", Vcard: "BEGIN:VCARD",
+		},
+	})
+	if err != nil {
+		t.Fatalf("contacto saliente: %v", err)
+	}
+	contactMsg := contactResp.GetMessage()
+	if contactMsg.GetContentType() != "contact" || contactMsg.GetSharedContact() == nil ||
+		contactMsg.GetSharedContact().GetDisplayName() != "Ana Pérez" || contactMsg.GetSharedContact().GetPhoneNumber() != "+5491155550101" ||
+		contactMsg.GetBody() != "Ana Pérez" {
+		t.Fatalf("contacto mal armado: %+v", contactMsg)
+	}
+
+	// Validaciones: coordenadas fuera de rango, contacto sin datos, mensaje vacío.
+	if _, err := srv.SendMessage(ctx, &conduitv1.SendMessageRequest{ConversationId: "conv-loc", Location: &conduitv1.ProtoLocation{Latitude: 120, Longitude: 0}}); err == nil {
+		t.Fatalf("latitud fuera de rango debía fallar")
+	}
+	if _, err := srv.SendMessage(ctx, &conduitv1.SendMessageRequest{ConversationId: "conv-loc", SharedContact: &conduitv1.ProtoSharedContact{}}); err == nil {
+		t.Fatalf("contacto vacío debía fallar")
+	}
+	if _, err := srv.SendMessage(ctx, &conduitv1.SendMessageRequest{ConversationId: "conv-loc"}); err == nil {
+		t.Fatalf("mensaje vacío debía fallar")
+	}
+}

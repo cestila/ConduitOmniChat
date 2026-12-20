@@ -99,6 +99,14 @@
       "channel": "conduit:setUnreadBadge",
       "arity": 1
     },
+    "sendLocation": {
+      "channel": "conduit:sendLocation",
+      "arity": 5
+    },
+    "sendSharedContact": {
+      "channel": "conduit:sendSharedContact",
+      "arity": 4
+    },
     "deleteConversation": {
       "channel": "conduit:deleteConversation",
       "arity": 1
@@ -331,6 +339,8 @@
     "conduit:clearDraft": "t4-io",
     "conduit:listDrafts": "t4-io",
     "conduit:applyShellSettings": "t4-io",
+    "conduit:sendLocation": "t4-io",
+    "conduit:sendSharedContact": "t4-io",
     "conduit:setUnreadBadge": "t4-io",
     "conduit:updateConversationState": "t4-io",
     "conduit:deleteConversation": "t4-io",

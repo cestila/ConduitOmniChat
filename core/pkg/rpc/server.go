@@ -261,13 +261,45 @@ func (s *Server) SendMessage(ctx context.Context, req *conduitv1.SendMessageRequ
 	if err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(req.Body) == "" && len(attachments) == 0 {
-		return nil, status.Error(codes.InvalidArgument, "el mensaje necesita texto o al menos un adjunto")
+	var outgoingLocation *domain.Location
+	if loc := req.GetLocation(); loc != nil {
+		if loc.GetLatitude() < -90 || loc.GetLatitude() > 90 || loc.GetLongitude() < -180 || loc.GetLongitude() > 180 {
+			return nil, status.Error(codes.InvalidArgument, "coordenadas de ubicación inválidas")
+		}
+		if loc.GetLatitude() == 0 && loc.GetLongitude() == 0 {
+			return nil, status.Error(codes.InvalidArgument, "la ubicación necesita coordenadas")
+		}
+		outgoingLocation = &domain.Location{
+			Latitude:  loc.GetLatitude(),
+			Longitude: loc.GetLongitude(),
+			Title:     strings.TrimSpace(loc.GetTitle()),
+			Address:   strings.TrimSpace(loc.GetAddress()),
+		}
+	}
+	var outgoingContact *domain.SharedContact
+	if contact := req.GetSharedContact(); contact != nil {
+		name := strings.TrimSpace(contact.GetDisplayName())
+		phone := strings.TrimSpace(contact.GetPhoneNumber())
+		if name == "" && phone == "" {
+			return nil, status.Error(codes.InvalidArgument, "el contacto compartido necesita nombre o teléfono")
+		}
+		outgoingContact = &domain.SharedContact{
+			DisplayName: name,
+			PhoneNumber: phone,
+			Vcard:       contact.GetVcard(),
+		}
+	}
+	if strings.TrimSpace(req.Body) == "" && len(attachments) == 0 && outgoingLocation == nil && outgoingContact == nil {
+		return nil, status.Error(codes.InvalidArgument, "el mensaje necesita texto, un adjunto, una ubicación o un contacto")
 	}
 
 	contentType := domain.ContentTypeText
 	if len(attachments) > 0 {
 		contentType = contentTypeForAttachment(attachments[0].mimeType)
+	} else if outgoingLocation != nil {
+		contentType = domain.ContentType("location")
+	} else if outgoingContact != nil {
+		contentType = domain.ContentType("contact")
 	}
 
 	msgID := uuid.New().String()
@@ -364,16 +396,30 @@ func (s *Server) SendMessage(ctx context.Context, req *conduitv1.SendMessageRequ
 		}
 	}
 
+	bodyText := req.Body
+	if strings.TrimSpace(bodyText) == "" && outgoingLocation != nil {
+		bodyText = outgoingLocation.Title
+		if bodyText == "" {
+			bodyText = fmt.Sprintf("Ubicación: %.6f, %.6f", outgoingLocation.Latitude, outgoingLocation.Longitude)
+		}
+	} else if strings.TrimSpace(bodyText) == "" && outgoingContact != nil {
+		bodyText = outgoingContact.DisplayName
+		if bodyText == "" {
+			bodyText = outgoingContact.PhoneNumber
+		}
+	}
 	domainMsg := &domain.Message{
 		ID:              msgID,
 		ConversationID:  req.ConversationId,
 		ChannelID:       channelID,
 		RemoteMessageID: fmt.Sprintf("out-%s", msgID),
 		SenderType:      domain.SenderMe,
-		Body:            req.Body,
+		Body:            bodyText,
 		ContentType:     contentType,
 		Status:          domain.StatusPending,
 		SentAt:          now,
+		Location:        outgoingLocation,
+		SharedContact:   outgoingContact,
 	}
 
 	replyToRemoteID := ""
@@ -441,12 +487,28 @@ func (s *Server) SendMessage(ctx context.Context, req *conduitv1.SendMessageRequ
 				}
 				outCtx, cancel := context.WithTimeout(context.Background(), timeout)
 				defer cancel()
+				var protoLoc *conduitv1.ProtoLocation
+				if outgoingLocation != nil {
+					protoLoc = &conduitv1.ProtoLocation{
+						Latitude: outgoingLocation.Latitude, Longitude: outgoingLocation.Longitude,
+						Title: outgoingLocation.Title, Address: outgoingLocation.Address,
+					}
+				}
+				var protoContact *conduitv1.ProtoSharedContact
+				if outgoingContact != nil {
+					protoContact = &conduitv1.ProtoSharedContact{
+						DisplayName: outgoingContact.DisplayName, PhoneNumber: outgoingContact.PhoneNumber,
+						Vcard: outgoingContact.Vcard,
+					}
+				}
 				resp, err := inst.RPC.SendOutgoingMessage(outCtx, &conduitv1.OutgoingMessageRequest{
 					RemoteRecipientId: targetChannel.RemoteID,
-					Body:              req.Body,
+					Body:              bodyText,
 					ReplyToRemoteId:   replyToRemoteID,
 					Attachments:       outgoingProtoAttachments(attachments),
 					ContentType:       string(contentType),
+					Location:          protoLoc,
+					SharedContact:     protoContact,
 				})
 				if err != nil {
 					fmt.Printf("⚠️ Error enviando mensaje a plugin %s: %v\n", pluginName, err)

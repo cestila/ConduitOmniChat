@@ -359,6 +359,14 @@ fn arg_i32(args: &Value, index: usize, default: i32) -> i32 {
     }
 }
 
+fn arg_f64(args: &Value, index: usize, default: f64) -> f64 {
+    match args.get(index) {
+        Some(Value::Number(number)) => number.as_f64().unwrap_or(default),
+        Some(Value::String(text)) => text.trim().parse::<f64>().unwrap_or(default),
+        _ => default,
+    }
+}
+
 fn arg_bool(args: &Value, index: usize, default: bool) -> bool {
     match args.get(index) {
         Some(Value::Bool(value)) => *value,
@@ -787,6 +795,8 @@ async fn call_channel(channel: &str, args: &Value, app_version: &str) -> Result<
                 target_channel_id: arg_string(args, 2),
                 reply_to_message_id: arg_string(args, 3),
                 attachments: outgoing_attachments_from_json(args.get(4).unwrap_or(&Value::Null)),
+                location: None,
+                shared_contact: None,
             };
             let response: proto::SendMessageResponse = unary(
                 "/conduit.v1.ConduitService/SendMessage",
@@ -887,6 +897,51 @@ async fn call_channel(channel: &str, args: &Value, app_version: &str) -> Result<
                 unary("/conduit.v1.ConduitService/EditMessage", request)
                     .await
                     .map_err(|err| logged_error("editMessage", &err))?;
+            optional_message_to_json("conduit.v1.ProtoMessage", &response.message)
+        }
+        "conduit:sendLocation" => {
+            let request = proto::SendMessageRequest {
+                conversation_id: arg_string(args, 0),
+                body: String::new(),
+                target_channel_id: String::new(),
+                reply_to_message_id: String::new(),
+                attachments: Vec::new(),
+                location: Some(proto::ProtoLocation {
+                    latitude: arg_f64(args, 1, 0.0),
+                    longitude: arg_f64(args, 2, 0.0),
+                    title: arg_string(args, 3),
+                    address: arg_string(args, 4),
+                }),
+                shared_contact: None,
+            };
+            let response: proto::SendMessageResponse = unary(
+                "/conduit.v1.ConduitService/SendMessage",
+                request,
+            )
+            .await
+            .map_err(|err| logged_error("sendLocation", &err))?;
+            optional_message_to_json("conduit.v1.ProtoMessage", &response.message)
+        }
+        "conduit:sendSharedContact" => {
+            let request = proto::SendMessageRequest {
+                conversation_id: arg_string(args, 0),
+                body: String::new(),
+                target_channel_id: String::new(),
+                reply_to_message_id: String::new(),
+                attachments: Vec::new(),
+                location: None,
+                shared_contact: Some(proto::ProtoSharedContact {
+                    display_name: arg_string(args, 1),
+                    phone_number: arg_string(args, 2),
+                    vcard: arg_string(args, 3),
+                }),
+            };
+            let response: proto::SendMessageResponse = unary(
+                "/conduit.v1.ConduitService/SendMessage",
+                request,
+            )
+            .await
+            .map_err(|err| logged_error("sendSharedContact", &err))?;
             optional_message_to_json("conduit.v1.ProtoMessage", &response.message)
         }
         "conduit:forwardMessage" => {

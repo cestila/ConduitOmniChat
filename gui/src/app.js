@@ -1585,9 +1585,30 @@ function renderMessages(messages, autoScroll = true) {
   // Orden cronológico: el mensaje más viejo arriba y el más nuevo abajo de todo
   const sorted = [...messages].sort((a, b) => (Number(a.sent_at_unix) || 0) - (Number(b.sent_at_unix) || 0));
 
+  // Fase 4: mensajes que comparten album_id se fusionan en una sola burbuja con
+  // todos sus adjuntos (grid de álbum) conservando el orden cronológico.
+  const displayMessages = [];
+  const albumBuckets = new Map();
+  for (const msg of sorted) {
+    const albumId = msg && msg.album_id ? String(msg.album_id) : '';
+    if (!albumId) {
+      displayMessages.push(msg);
+      continue;
+    }
+    const key = `${albumId}|${msg.sender_type || ''}|${msg.sender_remote_id || ''}`;
+    const existing = albumBuckets.get(key);
+    if (existing) {
+      existing.attachments = [...(existing.attachments || []), ...(msg.attachments || [])];
+      continue;
+    }
+    const merged = Object.assign({}, msg, { attachments: [...(msg.attachments || [])] });
+    albumBuckets.set(key, merged);
+    displayMessages.push(merged);
+  }
+
   let lastDateKey = null;
 
-  sorted.forEach(msg => {
+  displayMessages.forEach(msg => {
     // Agrupar e insertar divisor de fecha si cambió el día
     if (msg.sent_at_unix) {
       const msgDate = new Date(msg.sent_at_unix * 1000);
@@ -1724,7 +1745,11 @@ function appendMessageBubble(msg) {
       attachmentSigByMessage.set(msg.id, attachmentsSignature(msg.attachments));
       attachmentsByMessage.set(msg.id, msg.attachments);
     }
-    attachmentsHTML = `<div class="msg-attachments">` + msg.attachments.map(att => renderAttachmentHTML(att)).join('') + `</div>`;
+    const isAlbum = !!msg.album_id || msg.attachments.length > 1;
+    const gridClass = isAlbum ? ' msg-album-grid' : '';
+    attachmentsHTML = `<div class="msg-attachments${gridClass}">` + msg.attachments.map(att =>
+      renderGuardedAttachmentHTML(att, { msgSpoiler: !!msg.has_spoiler, msgViewOnce: !!msg.view_once })
+    ).join('') + `</div>`;
   }
 
   // Renderizar Encuesta (Poll)
@@ -1766,6 +1791,9 @@ function appendMessageBubble(msg) {
         <div class="contact-card-info">
           <span class="contact-card-name">${escapeHTML(msg.shared_contact.display_name || 'Contacto')}</span>
           <span class="contact-card-phone">${escapeHTML(msg.shared_contact.phone_number || '')}</span>
+        </div>
+        <div class="contact-card-actions">
+          <button type="button" class="btn-copy-contact" onclick="copySharedContactPhone('${escapeHTML(msg.shared_contact.phone_number || '')}')" title="Copiar número">Copiar número</button>
         </div>
       </div>
     `;
@@ -7034,6 +7062,36 @@ function saveButtonHTML(att) {
 }
 
 // Punto de entrada: elige la representación según el estado de descarga del adjunto.
+// Fase 4: envoltorio para multimedia con spoiler o de una sola visualización.
+function renderGuardedAttachmentHTML(att, opts) {
+  const html = renderAttachmentHTML(att);
+  const spoiler = !!(att && att.has_spoiler) || !!(opts && opts.msgSpoiler);
+  const viewOnce = !!(att && att.view_once) || !!(opts && opts.msgViewOnce);
+  if (!spoiler && !viewOnce) return html;
+  const classes = ['media-guard', spoiler ? 'spoiler' : '', viewOnce ? 'view-once' : ''].filter(Boolean).join(' ');
+  const label = viewOnce ? 'Ver una vez' : 'Contenido con spoiler — tocar para ver';
+  return `<div class="${classes}" onclick="revealGuardedMedia(this)"><span class="media-guard-hint">${label}</span><div class="media-guard-body">${html}</div></div>`;
+}
+
+function revealGuardedMedia(guard) {
+  if (!guard || !guard.classList) return;
+  if (guard.classList.contains('view-once') && guard.classList.contains('revealed')) {
+    guard.classList.add('consumed');
+    return;
+  }
+  guard.classList.add('revealed');
+}
+
+function copySharedContactPhone(phone) {
+  const text = String(phone || '').trim();
+  if (!text) return false;
+  if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    try { navigator.clipboard.writeText(text); } catch (_) {}
+  }
+  showNotice('Número copiado', false);
+  return true;
+}
+
 function renderAttachmentHTML(att) {
   if (!att) return '';
   if (att.id) attachmentIndex.set(att.id, att);
@@ -7137,21 +7195,37 @@ function renderCachedAttachmentHTML(att) {
 
   // 1. Fotos, GIFs y Stickers
   if (mime.startsWith('image/')) {
-    const isGif = mime.includes('gif') || name.toLowerCase().endsWith('.gif');
+    const isGif = mime.includes('gif') || name.toLowerCase().endsWith('.gif') || !!att.is_animated;
     const isSticker = mime.includes('webp') || name.toLowerCase().startsWith('stk_');
+    const wrapperClass = isSticker ? 'media-sticker-wrapper' : 'media-photo-wrapper';
     return `
-      <div class="media-photo-wrapper" onclick="openMediaLightbox('${escapeHTML(src)}', 'image', '${escapeHTML(name)}', '${safePath}', '${escapeHTML(att.id || '')}')">
-        <img class="media-photo-img" src="${escapeHTML(src)}" alt="${escapeHTML(name)}" loading="lazy" />
+      <div class="${wrapperClass}" onclick="openMediaLightbox('${escapeHTML(src)}', 'image', '${escapeHTML(name)}', '${safePath}', '${escapeHTML(att.id || '')}')">
+        <img class="media-photo-img${isSticker ? ' media-sticker-img' : ''}" src="${escapeHTML(src)}" alt="${escapeHTML(name)}" loading="lazy" />
         ${isGif ? `<div class="media-photo-overlay"><i class="fa-solid fa-play"></i> GIF</div>` : ''}
         ${isSticker ? `<div class="media-photo-overlay"><i class="fa-solid fa-note-sticky"></i> Sticker</div>` : ''}
       </div>
     `;
   }
+  // Sticker animado de Telegram (.tgs): sin reproducción nativa, tarjeta identificable.
+  if (mime === 'application/x-tgsticker' || name.toLowerCase().endsWith('.tgs')) {
+    return `<div class="media-sticker-card"><i class="fa-solid fa-note-sticky"></i><span>${escapeHTML(name)}</span></div>`;
+  }
 
-  // 2. Videos
+  // 2. Videos (GIF/video nota se reproducen solos, sin controles)
   if (mime.startsWith('video/')) {
+    if (att.is_animated) {
+      return `
+        <div class="media-gif-wrapper">
+          <video class="media-gif-video" autoplay loop muted playsinline preload="metadata">
+            <source src="${escapeHTML(src)}" type="${escapeHTML(mime)}">
+          </video>
+          <div class="media-photo-overlay"><i class="fa-solid fa-play"></i> GIF</div>
+        </div>
+      `;
+    }
+    const isRound = !!att.is_voice;
     return `
-      <div class="media-video-wrapper">
+      <div class="media-video-wrapper${isRound ? ' video-note-round' : ''}">
         <button class="video-open-lightbox-btn" onclick="openMediaLightbox('${escapeHTML(src)}', 'video', '${escapeHTML(name)}', '${safePath}', '${escapeHTML(att.id || '')}')" title="Ver en ventana grande">
           <i class="fa-solid fa-expand"></i> Pantalla completa
         </button>
@@ -7472,6 +7546,62 @@ function wireComposerFormatBar() {
   });
 }
 
+// Fase 4/T7: envío de ubicación y contacto compartido.
+async function sendLocationMessage(latitude, longitude, title, address) {
+  const convId = state.activeConversationId;
+  const lat = Number(latitude);
+  const lon = Number(longitude);
+  if (!convId || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  if (!window.conduitAPI || typeof window.conduitAPI.sendLocation !== 'function') return null;
+  const res = await window.conduitAPI.sendLocation(convId, lat, lon, title || '', address || '');
+  if (res && typeof res === 'object' && res.id) {
+    const cache = state.messageCache.get(convId);
+    if (cache && Array.isArray(cache.messages)) cache.messages.push(res);
+    appendMessageBubble(res);
+  }
+  return res;
+}
+
+async function sendSharedContactMessage(contact) {
+  const convId = state.activeConversationId;
+  if (!convId || !contact || !String(contact.display_name || '').trim()) return null;
+  if (!window.conduitAPI || typeof window.conduitAPI.sendSharedContact !== 'function') return null;
+  const res = await window.conduitAPI.sendSharedContact(convId, contact.display_name || '', contact.phone_number || '', contact.vcard || '');
+  if (res && typeof res === 'object' && res.id) {
+    const cache = state.messageCache.get(convId);
+    if (cache && Array.isArray(cache.messages)) cache.messages.push(res);
+    appendMessageBubble(res);
+  }
+  return res;
+}
+
+// Botones del compositor para compartir ubicación actual o el contacto del chat 1:1.
+function shareCurrentLocation() {
+  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    showNotice('Geolocalización no disponible', true);
+    return;
+  }
+  navigator.geolocation.getCurrentPosition((position) => {
+    sendLocationMessage(position.coords.latitude, position.coords.longitude, 'Mi ubicación', '');
+  }, () => showNotice('No se pudo obtener la ubicación', true));
+}
+
+function shareActiveContact() {
+  const conv = findConversationById(state.activeConversationId);
+  if (!conv) return;
+  const contact = (state.contacts || []).find(c => c.id === conv.contact_id)
+    || (state.contacts || []).find(c => c.display_name === conv.title);
+  if (!contact) {
+    showNotice('No hay un contacto guardado para compartir', true);
+    return;
+  }
+  sendSharedContactMessage({
+    display_name: contact.display_name,
+    phone_number: contact.phone || (contact.channels && contact.channels[0] && contact.channels[0].remote_id) || '',
+    vcard: '',
+  });
+}
+
 function openExternalLink(event, url) {
   if (event) event.preventDefault();
   if (url && window.conduitAPI && typeof window.conduitAPI.openExternal === 'function') {
@@ -7527,7 +7657,22 @@ function formatAudioDuration(seconds) {
   return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
 }
 
-function buildAudioWaveformBarsHTML(seedKey) {
+function formatDurationSeconds(seconds) {
+  const total = Math.max(0, Math.round(Number(seconds) || 0));
+  const minutes = Math.floor(total / 60);
+  const rest = total % 60;
+  return `${minutes}:${String(rest).padStart(2, '0')}`;
+}
+
+function buildAudioWaveformBarsHTML(seedKey, waveform) {
+  // Si el proveedor mandó la forma de onda real (0..100), se dibuja esa.
+  if (Array.isArray(waveform) && waveform.length > 0) {
+    return waveform.map(value => {
+      const level = Math.max(0, Math.min(100, Number(value) || 0));
+      const heightPct = 10 + Math.round((level / 100) * 90);
+      return `<span class="audio-wave-bar" style="height:${heightPct}%"></span>`;
+    }).join('');
+  }
   let hash = 2166136261;
   const str = String(seedKey || 'audio');
   for (let i = 0; i < str.length; i++) {
@@ -7545,9 +7690,11 @@ function buildAudioWaveformBarsHTML(seedKey) {
 
 function renderAudioPlayerHTML(att, src, mime, name) {
   const seed = (att && att.id) || name || src;
-  const barsHTML = buildAudioWaveformBarsHTML(seed);
+  const barsHTML = buildAudioWaveformBarsHTML(seed, att && att.waveform);
+  const durationLabel = att && Number(att.duration_seconds) > 0 ? formatDurationSeconds(att.duration_seconds) : '0:00';
+  const voiceClass = att && att.is_voice ? ' is-voice' : '';
   return `
-    <div class="media-audio-card" data-audio-seed="${escapeHTML(seed)}">
+    <div class="media-audio-card${voiceClass}" data-audio-seed="${escapeHTML(seed)}" data-duration="${Number(att && att.duration_seconds) || 0}">
       <audio class="audio-native-el" preload="metadata"
         onloadedmetadata="initAudioPlayerMeta(this)"
         ontimeupdate="syncAudioPlayerProgress(this)"
@@ -7562,8 +7709,8 @@ function renderAudioPlayerHTML(att, src, mime, name) {
           ${barsHTML}
         </div>
         <div class="audio-player-meta">
-          <span class="audio-time-label">0:00</span>
-          <span class="audio-file-label" title="${escapeHTML(name)}"><i class="fa-solid fa-microphone-lines"></i> ${escapeHTML(name || 'Audio')}</span>
+          <span class="audio-time-label">${durationLabel}</span>
+          <span class="audio-file-label" title="${escapeHTML(name)}"><i class="fa-solid ${att && att.is_voice ? 'fa-microphone' : 'fa-microphone-lines'}"></i> ${escapeHTML(att && att.is_voice ? 'Nota de voz' : (name || 'Audio'))}</span>
         </div>
       </div>
       <button type="button" class="audio-speed-btn" onclick="cycleAudioSpeed(this)" title="Velocidad de reproducción">1x</button>

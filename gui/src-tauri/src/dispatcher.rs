@@ -151,6 +151,8 @@ pub fn route(channel: &str) -> Action {
             "conduit:sendMessage" => Action::Grpc,
             "conduit:sendReaction" => Action::Grpc,
             "conduit:sendVote" => Action::Grpc,
+            "conduit:sendLocation" => Action::Grpc,
+            "conduit:sendSharedContact" => Action::Grpc,
             "conduit:forwardMessage" => Action::Grpc,
             "conduit:sendChatAction" => Action::Grpc,
             "conduit:saveDraft" => Action::Grpc,
@@ -329,6 +331,8 @@ mod tests {
             "conduit:getMessages",
             "conduit:markConversationRead",
             "conduit:sendMessage",
+            "conduit:sendLocation",
+            "conduit:sendSharedContact",
             "conduit:sendReaction",
             "conduit:sendVote",
             "conduit:forwardMessage",
@@ -469,7 +473,7 @@ mod tests {
     #[test]
     fn owner_table_comes_from_the_versioned_channel_map() {
         let map = owners();
-        assert_eq!(map.len(), 76);
+        assert_eq!(map.len(), 78);
         assert_eq!(map.get("window:minimize"), Some(&Owner::ShellWindow));
         assert_eq!(map.get("conduit:getDaemonInfo"), Some(&Owner::Daemon));
         assert_eq!(map.get("conduit:getStatus"), Some(&Owner::Io));

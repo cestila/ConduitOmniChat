@@ -416,6 +416,8 @@ message SendMessageRequest {
   string body = 3;
   string reply_to_message_id = 4;
   repeated OutgoingAttachment attachments = 5; // Opcional: body puede ir vacío si hay adjuntos
+  ProtoLocation location = 6;            // Opcional: ubicación saliente
+  ProtoSharedContact shared_contact = 7; // Opcional: tarjeta de contacto saliente
 }
 
 message SendMessageResponse {
@@ -656,8 +658,10 @@ message OutgoingMessageRequest {
   string body = 2;
   string reply_to_remote_id = 3;
   repeated OutgoingAttachment attachments = 4; // Archivos locales a subir al proveedor
-  string content_type = 5;                     // Tipo derivado por el Core: 'text', 'image', 'audio', 'video', 'document'
+  string content_type = 5;                     // Tipo derivado por el Core: 'text', 'image', 'audio', 'video', 'document', 'location', 'contact'
   string account_id = 6;                       // Cuenta de origen (multi-cuenta)
+  ProtoLocation location = 7;                  // Opcional: ubicación saliente
+  ProtoSharedContact shared_contact = 8;       // Opcional: tarjeta de contacto saliente
 }
 
 message OutgoingMessageResponse {
