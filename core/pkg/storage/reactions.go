@@ -185,6 +185,11 @@ func (d *DB) FindMessageByID(ctx context.Context, id string) (*domain.Message, e
 			ForwardedFrom string                `json:"forwarded_from"`
 			Location      *domain.Location      `json:"location"`
 			SharedContact *domain.SharedContact `json:"shared_contact"`
+			TextEntities  []domain.TextEntity   `json:"text_entities"`
+			AlbumID       string                `json:"album_id"`
+			ViewOnce      bool                  `json:"view_once"`
+			HasSpoiler    bool                  `json:"has_spoiler"`
+			ExpiresAtUnix int64                 `json:"expires_at_unix"`
 		}
 		if err := json.Unmarshal([]byte(metaStr), &metaFields); err == nil {
 			m.IsEdited = metaFields.IsEdited
@@ -197,6 +202,14 @@ func (d *DB) FindMessageByID(ctx context.Context, id string) (*domain.Message, e
 			m.ForwardedFrom = metaFields.ForwardedFrom
 			m.Location = metaFields.Location
 			m.SharedContact = metaFields.SharedContact
+			m.TextEntities = metaFields.TextEntities
+			m.AlbumID = metaFields.AlbumID
+			m.ViewOnce = metaFields.ViewOnce
+			m.HasSpoiler = metaFields.HasSpoiler
+			if metaFields.ExpiresAtUnix > 0 {
+				t := time.Unix(metaFields.ExpiresAtUnix, 0)
+				m.ExpiresAt = &t
+			}
 		}
 	}
 	if polls, pErr := d.GetPollsByMessageIDs(ctx, []string{m.ID}); pErr == nil && polls[m.ID] != nil {
@@ -267,6 +280,11 @@ func (d *DB) FindMessageByRemoteID(ctx context.Context, channelID, remoteMessage
 			ForwardedFrom string                `json:"forwarded_from"`
 			Location      *domain.Location      `json:"location"`
 			SharedContact *domain.SharedContact `json:"shared_contact"`
+			TextEntities  []domain.TextEntity   `json:"text_entities"`
+			AlbumID       string                `json:"album_id"`
+			ViewOnce      bool                  `json:"view_once"`
+			HasSpoiler    bool                  `json:"has_spoiler"`
+			ExpiresAtUnix int64                 `json:"expires_at_unix"`
 		}
 		if err := json.Unmarshal([]byte(metaStr), &metaFields); err == nil {
 			m.IsEdited = metaFields.IsEdited
@@ -279,6 +297,14 @@ func (d *DB) FindMessageByRemoteID(ctx context.Context, channelID, remoteMessage
 			m.ForwardedFrom = metaFields.ForwardedFrom
 			m.Location = metaFields.Location
 			m.SharedContact = metaFields.SharedContact
+			m.TextEntities = metaFields.TextEntities
+			m.AlbumID = metaFields.AlbumID
+			m.ViewOnce = metaFields.ViewOnce
+			m.HasSpoiler = metaFields.HasSpoiler
+			if metaFields.ExpiresAtUnix > 0 {
+				t := time.Unix(metaFields.ExpiresAtUnix, 0)
+				m.ExpiresAt = &t
+			}
 		}
 	}
 	if polls, pErr := d.GetPollsByMessageIDs(ctx, []string{m.ID}); pErr == nil && polls[m.ID] != nil {

@@ -275,6 +275,17 @@ message ProtoAttachment {
   string checksum = 8;
   string url = 9;
   string remote_ref = 10; // Receta opaca del plugin para descargar el archivo a demanda (no se expone a clientes)
+  int32 width = 11;       // Ancho en píxeles (imagen/video)
+  int32 height = 12;      // Alto en píxeles
+  int32 duration_seconds = 13; // Duración real (audio/video/nota de voz)
+  repeated int32 waveform = 14; // Barras normalizadas 0..100 (notas de voz)
+  bool is_voice = 15;     // Nota de voz
+  bool is_animated = 16;  // Sticker animado (.tgs/.webm) o GIF
+  string thumbnail_path = 17; // Ruta local de miniatura si existe
+  int64 expires_at_unix = 18; // Expiración en caché local
+  bool view_once = 19;    // Adjunto de una sola visualización
+  bool has_spoiler = 20;  // Adjunto con spoiler
+  string album_id = 21;   // Álbum al que pertenece el adjunto
 }
 
 message ProtoReaction {
@@ -337,6 +348,19 @@ message ProtoSharedContact {
   string vcard = 3;
 }
 
+// ProtoTextEntity describe un rango de formato sobre el cuerpo del mensaje
+// (negrita, cursiva, código, spoiler, enlaces, menciones...). Los offsets y
+// longitudes se miden en unidades UTF-16, igual que las entidades de Telegram.
+message ProtoTextEntity {
+  string kind = 1;      // bold | italic | underline | strike | code | pre | blockquote | spoiler | text_link | url | text_mention | mention
+  int32 offset = 2;
+  int32 length = 3;
+  string url = 4;       // para text_link
+  string mention = 5;   // @usuario o nombre mostrado
+  string user_id = 6;   // remote_id del usuario para text_mention
+  string language = 7;  // lenguaje opcional para code/pre
+}
+
 message ProtoMessage {
   string id = 1;
   string conversation_id = 2;
@@ -361,6 +385,11 @@ message ProtoMessage {
   ProtoSharedContact shared_contact = 21;
   bool is_forwarded = 22;       // Mensaje reenviado (etiqueta "Reenviado" en la GUI)
   string forwarded_from = 23;   // Autor original si se conoce
+  repeated ProtoTextEntity text_entities = 24; // Formato enriquecido del cuerpo
+  string album_id = 25;         // Identificador de álbum (mensajes agrupados)
+  bool view_once = 26;          // Mensaje de una sola visualización
+  bool has_spoiler = 27;        // Contenido multimedia oculto hasta revelar
+  int64 expires_at_unix = 28;   // Expiración del mensaje (TTL) si aplica
 }
 
 // OutgoingAttachment describe un archivo local que el Core debe subir al proveedor.
@@ -370,6 +399,15 @@ message OutgoingAttachment {
   string file_name = 2; // Opcional: nombre visible; se deriva del path si se omite
   string mime_type = 3; // Opcional: se infiere por extensión o contenido si se omite
   int64 file_size = 4;  // Opcional: se deriva del archivo si se omite
+  int32 width = 5;      // Opcional: dimensiones si se conocen
+  int32 height = 6;
+  int32 duration_seconds = 7; // Opcional: duración real de audio/video
+  repeated int32 waveform = 8; // Opcional: barras de la nota de voz
+  bool is_voice = 9;
+  bool is_animated = 10;
+  bool view_once = 11;
+  bool has_spoiler = 12;
+  string album_id = 13; // Opcional: el core lo asigna solo cuando hay varios adjuntos
 }
 
 message SendMessageRequest {
@@ -378,6 +416,8 @@ message SendMessageRequest {
   string body = 3;
   string reply_to_message_id = 4;
   repeated OutgoingAttachment attachments = 5; // Opcional: body puede ir vacío si hay adjuntos
+  ProtoLocation location = 6;            // Opcional: ubicación saliente
+  ProtoSharedContact shared_contact = 7; // Opcional: tarjeta de contacto saliente
 }
 
 message SendMessageResponse {
@@ -618,8 +658,10 @@ message OutgoingMessageRequest {
   string body = 2;
   string reply_to_remote_id = 3;
   repeated OutgoingAttachment attachments = 4; // Archivos locales a subir al proveedor
-  string content_type = 5;                     // Tipo derivado por el Core: 'text', 'image', 'audio', 'video', 'document'
+  string content_type = 5;                     // Tipo derivado por el Core: 'text', 'image', 'audio', 'video', 'document', 'location', 'contact'
   string account_id = 6;                       // Cuenta de origen (multi-cuenta)
+  ProtoLocation location = 7;                  // Opcional: ubicación saliente
+  ProtoSharedContact shared_contact = 8;       // Opcional: tarjeta de contacto saliente
 }
 
 message OutgoingMessageResponse {
@@ -680,6 +722,11 @@ message PluginEvent {
   string typing_state = 31;         // Para event_type = "chat.typing": typing | recording_audio | cancel
   string presence_status = 32;      // Para event_type = "user.presence": online | offline | last_seen
   int64 presence_last_seen_unix = 33;
+  repeated ProtoTextEntity text_entities = 34; // Entidades de formato del cuerpo entrante
+  string album_id = 35;               // Álbum del mensaje entrante
+  bool view_once = 36;                // Mensaje de una sola visualización
+  bool has_spoiler = 37;              // Contenido con spoiler
+  int64 expires_at_unix = 38;         // Expiración del mensaje (TTL)
 }
 
 // Modelos y Mensajes de Cuentas Múltiples

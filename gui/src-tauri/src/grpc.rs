@@ -359,6 +359,14 @@ fn arg_i32(args: &Value, index: usize, default: i32) -> i32 {
     }
 }
 
+fn arg_f64(args: &Value, index: usize, default: f64) -> f64 {
+    match args.get(index) {
+        Some(Value::Number(number)) => number.as_f64().unwrap_or(default),
+        Some(Value::String(text)) => text.trim().parse::<f64>().unwrap_or(default),
+        _ => default,
+    }
+}
+
 fn arg_bool(args: &Value, index: usize, default: bool) -> bool {
     match args.get(index) {
         Some(Value::Bool(value)) => *value,
@@ -414,6 +422,32 @@ fn first_i64(object: &Value, keys: &[&str]) -> i64 {
     0
 }
 
+
+fn first_bool(object: &Value, keys: &[&str]) -> bool {
+    for key in keys {
+        match object.get(*key) {
+            None | Some(Value::Null) => continue,
+            Some(Value::Bool(flag)) => return *flag,
+            Some(Value::Number(number)) => return number.as_f64().map(|v| v != 0.0).unwrap_or(false),
+            Some(Value::String(text)) => return !text.is_empty() && text != "false" && text != "0",
+            _ => {}
+        }
+    }
+    false
+}
+
+fn first_i32_list(object: &Value, keys: &[&str]) -> Vec<i32> {
+    for key in keys {
+        if let Some(Value::Array(items)) = object.get(*key) {
+            return items
+                .iter()
+                .filter_map(|item| json_number_to_i64(item).map(|value| value as i32))
+                .collect();
+        }
+    }
+    Vec::new()
+}
+
 fn json_number_to_i64(value: &Value) -> Option<i64> {
     match value {
         Value::Number(number) => number
@@ -442,6 +476,15 @@ pub fn outgoing_attachments_from_json(value: &Value) -> Vec<proto::OutgoingAttac
             file_name: first_string(item, &["name", "file_name"]),
             mime_type: first_string(item, &["mime", "mime_type"]),
             file_size: first_i64(item, &["size", "file_size"]),
+            width: first_i64(item, &["width"]) as i32,
+            height: first_i64(item, &["height"]) as i32,
+            duration_seconds: first_i64(item, &["duration_seconds", "durationSeconds"]) as i32,
+            waveform: first_i32_list(item, &["waveform"]),
+            is_voice: first_bool(item, &["is_voice", "isVoice", "voice"]),
+            is_animated: first_bool(item, &["is_animated", "isAnimated", "animated"]),
+            view_once: first_bool(item, &["view_once", "viewOnce"]),
+            has_spoiler: first_bool(item, &["has_spoiler", "hasSpoiler", "spoiler"]),
+            album_id: first_string(item, &["album_id", "albumId"]),
         })
         .collect()
 }
@@ -752,6 +795,8 @@ async fn call_channel(channel: &str, args: &Value, app_version: &str) -> Result<
                 target_channel_id: arg_string(args, 2),
                 reply_to_message_id: arg_string(args, 3),
                 attachments: outgoing_attachments_from_json(args.get(4).unwrap_or(&Value::Null)),
+                location: None,
+                shared_contact: None,
             };
             let response: proto::SendMessageResponse = unary(
                 "/conduit.v1.ConduitService/SendMessage",
@@ -852,6 +897,51 @@ async fn call_channel(channel: &str, args: &Value, app_version: &str) -> Result<
                 unary("/conduit.v1.ConduitService/EditMessage", request)
                     .await
                     .map_err(|err| logged_error("editMessage", &err))?;
+            optional_message_to_json("conduit.v1.ProtoMessage", &response.message)
+        }
+        "conduit:sendLocation" => {
+            let request = proto::SendMessageRequest {
+                conversation_id: arg_string(args, 0),
+                body: String::new(),
+                target_channel_id: String::new(),
+                reply_to_message_id: String::new(),
+                attachments: Vec::new(),
+                location: Some(proto::ProtoLocation {
+                    latitude: arg_f64(args, 1, 0.0),
+                    longitude: arg_f64(args, 2, 0.0),
+                    title: arg_string(args, 3),
+                    address: arg_string(args, 4),
+                }),
+                shared_contact: None,
+            };
+            let response: proto::SendMessageResponse = unary(
+                "/conduit.v1.ConduitService/SendMessage",
+                request,
+            )
+            .await
+            .map_err(|err| logged_error("sendLocation", &err))?;
+            optional_message_to_json("conduit.v1.ProtoMessage", &response.message)
+        }
+        "conduit:sendSharedContact" => {
+            let request = proto::SendMessageRequest {
+                conversation_id: arg_string(args, 0),
+                body: String::new(),
+                target_channel_id: String::new(),
+                reply_to_message_id: String::new(),
+                attachments: Vec::new(),
+                location: None,
+                shared_contact: Some(proto::ProtoSharedContact {
+                    display_name: arg_string(args, 1),
+                    phone_number: arg_string(args, 2),
+                    vcard: arg_string(args, 3),
+                }),
+            };
+            let response: proto::SendMessageResponse = unary(
+                "/conduit.v1.ConduitService/SendMessage",
+                request,
+            )
+            .await
+            .map_err(|err| logged_error("sendSharedContact", &err))?;
             optional_message_to_json("conduit.v1.ProtoMessage", &response.message)
         }
         "conduit:forwardMessage" => {

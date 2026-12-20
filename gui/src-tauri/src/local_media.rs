@@ -6,15 +6,16 @@
 //! URL→path vive en una función pura testeable.
 
 use std::collections::BTreeSet;
-use std::io::Read;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 
 use tauri::http::{header, Request, Response, StatusCode};
 
-/// Cota máxima (en bytes) que `local-media://` sirve por request (R4-001):
-/// no hay `Range`/streaming, así que el cuerpo completo se lee en memoria y
-/// cualquier archivo más grande responde 404.
+/// Cota histórica de `local-media://` (R4-001). Se conserva para políticos de
+/// prueba explícitas; la política por defecto ya NO limita el tamaño: los
+/// archivos grandes se sirven por `Range` (206 Partial Content) y se leen sólo
+/// los bytes pedidos, sin cargar el archivo completo en memoria.
 pub const MAX_MEDIA_BYTES: u64 = 64 * 1024 * 1024;
 
 /// Prefijos de los subdirectorios temporales que el shell usa para adjuntos
@@ -209,7 +210,9 @@ impl MediaPolicy {
         MediaPolicy {
             media_root: home.map(|home| home.join(".local").join("share").join("conduit").join("media")),
             temp_root: temp_root.to_path_buf(),
-            max_bytes: MAX_MEDIA_BYTES,
+            // 0 = sin cota para el cuerpo completo: los archivos grandes se
+            // atienden con Range/206 o se leen bajo pedido.
+            max_bytes: 0,
             grants: MediaGrants::default(),
         }
     }
@@ -274,7 +277,7 @@ pub fn resolve_media_path(path: &Path, policy: &MediaPolicy) -> Result<PathBuf, 
     if !path_within_media_policy(&canonical, &canonicalize_roots(policy)) {
         return Err(LocalMediaError::NotAllowed);
     }
-    if link_meta.len() > policy.max_bytes {
+    if policy.max_bytes > 0 && link_meta.len() > policy.max_bytes {
         return Err(LocalMediaError::TooLarge);
     }
     Ok(canonical)
@@ -308,12 +311,78 @@ pub fn handle_request_with_grants(
         grants,
         ..default_media_policy()
     };
-    local_media_response_with(&request.uri().to_string(), &policy)
+    local_media_response_for_request(request, &policy)
 }
 
 #[cfg(test)]
 pub fn local_media_response(url: &str) -> Response<Vec<u8>> {
     local_media_response_with(url, &default_media_policy())
+}
+
+/// Resultado de interpretar el header `Range` de una request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RangeOutcome {
+    /// Sin header Range: cuerpo completo.
+    Full,
+    /// Rango válido inclusivo `[start, end]`.
+    Partial(u64, u64),
+    /// Header Range inválido o fuera del archivo: 416 Range Not Satisfiable.
+    Unsatisfiable,
+}
+
+/// Interpreta un header `Range: bytes=...` (un único rango).
+/// Soporta `start-end`, `start-` y `-suffix`. Fórmulas según RFC 9110.
+pub fn parse_byte_range(header_value: &str, file_len: u64) -> RangeOutcome {
+    let trimmed = header_value.trim();
+    let Some(spec) = trimmed.strip_prefix("bytes=") else {
+        return RangeOutcome::Unsatisfiable;
+    };
+    if spec.contains(',') || spec.is_empty() {
+        return RangeOutcome::Unsatisfiable;
+    }
+    if file_len == 0 {
+        return RangeOutcome::Unsatisfiable;
+    }
+    let Some((start_str, end_str)) = spec.split_once('-') else {
+        return RangeOutcome::Unsatisfiable;
+    };
+    let start_str = start_str.trim();
+    let end_str = end_str.trim();
+    if start_str.is_empty() {
+        // Sufijo: últimos N bytes.
+        let Ok(suffix) = end_str.parse::<u64>() else {
+            return RangeOutcome::Unsatisfiable;
+        };
+        if suffix == 0 {
+            return RangeOutcome::Unsatisfiable;
+        }
+        let start = file_len.saturating_sub(suffix);
+        return RangeOutcome::Partial(start, file_len - 1);
+    }
+    let Ok(start) = start_str.parse::<u64>() else {
+        return RangeOutcome::Unsatisfiable;
+    };
+    if start >= file_len {
+        return RangeOutcome::Unsatisfiable;
+    }
+    let end = if end_str.is_empty() {
+        file_len - 1
+    } else {
+        match end_str.parse::<u64>() {
+            Ok(end) if end >= start => end.min(file_len - 1),
+            _ => return RangeOutcome::Unsatisfiable,
+        }
+    };
+    RangeOutcome::Partial(start, end)
+}
+
+fn range_not_satisfiable(file_len: u64) -> Response<Vec<u8>> {
+    Response::builder()
+        .status(StatusCode::RANGE_NOT_SATISFIABLE)
+        .header(header::CONTENT_RANGE, format!("bytes */{}", file_len))
+        .header(header::CONTENT_LENGTH, "0")
+        .body(Vec::new())
+        .unwrap_or_else(|_| not_found())
 }
 
 pub fn local_media_response_with(url: &str, policy: &MediaPolicy) -> Response<Vec<u8>> {
@@ -325,29 +394,100 @@ pub fn local_media_response_with(url: &str, policy: &MediaPolicy) -> Response<Ve
         Ok(path) => path,
         Err(_) => return not_found(),
     };
-    // Lectura acotada (R4-001): nunca se leen más de `max_bytes + 1` bytes,
-    // incluso si el archivo crece entre el `metadata` y el `read`.
-    let file = match std::fs::File::open(&canonical) {
-        Ok(file) => file,
+    let metadata = match std::fs::metadata(&canonical) {
+        Ok(metadata) => metadata,
         Err(_) => return not_found(),
     };
-    let mut data = Vec::new();
-    if file
-        .take(policy.max_bytes.saturating_add(1))
-        .read_to_end(&mut data)
-        .is_err()
-    {
-        return not_found();
+    let file_len = metadata.len();
+
+    // Llamada por URL directa (tests/legacy): cuerpo completo; el handler real
+    // usa `local_media_response_for_request` para respetar `Range`.
+    serve_media_outcome(&canonical, file_len, policy, RangeOutcome::Full)
+}
+
+/// Responde según la URL y el header `Range` de la request.
+pub fn local_media_response_for_request(
+    request: &Request<Vec<u8>>,
+    policy: &MediaPolicy,
+) -> Response<Vec<u8>> {
+    let path = match local_media_url_to_path(&request.uri().to_string()) {
+        Ok(path) => path,
+        Err(_) => return not_found(),
+    };
+    let canonical = match resolve_media_path(&path, policy) {
+        Ok(path) => path,
+        Err(_) => return not_found(),
+    };
+    let file_len = match std::fs::metadata(&canonical) {
+        Ok(metadata) => metadata.len(),
+        Err(_) => return not_found(),
+    };
+    let outcome = request
+        .headers()
+        .get(header::RANGE)
+        .and_then(|value| value.to_str().ok())
+        .map(|value| parse_byte_range(value, file_len))
+        .unwrap_or(RangeOutcome::Full);
+    serve_media_outcome(&canonical, file_len, policy, outcome)
+}
+
+fn serve_media_outcome(
+    canonical: &Path,
+    file_len: u64,
+    policy: &MediaPolicy,
+    outcome: RangeOutcome,
+) -> Response<Vec<u8>> {
+    match outcome {
+        RangeOutcome::Unsatisfiable => range_not_satisfiable(file_len),
+        RangeOutcome::Partial(start, end) => {
+            let len = end.saturating_sub(start).saturating_add(1);
+            let data = match std::fs::File::open(canonical).and_then(|mut f| {
+                f.seek(SeekFrom::Start(start))?;
+                let mut buf = vec![0u8; len as usize];
+                f.read_exact(&mut buf)?;
+                Ok(buf)
+            }) {
+                Ok(buf) => buf,
+                Err(_) => return not_found(),
+            };
+            Response::builder()
+                .status(StatusCode::PARTIAL_CONTENT)
+                .header(header::CONTENT_TYPE, content_type_for_path(canonical))
+                .header(header::ACCEPT_RANGES, "bytes")
+                .header(header::CONTENT_LENGTH, data.len().to_string())
+                .header(
+                    header::CONTENT_RANGE,
+                    format!("bytes {}-{}/{}", start, end, file_len),
+                )
+                .body(data)
+                .unwrap_or_else(|_| not_found())
+        }
+        RangeOutcome::Full => {
+            let file = match std::fs::File::open(canonical) {
+                Ok(file) => file,
+                Err(_) => return not_found(),
+            };
+            let mut data = Vec::new();
+            let read_limit = if policy.max_bytes > 0 {
+                policy.max_bytes.saturating_add(1)
+            } else {
+                u64::MAX
+            };
+            if file.take(read_limit).read_to_end(&mut data).is_err() {
+                return not_found();
+            }
+            if policy.max_bytes > 0 && data.len() as u64 > policy.max_bytes {
+                return not_found();
+            }
+            Response::builder()
+                .status(StatusCode::OK)
+                .header(header::CONTENT_TYPE, content_type_for_path(canonical))
+                .header(header::ACCEPT_RANGES, "bytes")
+                .header(header::CONTENT_LENGTH, data.len().to_string())
+                .body(data)
+                .unwrap_or_else(|_| not_found())
+        }
     }
-    if data.len() as u64 > policy.max_bytes {
-        return not_found();
-    }
-    Response::builder()
-        .status(StatusCode::OK)
-        .header(header::CONTENT_TYPE, content_type_for_path(&canonical))
-        .header(header::CONTENT_LENGTH, data.len().to_string())
-        .body(data)
-        .unwrap_or_else(|_| not_found())
 }
 
 #[cfg(test)]
@@ -609,6 +749,119 @@ mod tests {
             Some(body.len().to_string().as_str())
         );
         assert_eq!(response.body(), &body);
+    }
+
+    #[test]
+    fn range_requests_return_partial_content_and_416() {
+        let media = TempDir::new("media-root-");
+        let temp = TempDir::new("conduit-tmp-");
+        let policy = policy_for(media.path(), temp.path());
+        let file = media.path().join("video.mp4");
+        std::fs::write(&file, b"0123456789").unwrap();
+        let uri = request_uri_for(&file);
+
+        let req = |range: Option<&str>| {
+            let mut builder = Request::builder().uri(&uri);
+            if let Some(value) = range {
+                builder = builder.header(header::RANGE, value);
+            }
+            builder.body(Vec::new()).unwrap()
+        };
+
+        let full = local_media_response_for_request(&req(None), &policy);
+        assert_eq!(full.status(), StatusCode::OK);
+        assert_eq!(full.body(), b"0123456789");
+        assert_eq!(
+            full.headers().get(header::ACCEPT_RANGES).and_then(|v| v.to_str().ok()),
+            Some("bytes")
+        );
+
+        let partial = local_media_response_for_request(&req(Some("bytes=2-5")), &policy);
+        assert_eq!(partial.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(partial.body(), b"2345");
+        assert_eq!(partial.headers().get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()), Some("4"));
+        assert_eq!(partial.headers().get(header::CONTENT_RANGE).and_then(|v| v.to_str().ok()), Some("bytes 2-5/10"));
+        assert_eq!(partial.headers().get(header::ACCEPT_RANGES).and_then(|v| v.to_str().ok()), Some("bytes"));
+        assert_eq!(partial.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()), Some("video/mp4"));
+
+        // start- (hasta el final)
+        let open = local_media_response_for_request(&req(Some("bytes=7-")), &policy);
+        assert_eq!(open.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(open.body(), b"789");
+
+        // sufijo -N
+        let suffix = local_media_response_for_request(&req(Some("bytes=-3")), &policy);
+        assert_eq!(suffix.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(suffix.body(), b"789");
+        assert_eq!(suffix.headers().get(header::CONTENT_RANGE).and_then(|v| v.to_str().ok()), Some("bytes 7-9/10"));
+
+        // end más allá del tamaño se recorta
+        let clamped = local_media_response_for_request(&req(Some("bytes=8-999")), &policy);
+        assert_eq!(clamped.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(clamped.body(), b"89");
+        assert_eq!(clamped.headers().get(header::CONTENT_RANGE).and_then(|v| v.to_str().ok()), Some("bytes 8-9/10"));
+
+        // fuera de rango o mal formado → 416 con Content-Range bytes */len
+        for bad in ["bytes=20-", "bytes=5-2", "bytes=abc", "items=0-1", "bytes=0-1,3-4"] {
+            let resp = local_media_response_for_request(&req(Some(bad)), &policy);
+            assert_eq!(resp.status(), StatusCode::RANGE_NOT_SATISFIABLE, "bad={}", bad);
+            assert_eq!(resp.headers().get(header::CONTENT_RANGE).and_then(|v| v.to_str().ok()), Some("bytes */10"));
+        }
+    }
+
+    #[test]
+    fn default_policy_serves_files_larger_than_64_mib_by_range() {
+        let media = TempDir::new("media-root-");
+        let temp = TempDir::new("conduit-tmp-");
+        let policy = MediaPolicy {
+            media_root: Some(media.path().to_path_buf()),
+            temp_root: temp.path().to_path_buf(),
+            max_bytes: 0,
+            grants: MediaGrants::default(),
+        };
+        let file = media.path().join("grande.bin");
+        let size: u64 = MAX_MEDIA_BYTES + 1024 * 1024;
+        let handle = std::fs::File::create(&file).unwrap();
+        handle.set_len(size).unwrap();
+        drop(handle);
+
+        let uri = request_uri_for(&file);
+        let start = MAX_MEDIA_BYTES; // primer byte por encima del viejo tope de 64 MiB
+        let request = Request::builder()
+            .uri(&uri)
+            .header(header::RANGE, format!("bytes={}-{}", start, start + 3))
+            .body(Vec::new())
+            .unwrap();
+        let response = local_media_response_for_request(&request, &policy);
+        assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(response.body().len(), 4);
+        assert_eq!(
+            response.headers().get(header::CONTENT_RANGE).and_then(|v| v.to_str().ok()),
+            Some(format!("bytes {}-{}/{}", start, start + 3, size).as_str())
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn default_policy_serves_full_files_above_64_mib() {
+        let media = TempDir::new("media-root-");
+        let temp = TempDir::new("conduit-tmp-");
+        let policy = MediaPolicy {
+            media_root: Some(media.path().to_path_buf()),
+            temp_root: temp.path().to_path_buf(),
+            max_bytes: 0,
+            grants: MediaGrants::default(),
+        };
+        let file = media.path().join("mediano.bin");
+        let size = MAX_MEDIA_BYTES + 1;
+        let handle = std::fs::File::create(&file).unwrap();
+        handle.set_len(size).unwrap();
+        drop(handle);
+        let uri = request_uri_for(&file);
+        let request = Request::builder().uri(&uri).body(Vec::new()).unwrap();
+        let response = local_media_response_for_request(&request, &policy);
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.body().len() as u64, size);
     }
 
     #[test]

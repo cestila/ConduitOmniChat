@@ -498,6 +498,11 @@ func (d *DB) GetMessagesByConversation(ctx context.Context, convID string, limit
 				ForwardedFrom string                `json:"forwarded_from"`
 				Location      *domain.Location      `json:"location"`
 				SharedContact *domain.SharedContact `json:"shared_contact"`
+				TextEntities  []domain.TextEntity   `json:"text_entities"`
+				AlbumID       string                `json:"album_id"`
+				ViewOnce      bool                  `json:"view_once"`
+				HasSpoiler    bool                  `json:"has_spoiler"`
+				ExpiresAtUnix int64                 `json:"expires_at_unix"`
 			}
 			if err := json.Unmarshal([]byte(metaStr), &metaFields); err == nil {
 				m.IsEdited = metaFields.IsEdited
@@ -505,6 +510,11 @@ func (d *DB) GetMessagesByConversation(ctx context.Context, convID string, limit
 				m.IsPinned = metaFields.IsPinned
 				m.IsForwarded = metaFields.IsForwarded
 				m.ForwardedFrom = metaFields.ForwardedFrom
+				m.TextEntities = TextEntitiesToProto(metaFields.TextEntities)
+				m.AlbumId = metaFields.AlbumID
+				m.ViewOnce = metaFields.ViewOnce
+				m.HasSpoiler = metaFields.HasSpoiler
+				m.ExpiresAtUnix = metaFields.ExpiresAtUnix
 				if metaFields.Location != nil {
 					m.Location = &conduitv1.ProtoLocation{
 						Latitude:  metaFields.Location.Latitude,
@@ -577,20 +587,7 @@ func (d *DB) enrichProtoMessages(ctx context.Context, list []*conduitv1.ProtoMes
 		for _, m := range list {
 			if atts, exists := attsMap[m.Id]; exists {
 				for _, a := range atts {
-					locPath := ""
-					if a.LocalPath != nil {
-						locPath = *a.LocalPath
-					}
-					m.Attachments = append(m.Attachments, &conduitv1.ProtoAttachment{
-						Id:             a.ID,
-						MessageId:      a.MessageID,
-						FileName:       a.FileName,
-						MimeType:       a.MimeType,
-						FileSize:       a.FileSize,
-						LocalPath:      locPath,
-						DownloadStatus: string(a.DownloadStatus),
-						Checksum:       a.Checksum,
-					})
+					m.Attachments = append(m.Attachments, ProtoAttachmentFromDomain(a))
 				}
 			}
 		}
@@ -705,6 +702,11 @@ func (d *DB) GetPinnedMessagesByConversation(ctx context.Context, convID string)
 				ForwardedFrom string                `json:"forwarded_from"`
 				Location      *domain.Location      `json:"location"`
 				SharedContact *domain.SharedContact `json:"shared_contact"`
+				TextEntities  []domain.TextEntity   `json:"text_entities"`
+				AlbumID       string                `json:"album_id"`
+				ViewOnce      bool                  `json:"view_once"`
+				HasSpoiler    bool                  `json:"has_spoiler"`
+				ExpiresAtUnix int64                 `json:"expires_at_unix"`
 			}
 			if err := json.Unmarshal([]byte(metaStr), &metaFields); err == nil {
 				m.IsEdited = metaFields.IsEdited
@@ -712,6 +714,11 @@ func (d *DB) GetPinnedMessagesByConversation(ctx context.Context, convID string)
 				m.IsPinned = metaFields.IsPinned
 				m.IsForwarded = metaFields.IsForwarded
 				m.ForwardedFrom = metaFields.ForwardedFrom
+				m.TextEntities = TextEntitiesToProto(metaFields.TextEntities)
+				m.AlbumId = metaFields.AlbumID
+				m.ViewOnce = metaFields.ViewOnce
+				m.HasSpoiler = metaFields.HasSpoiler
+				m.ExpiresAtUnix = metaFields.ExpiresAtUnix
 				if metaFields.Location != nil {
 					m.Location = &conduitv1.ProtoLocation{
 						Latitude:  metaFields.Location.Latitude,

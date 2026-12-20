@@ -31,10 +31,19 @@ import (
 
 // resolvedAttachment es un adjunto local ya validado, listo para persistir y enviar.
 type resolvedAttachment struct {
-	path     string
-	name     string
-	mimeType string
-	size     int64
+	path            string
+	name            string
+	mimeType        string
+	size            int64
+	width           int
+	height          int
+	durationSeconds int
+	waveform        []int
+	isVoice         bool
+	isAnimated      bool
+	viewOnce        bool
+	hasSpoiler      bool
+	albumID         string
 }
 
 // resolveOutgoingAttachments valida los archivos locales que envía el cliente.
@@ -62,7 +71,18 @@ func resolveOutgoingAttachments(atts []*conduitv1.OutgoingAttachment) ([]resolve
 		if size <= 0 {
 			size = info.Size()
 		}
-		resolved = append(resolved, resolvedAttachment{path: path, name: name, mimeType: mimeType, size: size})
+		waveform := make([]int, 0, len(a.GetWaveform()))
+		for _, v := range a.GetWaveform() {
+			waveform = append(waveform, int(v))
+		}
+		resolved = append(resolved, resolvedAttachment{
+			path: path, name: name, mimeType: mimeType, size: size,
+			width: int(a.GetWidth()), height: int(a.GetHeight()),
+			durationSeconds: int(a.GetDurationSeconds()), waveform: waveform,
+			isVoice: a.GetIsVoice(), isAnimated: a.GetIsAnimated(),
+			viewOnce: a.GetViewOnce(), hasSpoiler: a.GetHasSpoiler(),
+			albumID: a.GetAlbumId(),
+		})
 	}
 	return resolved, nil
 }
@@ -111,11 +131,24 @@ func contentTypeForAttachment(mimeType string) domain.ContentType {
 func outgoingProtoAttachments(atts []resolvedAttachment) []*conduitv1.OutgoingAttachment {
 	out := make([]*conduitv1.OutgoingAttachment, 0, len(atts))
 	for _, a := range atts {
+		waveform := make([]int32, 0, len(a.waveform))
+		for _, v := range a.waveform {
+			waveform = append(waveform, int32(v))
+		}
 		out = append(out, &conduitv1.OutgoingAttachment{
-			FilePath: a.path,
-			FileName: a.name,
-			MimeType: a.mimeType,
-			FileSize: a.size,
+			FilePath:        a.path,
+			FileName:        a.name,
+			MimeType:        a.mimeType,
+			FileSize:        a.size,
+			Width:           int32(a.width),
+			Height:          int32(a.height),
+			DurationSeconds: int32(a.durationSeconds),
+			Waveform:        waveform,
+			IsVoice:         a.isVoice,
+			IsAnimated:      a.isAnimated,
+			ViewOnce:        a.viewOnce,
+			HasSpoiler:      a.hasSpoiler,
+			AlbumId:         a.albumID,
 		})
 	}
 	return out
@@ -228,13 +261,45 @@ func (s *Server) SendMessage(ctx context.Context, req *conduitv1.SendMessageRequ
 	if err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(req.Body) == "" && len(attachments) == 0 {
-		return nil, status.Error(codes.InvalidArgument, "el mensaje necesita texto o al menos un adjunto")
+	var outgoingLocation *domain.Location
+	if loc := req.GetLocation(); loc != nil {
+		if loc.GetLatitude() < -90 || loc.GetLatitude() > 90 || loc.GetLongitude() < -180 || loc.GetLongitude() > 180 {
+			return nil, status.Error(codes.InvalidArgument, "coordenadas de ubicación inválidas")
+		}
+		if loc.GetLatitude() == 0 && loc.GetLongitude() == 0 {
+			return nil, status.Error(codes.InvalidArgument, "la ubicación necesita coordenadas")
+		}
+		outgoingLocation = &domain.Location{
+			Latitude:  loc.GetLatitude(),
+			Longitude: loc.GetLongitude(),
+			Title:     strings.TrimSpace(loc.GetTitle()),
+			Address:   strings.TrimSpace(loc.GetAddress()),
+		}
+	}
+	var outgoingContact *domain.SharedContact
+	if contact := req.GetSharedContact(); contact != nil {
+		name := strings.TrimSpace(contact.GetDisplayName())
+		phone := strings.TrimSpace(contact.GetPhoneNumber())
+		if name == "" && phone == "" {
+			return nil, status.Error(codes.InvalidArgument, "el contacto compartido necesita nombre o teléfono")
+		}
+		outgoingContact = &domain.SharedContact{
+			DisplayName: name,
+			PhoneNumber: phone,
+			Vcard:       contact.GetVcard(),
+		}
+	}
+	if strings.TrimSpace(req.Body) == "" && len(attachments) == 0 && outgoingLocation == nil && outgoingContact == nil {
+		return nil, status.Error(codes.InvalidArgument, "el mensaje necesita texto, un adjunto, una ubicación o un contacto")
 	}
 
 	contentType := domain.ContentTypeText
 	if len(attachments) > 0 {
 		contentType = contentTypeForAttachment(attachments[0].mimeType)
+	} else if outgoingLocation != nil {
+		contentType = domain.ContentType("location")
+	} else if outgoingContact != nil {
+		contentType = domain.ContentType("contact")
 	}
 
 	msgID := uuid.New().String()
@@ -331,16 +396,30 @@ func (s *Server) SendMessage(ctx context.Context, req *conduitv1.SendMessageRequ
 		}
 	}
 
+	bodyText := req.Body
+	if strings.TrimSpace(bodyText) == "" && outgoingLocation != nil {
+		bodyText = outgoingLocation.Title
+		if bodyText == "" {
+			bodyText = fmt.Sprintf("Ubicación: %.6f, %.6f", outgoingLocation.Latitude, outgoingLocation.Longitude)
+		}
+	} else if strings.TrimSpace(bodyText) == "" && outgoingContact != nil {
+		bodyText = outgoingContact.DisplayName
+		if bodyText == "" {
+			bodyText = outgoingContact.PhoneNumber
+		}
+	}
 	domainMsg := &domain.Message{
 		ID:              msgID,
 		ConversationID:  req.ConversationId,
 		ChannelID:       channelID,
 		RemoteMessageID: fmt.Sprintf("out-%s", msgID),
 		SenderType:      domain.SenderMe,
-		Body:            req.Body,
+		Body:            bodyText,
 		ContentType:     contentType,
 		Status:          domain.StatusPending,
 		SentAt:          now,
+		Location:        outgoingLocation,
+		SharedContact:   outgoingContact,
 	}
 
 	replyToRemoteID := ""
@@ -362,17 +441,37 @@ func (s *Server) SendMessage(ctx context.Context, req *conduitv1.SendMessageRequ
 		}
 	}
 
+	// Varios adjuntos en un mismo envío forman un álbum (mismo album_id).
+	albumID := ""
+	if len(attachments) > 1 {
+		albumID = uuid.New().String()
+	}
+	domainMsg.AlbumID = albumID
+	for i := range attachments {
+		if attachments[i].albumID == "" {
+			attachments[i].albumID = albumID
+		}
+	}
 	// Los adjuntos salientes ya viven en disco: se persisten como cacheados junto al mensaje.
 	for _, a := range attachments {
 		localPath := a.path
 		domainMsg.Attachments = append(domainMsg.Attachments, domain.Attachment{
-			ID:             uuid.New().String(),
-			MessageID:      msgID,
-			FileName:       a.name,
-			MimeType:       a.mimeType,
-			FileSize:       a.size,
-			LocalPath:      &localPath,
-			DownloadStatus: domain.MediaCached,
+			ID:              uuid.New().String(),
+			MessageID:       msgID,
+			FileName:        a.name,
+			MimeType:        a.mimeType,
+			FileSize:        a.size,
+			LocalPath:       &localPath,
+			DownloadStatus:  domain.MediaCached,
+			Width:           a.width,
+			Height:          a.height,
+			DurationSeconds: a.durationSeconds,
+			Waveform:        a.waveform,
+			IsVoice:         a.isVoice,
+			IsAnimated:      a.isAnimated,
+			ViewOnce:        a.viewOnce,
+			HasSpoiler:      a.hasSpoiler,
+			AlbumID:         a.albumID,
 		})
 	}
 
@@ -388,12 +487,28 @@ func (s *Server) SendMessage(ctx context.Context, req *conduitv1.SendMessageRequ
 				}
 				outCtx, cancel := context.WithTimeout(context.Background(), timeout)
 				defer cancel()
+				var protoLoc *conduitv1.ProtoLocation
+				if outgoingLocation != nil {
+					protoLoc = &conduitv1.ProtoLocation{
+						Latitude: outgoingLocation.Latitude, Longitude: outgoingLocation.Longitude,
+						Title: outgoingLocation.Title, Address: outgoingLocation.Address,
+					}
+				}
+				var protoContact *conduitv1.ProtoSharedContact
+				if outgoingContact != nil {
+					protoContact = &conduitv1.ProtoSharedContact{
+						DisplayName: outgoingContact.DisplayName, PhoneNumber: outgoingContact.PhoneNumber,
+						Vcard: outgoingContact.Vcard,
+					}
+				}
 				resp, err := inst.RPC.SendOutgoingMessage(outCtx, &conduitv1.OutgoingMessageRequest{
 					RemoteRecipientId: targetChannel.RemoteID,
-					Body:              req.Body,
+					Body:              bodyText,
 					ReplyToRemoteId:   replyToRemoteID,
 					Attachments:       outgoingProtoAttachments(attachments),
 					ContentType:       string(contentType),
+					Location:          protoLoc,
+					SharedContact:     protoContact,
 				})
 				if err != nil {
 					fmt.Printf("⚠️ Error enviando mensaje a plugin %s: %v\n", pluginName, err)
@@ -463,20 +578,7 @@ func domainMsgToProto(msg *domain.Message) *conduitv1.ProtoMessage {
 	}
 	var protoAtts []*conduitv1.ProtoAttachment
 	for _, a := range msg.Attachments {
-		locPath := ""
-		if a.LocalPath != nil {
-			locPath = *a.LocalPath
-		}
-		protoAtts = append(protoAtts, &conduitv1.ProtoAttachment{
-			Id:             a.ID,
-			MessageId:      a.MessageID,
-			FileName:       a.FileName,
-			MimeType:       a.MimeType,
-			FileSize:       a.FileSize,
-			LocalPath:      locPath,
-			DownloadStatus: string(a.DownloadStatus),
-			Checksum:       a.Checksum,
-		})
+		protoAtts = append(protoAtts, storage.ProtoAttachmentFromDomain(a))
 	}
 	replyToID := ""
 	if msg.ReplyToMessageID != nil {
@@ -520,6 +622,10 @@ func domainMsgToProto(msg *domain.Message) *conduitv1.ProtoMessage {
 	if msg.EditedAt != nil {
 		editedAtUnix = msg.EditedAt.Unix()
 	}
+	var expiresAtUnix int64
+	if msg.ExpiresAt != nil {
+		expiresAtUnix = msg.ExpiresAt.Unix()
+	}
 	return &conduitv1.ProtoMessage{
 		Id:               msg.ID,
 		ConversationId:   msg.ConversationID,
@@ -544,6 +650,11 @@ func domainMsgToProto(msg *domain.Message) *conduitv1.ProtoMessage {
 		SharedContact:    protoContact,
 		IsForwarded:      msg.IsForwarded,
 		ForwardedFrom:    msg.ForwardedFrom,
+		TextEntities:     storage.TextEntitiesToProto(msg.TextEntities),
+		AlbumId:          msg.AlbumID,
+		ViewOnce:         msg.ViewOnce,
+		HasSpoiler:       msg.HasSpoiler,
+		ExpiresAtUnix:    expiresAtUnix,
 	}
 }
 

@@ -182,7 +182,7 @@ function createHarness(fixtures = {}) {
     pinnedMessages = {},
   } = fixtures;
 
-  const calls = { merge: [], identity: [], syncContacts: [], startChat: [], getConversationDetails: [], alerts: [], sendMessage: [], sendReaction: [], sendVote: [], sendPoll: [], closePoll: [], getPollVoters: [], forwardMessage: [], sendChatAction: [], saveDraft: [], clearDraft: [], listDrafts: [], updateConversationState: [], deleteConversation: [], clearConversation: [], listFolders: [], updateFolder: [], deleteFolder: [], applyShellSettings: [], setUnreadBadge: [], clickButton: [], editMessage: [], deleteMessage: [], pinMessage: [], getPinnedMessages: [], installPlugin: [], uninstallPlugin: [], updatePlugin: [], togglePlugin: [], checkUpdates: [], markPluginsSeen: [], getAppInfo: [], checkAppUpdate: [], downloadAppUpdate: [], installAppUpdate: [], saveTemp: [], pickFiles: [], downloadAttachment: [], saveAttachmentAs: [], openExternal: [], openPath: [], fetchLinkPreview: [], addGroupMember: [], removeGroupMember: [], setGroupMemberRole: [], leaveGroup: [], searchDirectory: [] };
+  const calls = { merge: [], identity: [], syncContacts: [], startChat: [], getConversationDetails: [], alerts: [], sendMessage: [], sendReaction: [], sendVote: [], sendPoll: [], closePoll: [], getPollVoters: [], forwardMessage: [], sendChatAction: [], saveDraft: [], clearDraft: [], listDrafts: [], updateConversationState: [], deleteConversation: [], clearConversation: [], listFolders: [], updateFolder: [], deleteFolder: [], applyShellSettings: [], setUnreadBadge: [], sendLocation: [], sendSharedContact: [], clickButton: [], editMessage: [], deleteMessage: [], pinMessage: [], getPinnedMessages: [], installPlugin: [], uninstallPlugin: [], updatePlugin: [], togglePlugin: [], checkUpdates: [], markPluginsSeen: [], getAppInfo: [], checkAppUpdate: [], downloadAppUpdate: [], installAppUpdate: [], saveTemp: [], pickFiles: [], downloadAttachment: [], saveAttachmentAs: [], openExternal: [], openPath: [], fetchLinkPreview: [], addGroupMember: [], removeGroupMember: [], setGroupMemberRole: [], leaveGroup: [], searchDirectory: [] };
   const appUpdateListeners = [];
 
   const registry = new Map();
@@ -496,6 +496,32 @@ function createHarness(fixtures = {}) {
         calls.setUnreadBadge.push([count]);
         return { success: true };
       },
+      sendLocation: async (conversationId, latitude, longitude, title, address) => {
+        calls.sendLocation.push([conversationId, latitude, longitude, title, address]);
+        return {
+          id: `loc-${calls.sendLocation.length}`,
+          conversation_id: conversationId,
+          sender_type: 'me',
+          content_type: 'location',
+          body: title || 'Ubicación',
+          location: { latitude, longitude, title, address },
+          sent_at_unix: 1700000000,
+          attachments: [],
+        };
+      },
+      sendSharedContact: async (conversationId, displayName, phoneNumber, vcard) => {
+        calls.sendSharedContact.push([conversationId, displayName, phoneNumber, vcard]);
+        return {
+          id: `contact-${calls.sendSharedContact.length}`,
+          conversation_id: conversationId,
+          sender_type: 'me',
+          content_type: 'contact',
+          body: displayName,
+          shared_contact: { display_name: displayName, phone_number: phoneNumber, vcard: vcard || '' },
+          sent_at_unix: 1700000000,
+          attachments: [],
+        };
+      },
       pinMessage: async (messageId, pinned) => {
         calls.pinMessage.push([messageId, pinned]);
         return { success: true, is_pinned: pinned };
@@ -666,6 +692,10 @@ function createHarness(fixtures = {}) {
     'openInChatSearch', 'closeInChatSearch', 'runInChatSearch', 'stepInChatSearch', 'updateInChatSearchCounter', 'isConversationMuted',
     'visibleConversationsForShortcuts', 'cycleConversationShortcut',
     'applyLanguageAndTimezone', 'notifyShellSettings', 'formatClockTime', 'updateUnreadBadge', 'chatOrgModule', 'cssEscapeId',
+    'renderMessageBodyHTML', 'applyComposerFormat', 'wireComposerFormatBar',
+    'renderGuardedAttachmentHTML', 'revealGuardedMedia', 'copySharedContactPhone',
+    'sendLocationMessage', 'sendSharedContactMessage', 'shareCurrentLocation', 'shareActiveContact',
+    'formatDurationSeconds', 'buildAudioWaveformBarsHTML',
     // Botones Interactivos
     'handleClickButton',
     // Edición, Borrado y Fijado
@@ -686,7 +716,9 @@ function createHarness(fixtures = {}) {
     'closeSidePanelToChat',
   ];
   const orgModulePath = path.join(__dirname, '..', 'src', 'js', 'chat-organization.js');
+  const richTextPath = path.join(__dirname, '..', 'src', 'js', 'rich-text.js');
   const source = (fs.existsSync(orgModulePath) ? fs.readFileSync(orgModulePath, 'utf8') + '\n;' : '')
+    + (fs.existsSync(richTextPath) ? fs.readFileSync(richTextPath, 'utf8') + '\n;' : '')
     + fs.readFileSync(APP_JS, 'utf8')
     + '\n;' + exports.map(name => `globalThis.__${name} = typeof ${name} !== 'undefined' ? ${name} : undefined;`).join(' ');
 

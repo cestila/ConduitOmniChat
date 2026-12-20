@@ -218,6 +218,17 @@ func (d *DB) migrate() error {
 	_, _ = d.conn.Exec("ALTER TABLE conversations ADD COLUMN unread_marked INTEGER NOT NULL DEFAULT 0;")
 	_, _ = d.conn.Exec("ALTER TABLE conversations ADD COLUMN disappearing_ttl INTEGER NOT NULL DEFAULT 0;")
 	_, _ = d.conn.Exec("ALTER TABLE messages ADD COLUMN is_starred INTEGER NOT NULL DEFAULT 0;")
+	// Fase 4: metadatos ricos de adjuntos (dimensiones, duración, waveform, etc.).
+	_, _ = d.conn.Exec("ALTER TABLE attachments ADD COLUMN width INTEGER NOT NULL DEFAULT 0;")
+	_, _ = d.conn.Exec("ALTER TABLE attachments ADD COLUMN height INTEGER NOT NULL DEFAULT 0;")
+	_, _ = d.conn.Exec("ALTER TABLE attachments ADD COLUMN duration_seconds INTEGER NOT NULL DEFAULT 0;")
+	_, _ = d.conn.Exec("ALTER TABLE attachments ADD COLUMN waveform TEXT NOT NULL DEFAULT '[]';")
+	_, _ = d.conn.Exec("ALTER TABLE attachments ADD COLUMN is_voice INTEGER NOT NULL DEFAULT 0;")
+	_, _ = d.conn.Exec("ALTER TABLE attachments ADD COLUMN is_animated INTEGER NOT NULL DEFAULT 0;")
+	_, _ = d.conn.Exec("ALTER TABLE attachments ADD COLUMN thumbnail_path TEXT;")
+	_, _ = d.conn.Exec("ALTER TABLE attachments ADD COLUMN view_once INTEGER NOT NULL DEFAULT 0;")
+	_, _ = d.conn.Exec("ALTER TABLE attachments ADD COLUMN has_spoiler INTEGER NOT NULL DEFAULT 0;")
+	_, _ = d.conn.Exec("ALTER TABLE attachments ADD COLUMN album_id TEXT NOT NULL DEFAULT '';")
 	_, _ = d.conn.Exec(`CREATE TABLE IF NOT EXISTS folders (
 		id TEXT PRIMARY KEY,
 		provider TEXT NOT NULL DEFAULT '',
@@ -1001,6 +1012,21 @@ func (d *DB) buildMessageMetadataJSON(msg *domain.Message) string {
 			metaMap["edited_at_unix"] = msg.EditedAt.Unix()
 		}
 	}
+	if len(msg.TextEntities) > 0 {
+		metaMap["text_entities"] = msg.TextEntities
+	}
+	if msg.AlbumID != "" {
+		metaMap["album_id"] = msg.AlbumID
+	}
+	if msg.ViewOnce {
+		metaMap["view_once"] = true
+	}
+	if msg.HasSpoiler {
+		metaMap["has_spoiler"] = true
+	}
+	if msg.ExpiresAt != nil {
+		metaMap["expires_at_unix"] = msg.ExpiresAt.Unix()
+	}
 	if len(metaMap) > 0 {
 		if data, err := json.Marshal(metaMap); err == nil {
 			return string(data)
@@ -1033,8 +1059,9 @@ func (d *DB) SetMessagePinned(ctx context.Context, messageID string, pinned bool
 // solo se completa cuando la almacenada está vacía.
 func (d *DB) SaveAttachment(ctx context.Context, att *domain.Attachment) error {
 	query := `
-	INSERT INTO attachments (id, message_id, file_name, mime_type, file_size, local_path, download_status, checksum, remote_ref)
-	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+	INSERT INTO attachments (id, message_id, file_name, mime_type, file_size, local_path, download_status, checksum, remote_ref,
+	                         expires_at, width, height, duration_seconds, waveform, is_voice, is_animated, thumbnail_path, view_once, has_spoiler, album_id)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	ON CONFLICT(id) DO UPDATE SET
 		file_name=excluded.file_name,
 		mime_type=excluded.mime_type,
@@ -1042,11 +1069,30 @@ func (d *DB) SaveAttachment(ctx context.Context, att *domain.Attachment) error {
 		local_path=CASE WHEN ` + stickyCached + ` THEN attachments.local_path ELSE excluded.local_path END,
 		download_status=CASE WHEN ` + stickyCached + ` THEN attachments.download_status ELSE excluded.download_status END,
 		checksum=excluded.checksum,
-		remote_ref=CASE WHEN coalesce(attachments.remote_ref, '') = '' THEN excluded.remote_ref ELSE attachments.remote_ref END;
+		remote_ref=CASE WHEN coalesce(attachments.remote_ref, '') = '' THEN excluded.remote_ref ELSE attachments.remote_ref END,
+		expires_at=coalesce(excluded.expires_at, attachments.expires_at),
+		width=CASE WHEN excluded.width > 0 THEN excluded.width ELSE attachments.width END,
+		height=CASE WHEN excluded.height > 0 THEN excluded.height ELSE attachments.height END,
+		duration_seconds=CASE WHEN excluded.duration_seconds > 0 THEN excluded.duration_seconds ELSE attachments.duration_seconds END,
+		waveform=CASE WHEN excluded.waveform <> '[]' THEN excluded.waveform ELSE attachments.waveform END,
+		is_voice=CASE WHEN excluded.is_voice THEN 1 ELSE attachments.is_voice END,
+		is_animated=CASE WHEN excluded.is_animated THEN 1 ELSE attachments.is_animated END,
+		thumbnail_path=CASE WHEN coalesce(excluded.thumbnail_path, '') <> '' THEN excluded.thumbnail_path ELSE attachments.thumbnail_path END,
+		view_once=CASE WHEN excluded.view_once THEN 1 ELSE attachments.view_once END,
+		has_spoiler=CASE WHEN excluded.has_spoiler THEN 1 ELSE attachments.has_spoiler END,
+		album_id=CASE WHEN excluded.album_id <> '' THEN excluded.album_id ELSE attachments.album_id END;
 	`
+	var expires any
+	if att.ExpiresAt != nil {
+		// Se guarda como Unix entero: portable con CAST/strftime y consistente con la limpieza.
+		expires = att.ExpiresAt.Unix()
+	}
 	_, err := d.conn.ExecContext(ctx, query,
 		att.ID, att.MessageID, att.FileName, att.MimeType, att.FileSize,
 		att.LocalPath, string(att.DownloadStatus), att.Checksum, att.RemoteRef,
+		expires, att.Width, att.Height, att.DurationSeconds, encodeWaveform(att.Waveform),
+		boolToInt(att.IsVoice), boolToInt(att.IsAnimated), nullIfEmpty(att.ThumbnailPath),
+		boolToInt(att.ViewOnce), boolToInt(att.HasSpoiler), att.AlbumID,
 	)
 	return err
 }
@@ -1059,12 +1105,20 @@ const stickyCached = `(attachments.download_status = 'cached' AND coalesce(attac
 // GetAttachmentByID retorna un adjunto (incluida su remote_ref) o sql.ErrNoRows si no existe.
 func (d *DB) GetAttachmentByID(ctx context.Context, id string) (*domain.Attachment, error) {
 	var att domain.Attachment
-	var localPath, statusStr string
+	var localPath, statusStr, waveformRaw, thumbnail string
+	var expiresUnix int64
+	var isVoice, isAnimated, viewOnce, hasSpoiler int
 	err := d.conn.QueryRowContext(ctx, `
 		SELECT id, message_id, coalesce(file_name, ''), mime_type, coalesce(file_size, 0), coalesce(local_path, ''),
-		       download_status, coalesce(checksum, ''), coalesce(remote_ref, '')
+		       download_status, coalesce(checksum, ''), coalesce(remote_ref, ''),
+		       coalesce(width, 0), coalesce(height, 0), coalesce(duration_seconds, 0), coalesce(waveform, '[]'),
+		       coalesce(is_voice, 0), coalesce(is_animated, 0), coalesce(thumbnail_path, ''),
+		       coalesce(view_once, 0), coalesce(has_spoiler, 0), coalesce(album_id, ''),
+		       coalesce(CAST(expires_at AS INTEGER), 0)
 		FROM attachments WHERE id = ?`, id).Scan(
-		&att.ID, &att.MessageID, &att.FileName, &att.MimeType, &att.FileSize, &localPath, &statusStr, &att.Checksum, &att.RemoteRef)
+		&att.ID, &att.MessageID, &att.FileName, &att.MimeType, &att.FileSize, &localPath, &statusStr, &att.Checksum, &att.RemoteRef,
+		&att.Width, &att.Height, &att.DurationSeconds, &waveformRaw, &isVoice, &isAnimated, &thumbnail,
+		&viewOnce, &hasSpoiler, &att.AlbumID, &expiresUnix)
 	if err != nil {
 		return nil, err
 	}
@@ -1072,6 +1126,16 @@ func (d *DB) GetAttachmentByID(ctx context.Context, id string) (*domain.Attachme
 		att.LocalPath = &localPath
 	}
 	att.DownloadStatus = domain.DownloadStatus(statusStr)
+	att.Waveform = decodeWaveform(waveformRaw)
+	att.IsVoice = isVoice != 0
+	att.IsAnimated = isAnimated != 0
+	att.ThumbnailPath = thumbnail
+	att.ViewOnce = viewOnce != 0
+	att.HasSpoiler = hasSpoiler != 0
+	if expiresUnix > 0 {
+		t := time.Unix(expiresUnix, 0)
+		att.ExpiresAt = &t
+	}
 	return &att, nil
 }
 
@@ -1114,7 +1178,12 @@ func (d *DB) GetAttachmentsByMessageIDs(ctx context.Context, messageIDs []string
 	}
 
 	query := fmt.Sprintf(`
-		SELECT id, message_id, coalesce(file_name, ''), mime_type, coalesce(file_size, 0), coalesce(local_path, ''), download_status, coalesce(checksum, ''), coalesce(remote_ref, '')
+		SELECT id, message_id, coalesce(file_name, ''), mime_type, coalesce(file_size, 0), coalesce(local_path, ''),
+		       download_status, coalesce(checksum, ''), coalesce(remote_ref, ''),
+		       coalesce(width, 0), coalesce(height, 0), coalesce(duration_seconds, 0), coalesce(waveform, '[]'),
+		       coalesce(is_voice, 0), coalesce(is_animated, 0), coalesce(thumbnail_path, ''),
+		       coalesce(view_once, 0), coalesce(has_spoiler, 0), coalesce(album_id, ''),
+		       coalesce(CAST(expires_at AS INTEGER), 0)
 		FROM attachments
 		WHERE message_id IN (%s)
 	`, strings.Join(placeholders, ","))
@@ -1127,15 +1196,28 @@ func (d *DB) GetAttachmentsByMessageIDs(ctx context.Context, messageIDs []string
 
 	for rows.Next() {
 		var att domain.Attachment
-		var localPath string
-		var statusStr string
-		if err := rows.Scan(&att.ID, &att.MessageID, &att.FileName, &att.MimeType, &att.FileSize, &localPath, &statusStr, &att.Checksum, &att.RemoteRef); err != nil {
+		var localPath, statusStr, waveformRaw, thumbnail string
+		var isVoice, isAnimated, viewOnce, hasSpoiler int
+		var expiresUnix int64
+		if err := rows.Scan(&att.ID, &att.MessageID, &att.FileName, &att.MimeType, &att.FileSize, &localPath, &statusStr, &att.Checksum, &att.RemoteRef,
+			&att.Width, &att.Height, &att.DurationSeconds, &waveformRaw, &isVoice, &isAnimated, &thumbnail,
+			&viewOnce, &hasSpoiler, &att.AlbumID, &expiresUnix); err != nil {
 			return result, err
 		}
 		if localPath != "" {
 			att.LocalPath = &localPath
 		}
 		att.DownloadStatus = domain.DownloadStatus(statusStr)
+		att.Waveform = decodeWaveform(waveformRaw)
+		att.IsVoice = isVoice != 0
+		att.IsAnimated = isAnimated != 0
+		att.ThumbnailPath = thumbnail
+		att.ViewOnce = viewOnce != 0
+		att.HasSpoiler = hasSpoiler != 0
+		if expiresUnix > 0 {
+			t := time.Unix(expiresUnix, 0)
+			att.ExpiresAt = &t
+		}
 		result[att.MessageID] = append(result[att.MessageID], att)
 	}
 	return result, nil
