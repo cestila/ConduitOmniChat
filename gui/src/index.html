@@ -173,6 +173,9 @@
             <button class="icon-btn hidden" id="btn-create-poll" title="Crear encuesta"><i class="fa-solid fa-square-poll-vertical"></i></button>
             <button class="icon-btn" id="btn-share-location" title="Compartir ubicación" onclick="shareCurrentLocation()"><i class="fa-solid fa-location-dot"></i></button>
             <button class="icon-btn" id="btn-share-contact" title="Compartir contacto" onclick="shareActiveContact()"><i class="fa-solid fa-address-card"></i></button>
+            <button class="icon-btn" id="btn-schedule-message" title="Programar mensaje"><i class="fa-solid fa-clock"></i></button>
+            <button class="icon-btn" id="btn-silent-message" title="Enviar sin notificación"><i class="fa-solid fa-bell-slash"></i></button>
+            <button class="icon-btn" id="btn-interactive-message" title="Enviar botones interactivos"><i class="fa-solid fa-list-check"></i></button>
             <div id="emoji-panel" class="emoji-panel hidden" role="dialog" aria-label="Emoji picker"></div>
           </div>
           <div class="composer-input-wrapper">
@@ -180,6 +183,7 @@
               <i class="fa-solid fa-right-from-bracket"></i>
               <span>Saliste de este grupo: no podés enviar mensajes. El historial sigue disponible.</span>
             </div>
+            <div id="composer-command-menu" class="command-menu hidden" role="listbox" aria-label="Comandos"></div>
             <div id="composer-reply-preview" class="composer-reply-preview hidden">
               <div class="reply-preview-bar"></div>
               <div class="reply-preview-content">
@@ -743,6 +747,7 @@
 
   <script src="js/chat-organization.js"></script>
   <script src="js/rich-text.js"></script>
+    <script src="js/phase5.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

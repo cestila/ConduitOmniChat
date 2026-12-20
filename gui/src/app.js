@@ -5483,6 +5483,14 @@ function setupRealtimeEvents() {
       handleConversationDeleted(envelope.channel_status_update);
       return;
     }
+    if (envelope.group_updated) {
+      if (typeof handleGroupUpdatedEvent === 'function') handleGroupUpdatedEvent(envelope.group_updated);
+      return;
+    }
+    if (envelope.auth_step_required) {
+      if (typeof handleAuthStepRequiredEvent === 'function') handleAuthStepRequiredEvent(envelope.auth_step_required);
+      return;
+    }
     if (envelope.channel_status_update && envelope.type !== 'sync.progress') {
       const statusText = String(envelope.channel_status_update);
       checkDaemonStatus();
