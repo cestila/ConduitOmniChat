@@ -108,6 +108,21 @@ service ConduitService {
   rpc ListFolders(ListFoldersRequest) returns (ListFoldersResponse);
   rpc UpdateFolder(UpdateFolderRequest) returns (UpdateFolderResponse);
   rpc DeleteFolder(DeleteFolderRequest) returns (DeleteFolderResponse);
+  // Fase 5: grupos, foros, bots/productividad, auth interactiva, perfil y bloqueo
+  rpc CreateGroup(CreateGroupRequest) returns (CreateGroupResponse);
+  rpc UpdateGroupInfo(UpdateGroupInfoRequest) returns (UpdateGroupInfoResponse);
+  rpc ManageInviteLink(ManageInviteLinkRequest) returns (ManageInviteLinkResponse);
+  rpc ManageGroupMember(ManageGroupMemberRequest) returns (ManageGroupMemberResponse);
+  rpc ListForumTopics(ListForumTopicsRequest) returns (ListForumTopicsResponse);
+  rpc ManageForumTopic(ManageForumTopicRequest) returns (ManageForumTopicResponse);
+  rpc GetPostComments(GetPostCommentsRequest) returns (GetPostCommentsResponse);
+  rpc ListBotCommands(ListBotCommandsRequest) returns (ListBotCommandsResponse);
+  rpc SendInteractiveMessage(SendInteractiveMessageRequest) returns (SendInteractiveMessageResponse);
+  rpc ListScheduledMessages(ListScheduledMessagesRequest) returns (ListScheduledMessagesResponse);
+  rpc CancelScheduledMessage(CancelScheduledMessageRequest) returns (CancelScheduledMessageResponse);
+  rpc BlockContact(BlockContactRequest) returns (BlockContactResponse);
+  rpc UpdateOwnProfile(UpdateOwnProfileRequest) returns (UpdateOwnProfileResponse);
+  rpc SubmitAuthStep(SubmitAuthStepRequest) returns (SubmitAuthStepResponse);
 }
 
 // PluginService es la interfaz que cada plugin de canal (Telegram, WhatsApp, etc.) expone al Core.
@@ -155,6 +170,17 @@ service PluginService {
   rpc DeleteConversation(PluginDeleteConversationRequest) returns (PluginDeleteConversationResponse);
   rpc ListFolders(PluginFolderListRequest) returns (PluginFolderListResponse);
   rpc UpdateFolder(PluginUpdateFolderRequest) returns (PluginUpdateFolderResponse);
+  // Fase 5 — operaciones de grupos, foros, interactivos, perfil, bloqueo y auth
+  rpc CreateGroup(PluginCreateGroupRequest) returns (PluginCreateGroupResponse);
+  rpc UpdateGroupInfo(PluginUpdateGroupInfoRequest) returns (PluginUpdateGroupInfoResponse);
+  rpc ManageInviteLink(PluginManageInviteLinkRequest) returns (PluginManageInviteLinkResponse);
+  rpc ManageGroupMember(PluginManageGroupMemberRequest) returns (PluginManageGroupMemberResponse);
+  rpc ManageForumTopics(PluginForumTopicsRequest) returns (PluginForumTopicsResponse);
+  rpc GetPostComments(PluginPostCommentsRequest) returns (PluginPostCommentsResponse);
+  rpc SendInteractiveMessage(PluginInteractiveRequest) returns (PluginInteractiveResponse);
+  rpc BlockContact(PluginBlockContactRequest) returns (PluginBlockContactResponse);
+  rpc UpdateOwnProfile(PluginUpdateOwnProfileRequest) returns (PluginUpdateOwnProfileResponse);
+  rpc SubmitAuthStep(PluginSubmitAuthStepRequest) returns (PluginSubmitAuthStepResponse);
 }
 
 message GetManifestRequest {}
@@ -418,10 +444,13 @@ message SendMessageRequest {
   repeated OutgoingAttachment attachments = 5; // Opcional: body puede ir vacío si hay adjuntos
   ProtoLocation location = 6;            // Opcional: ubicación saliente
   ProtoSharedContact shared_contact = 7; // Opcional: tarjeta de contacto saliente
+  bool silent = 8;                       // Notificar sin sonido (soportado por TG/WA)
+  int64 schedule_at_unix = 9;            // >0: programar envío para ese Unix (scheduler en conduitd)
 }
 
 message SendMessageResponse {
   ProtoMessage message = 1;
+  ScheduledMessage scheduled = 2; // Presente cuando el mensaje quedó programado
 }
 
 message StreamEventsRequest {
@@ -442,7 +471,27 @@ message EventEnvelope {
     MessageStatusEvent message_status_updated = 10; // Cambio de estado saliente (pending/sent/delivered/read/failed)
     TypingEvent typing = 11;   // El contacto está escribiendo/grabando en un chat
     PresenceEvent presence = 12; // Estado online/última vez de un contacto
+    GroupUpdatedEvent group_updated = 13; // Cambios de info/miembros del grupo
+    AuthStepRequiredEvent auth_step_required = 14; // Login interactivo espera un paso del usuario
   }
+}
+
+message GroupUpdatedEvent {
+  string conversation_id = 1;
+  string title = 2;
+  string description = 3;
+  string avatar_url = 4;
+  string self_role = 5;
+  int32 member_count = 6;
+  string remote_chat_id = 7;
+  string provider = 8;
+}
+
+message AuthStepRequiredEvent {
+  string account_id = 1;
+  string step_id = 2;   // "phone_code" | "password" | "pairing_code" | ...
+  string step_kind = 3; // "PHONE_CODE" | "PASSWORD" | ...
+  string message = 4;
 }
 
 message TypingEvent {
@@ -662,6 +711,8 @@ message OutgoingMessageRequest {
   string account_id = 6;                       // Cuenta de origen (multi-cuenta)
   ProtoLocation location = 7;                  // Opcional: ubicación saliente
   ProtoSharedContact shared_contact = 8;       // Opcional: tarjeta de contacto saliente
+  bool silent = 9;                             // Notificar sin sonido
+  int64 schedule_at_unix = 10;                 // >0: el proveedor programa el envío (p. ej. schedule_date en TG)
 }
 
 message OutgoingMessageResponse {
@@ -727,6 +778,10 @@ message PluginEvent {
   bool view_once = 36;                // Mensaje de una sola visualización
   bool has_spoiler = 37;              // Contenido con spoiler
   int64 expires_at_unix = 38;         // Expiración del mensaje (TTL)
+  string auth_step_id = 39;           // Paso de auth interactiva (event_type = "auth.step_required")
+  string auth_step_kind = 40;         // PHONE_CODE | PASSWORD | ...
+  string auth_step_message = 41;      // Texto para el usuario
+  PluginGroupInfoResponse group_snapshot = 42; // Snapshot para event_type = "group.updated"
 }
 
 // Modelos y Mensajes de Cuentas Múltiples
@@ -1623,4 +1678,395 @@ message PluginUpdateFolderResponse {
   bool success = 1;
   Folder folder = 2;
   string error_message = 3;
+}
+
+// ---------------------------------------------------------------------------
+// Fase 5 — Grupos, Foros, Bots/Productividad, Auth, Perfil y Bloqueo
+// ---------------------------------------------------------------------------
+
+message CreateGroupRequest {
+  string account_id = 1;
+  string title = 2;
+  string description = 3;
+  repeated string participant_remote_ids = 4;
+}
+
+message CreateGroupResponse {
+  bool success = 1;
+  ProtoConversation conversation = 2;
+  string error_message = 3;
+}
+
+message UpdateGroupInfoRequest {
+  string conversation_id = 1;
+  string title = 2;
+  string description = 3;
+  bool set_title = 4;
+  bool set_description = 5;
+  string avatar_path = 6;
+}
+
+message UpdateGroupInfoResponse {
+  bool success = 1;
+  ProtoConversation conversation = 2;
+  string error_message = 3;
+}
+
+message ManageInviteLinkRequest {
+  string conversation_id = 1;
+  string action = 2; // get | revoke | join
+  string link = 3;
+  string account_id = 4; // Requerido para join
+}
+
+message ManageInviteLinkResponse {
+  bool success = 1;
+  string link = 2;
+  string error_message = 3;
+}
+
+message ManageGroupMemberRequest {
+  string conversation_id = 1;
+  string remote_id = 2;
+  string action = 3; // ban | unban | mute | unmute
+  int32 duration_seconds = 4;
+}
+
+message ManageGroupMemberResponse {
+  bool success = 1;
+  string error_message = 2;
+}
+
+message PluginCreateGroupRequest {
+  string account_id = 1;
+  string title = 2;
+  string description = 3;
+  repeated string participant_remote_ids = 4;
+}
+
+message PluginCreateGroupResponse {
+  bool success = 1;
+  string remote_chat_id = 2;
+  string title = 3;
+  string error_message = 4;
+}
+
+message PluginUpdateGroupInfoRequest {
+  string account_id = 1;
+  string remote_chat_id = 2;
+  string title = 3;
+  string description = 4;
+  bool set_title = 5;
+  bool set_description = 6;
+  string avatar_path = 7;
+}
+
+message PluginUpdateGroupInfoResponse {
+  bool success = 1;
+  string error_message = 2;
+}
+
+message PluginManageInviteLinkRequest {
+  string account_id = 1;
+  string remote_chat_id = 2;
+  string action = 3;
+  string link = 4;
+}
+
+message PluginManageInviteLinkResponse {
+  bool success = 1;
+  string link = 2;
+  string error_message = 3;
+}
+
+message PluginManageGroupMemberRequest {
+  string account_id = 1;
+  string remote_chat_id = 2;
+  string remote_id = 3;
+  string action = 4;
+  int32 duration_seconds = 5;
+}
+
+message PluginManageGroupMemberResponse {
+  bool success = 1;
+  string error_message = 2;
+}
+
+message ForumTopic {
+  string id = 1;
+  string title = 2;
+  string icon_emoji = 3;
+  bool closed = 4;
+  bool pinned = 5;
+  int32 unread_count = 6;
+  string last_message_id = 7;
+  bool hidden = 8;
+}
+
+message ListForumTopicsRequest {
+  string conversation_id = 1;
+  bool refresh = 2;
+}
+
+message ListForumTopicsResponse {
+  repeated ForumTopic topics = 1;
+  string error_message = 2;
+}
+
+message ManageForumTopicRequest {
+  string conversation_id = 1;
+  string action = 2; // create | edit | close | reopen | pin | delete
+  string topic_id = 3;
+  string title = 4;
+  string icon_emoji = 5;
+  bool pinned = 6;
+  bool hidden = 7;
+}
+
+message ManageForumTopicResponse {
+  bool success = 1;
+  ForumTopic topic = 2;
+  repeated ForumTopic topics = 3;
+  string error_message = 4;
+}
+
+message PluginForumTopicsRequest {
+  string account_id = 1;
+  string remote_chat_id = 2;
+  string action = 3;
+  string topic_id = 4;
+  string title = 5;
+  string icon_emoji = 6;
+  bool closed = 7;
+  bool pinned = 8;
+  bool hidden = 9;
+}
+
+message PluginForumTopicsResponse {
+  bool success = 1;
+  repeated ForumTopic topics = 2;
+  string error_message = 3;
+}
+
+message GetPostCommentsRequest {
+  string conversation_id = 1;
+  string message_id = 2;
+  int32 limit = 3;
+  int32 offset = 4;
+}
+
+message GetPostCommentsResponse {
+  repeated ProtoMessage comments = 1;
+  bool has_more = 2;
+  string discussion_chat_id = 3;
+  string error_message = 4;
+}
+
+message PluginPostCommentsRequest {
+  string account_id = 1;
+  string remote_chat_id = 2;
+  string remote_message_id = 3;
+  int32 limit = 4;
+  int32 offset = 5;
+}
+
+message PluginComment {
+  string remote_message_id = 1;
+  string remote_sender_id = 2;
+  string sender_name = 3;
+  string body = 4;
+  int64 sent_at_unix = 5;
+}
+
+message PluginPostCommentsResponse {
+  bool success = 1;
+  repeated PluginComment comments = 2;
+  bool has_more = 3;
+  string discussion_chat_id = 4;
+  string error_message = 5;
+}
+
+message BotCommand {
+  string command = 1;     // Sin barra inicial
+  string description = 2;
+  string source = 3;      // builtin | plugin
+}
+
+message ListBotCommandsRequest {
+  string conversation_id = 1;
+}
+
+message ListBotCommandsResponse {
+  repeated BotCommand commands = 1;
+}
+
+message InteractiveButton {
+  string id = 1;
+  string text = 2;
+}
+
+message InteractiveRow {
+  string id = 1;
+  string title = 2;
+  string description = 3;
+}
+
+message InteractiveSection {
+  string title = 1;
+  repeated InteractiveRow rows = 2;
+}
+
+message PluginInteractiveButton {
+  string id = 1;
+  string text = 2;
+}
+
+message PluginInteractiveRow {
+  string id = 1;
+  string title = 2;
+  string description = 3;
+}
+
+message PluginInteractiveSection {
+  string title = 1;
+  repeated PluginInteractiveRow rows = 2;
+}
+
+message SendInteractiveMessageRequest {
+  string conversation_id = 1;
+  string kind = 2; // buttons | list
+  string body = 3;
+  string title = 4;
+  string footer = 5;
+  repeated InteractiveButton buttons = 6;
+  repeated InteractiveSection sections = 7;
+}
+
+message SendInteractiveMessageResponse {
+  bool success = 1;
+  ProtoMessage message = 2;
+  string error_message = 3;
+}
+
+message PluginInteractiveRequest {
+  string account_id = 1;
+  string remote_chat_id = 2;
+  string kind = 3;
+  string body = 4;
+  string title = 5;
+  string footer = 6;
+  repeated PluginInteractiveButton buttons = 7;
+  repeated PluginInteractiveSection sections = 8;
+}
+
+message PluginInteractiveResponse {
+  bool success = 1;
+  string remote_message_id = 2;
+  string error_message = 3;
+}
+
+message ScheduledMessage {
+  string id = 1;
+  string conversation_id = 2;
+  string body = 3;
+  int64 schedule_at_unix = 4;
+  bool silent = 5;
+  string reply_to_message_id = 6;
+}
+
+message ListScheduledMessagesRequest {
+  string conversation_id = 1;
+}
+
+message ListScheduledMessagesResponse {
+  repeated ScheduledMessage messages = 1;
+}
+
+message CancelScheduledMessageRequest {
+  string id = 1;
+}
+
+message CancelScheduledMessageResponse {
+  bool success = 1;
+  string error_message = 2;
+}
+
+message BlockContactRequest {
+  string conversation_id = 1;
+  string contact_id = 2;
+  bool blocked = 3;
+}
+
+message BlockContactResponse {
+  bool success = 1;
+  string error_message = 2;
+}
+
+message PluginBlockContactRequest {
+  string account_id = 1;
+  string remote_id = 2;
+  bool blocked = 3;
+}
+
+message PluginBlockContactResponse {
+  bool success = 1;
+  string error_message = 2;
+}
+
+message UpdateOwnProfileRequest {
+  string account_id = 1;
+  string display_name = 2;
+  string bio = 3;
+  string avatar_path = 4;
+  bool set_display_name = 5;
+  bool set_bio = 6;
+  bool set_avatar = 7;
+}
+
+message UpdateOwnProfileResponse {
+  bool success = 1;
+  string display_name = 2;
+  string bio = 3;
+  string error_message = 4;
+}
+
+message PluginUpdateOwnProfileRequest {
+  string account_id = 1;
+  string display_name = 2;
+  string bio = 3;
+  string avatar_path = 4;
+  bool set_display_name = 5;
+  bool set_bio = 6;
+  bool set_avatar = 7;
+}
+
+message PluginUpdateOwnProfileResponse {
+  bool success = 1;
+  string error_message = 2;
+}
+
+message SubmitAuthStepRequest {
+  string account_id = 1;
+  string step_id = 2; // phone_code | password | pairing_code ...
+  string value = 3;
+}
+
+message SubmitAuthStepResponse {
+  bool success = 1;
+  string next_step = 2;
+  string message = 3;
+  string error_message = 4;
+}
+
+message PluginSubmitAuthStepRequest {
+  string account_id = 1;
+  string step_id = 2;
+  string value = 3;
+}
+
+message PluginSubmitAuthStepResponse {
+  bool success = 1;
+  string next_step = 2;
+  string message = 3;
+  string error_message = 4;
 }

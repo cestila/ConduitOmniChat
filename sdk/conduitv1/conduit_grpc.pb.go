@@ -76,6 +76,20 @@ const (
 	ConduitService_ListFolders_FullMethodName             = "/conduit.v1.ConduitService/ListFolders"
 	ConduitService_UpdateFolder_FullMethodName            = "/conduit.v1.ConduitService/UpdateFolder"
 	ConduitService_DeleteFolder_FullMethodName            = "/conduit.v1.ConduitService/DeleteFolder"
+	ConduitService_CreateGroup_FullMethodName             = "/conduit.v1.ConduitService/CreateGroup"
+	ConduitService_UpdateGroupInfo_FullMethodName         = "/conduit.v1.ConduitService/UpdateGroupInfo"
+	ConduitService_ManageInviteLink_FullMethodName        = "/conduit.v1.ConduitService/ManageInviteLink"
+	ConduitService_ManageGroupMember_FullMethodName       = "/conduit.v1.ConduitService/ManageGroupMember"
+	ConduitService_ListForumTopics_FullMethodName         = "/conduit.v1.ConduitService/ListForumTopics"
+	ConduitService_ManageForumTopic_FullMethodName        = "/conduit.v1.ConduitService/ManageForumTopic"
+	ConduitService_GetPostComments_FullMethodName         = "/conduit.v1.ConduitService/GetPostComments"
+	ConduitService_ListBotCommands_FullMethodName         = "/conduit.v1.ConduitService/ListBotCommands"
+	ConduitService_SendInteractiveMessage_FullMethodName  = "/conduit.v1.ConduitService/SendInteractiveMessage"
+	ConduitService_ListScheduledMessages_FullMethodName   = "/conduit.v1.ConduitService/ListScheduledMessages"
+	ConduitService_CancelScheduledMessage_FullMethodName  = "/conduit.v1.ConduitService/CancelScheduledMessage"
+	ConduitService_BlockContact_FullMethodName            = "/conduit.v1.ConduitService/BlockContact"
+	ConduitService_UpdateOwnProfile_FullMethodName        = "/conduit.v1.ConduitService/UpdateOwnProfile"
+	ConduitService_SubmitAuthStep_FullMethodName          = "/conduit.v1.ConduitService/SubmitAuthStep"
 )
 
 // ConduitServiceClient is the client API for ConduitService service.
@@ -167,6 +181,21 @@ type ConduitServiceClient interface {
 	ListFolders(ctx context.Context, in *ListFoldersRequest, opts ...grpc.CallOption) (*ListFoldersResponse, error)
 	UpdateFolder(ctx context.Context, in *UpdateFolderRequest, opts ...grpc.CallOption) (*UpdateFolderResponse, error)
 	DeleteFolder(ctx context.Context, in *DeleteFolderRequest, opts ...grpc.CallOption) (*DeleteFolderResponse, error)
+	// Fase 5: grupos, foros, bots/productividad, auth interactiva, perfil y bloqueo
+	CreateGroup(ctx context.Context, in *CreateGroupRequest, opts ...grpc.CallOption) (*CreateGroupResponse, error)
+	UpdateGroupInfo(ctx context.Context, in *UpdateGroupInfoRequest, opts ...grpc.CallOption) (*UpdateGroupInfoResponse, error)
+	ManageInviteLink(ctx context.Context, in *ManageInviteLinkRequest, opts ...grpc.CallOption) (*ManageInviteLinkResponse, error)
+	ManageGroupMember(ctx context.Context, in *ManageGroupMemberRequest, opts ...grpc.CallOption) (*ManageGroupMemberResponse, error)
+	ListForumTopics(ctx context.Context, in *ListForumTopicsRequest, opts ...grpc.CallOption) (*ListForumTopicsResponse, error)
+	ManageForumTopic(ctx context.Context, in *ManageForumTopicRequest, opts ...grpc.CallOption) (*ManageForumTopicResponse, error)
+	GetPostComments(ctx context.Context, in *GetPostCommentsRequest, opts ...grpc.CallOption) (*GetPostCommentsResponse, error)
+	ListBotCommands(ctx context.Context, in *ListBotCommandsRequest, opts ...grpc.CallOption) (*ListBotCommandsResponse, error)
+	SendInteractiveMessage(ctx context.Context, in *SendInteractiveMessageRequest, opts ...grpc.CallOption) (*SendInteractiveMessageResponse, error)
+	ListScheduledMessages(ctx context.Context, in *ListScheduledMessagesRequest, opts ...grpc.CallOption) (*ListScheduledMessagesResponse, error)
+	CancelScheduledMessage(ctx context.Context, in *CancelScheduledMessageRequest, opts ...grpc.CallOption) (*CancelScheduledMessageResponse, error)
+	BlockContact(ctx context.Context, in *BlockContactRequest, opts ...grpc.CallOption) (*BlockContactResponse, error)
+	UpdateOwnProfile(ctx context.Context, in *UpdateOwnProfileRequest, opts ...grpc.CallOption) (*UpdateOwnProfileResponse, error)
+	SubmitAuthStep(ctx context.Context, in *SubmitAuthStepRequest, opts ...grpc.CallOption) (*SubmitAuthStepResponse, error)
 }
 
 type conduitServiceClient struct {
@@ -756,6 +785,146 @@ func (c *conduitServiceClient) DeleteFolder(ctx context.Context, in *DeleteFolde
 	return out, nil
 }
 
+func (c *conduitServiceClient) CreateGroup(ctx context.Context, in *CreateGroupRequest, opts ...grpc.CallOption) (*CreateGroupResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateGroupResponse)
+	err := c.cc.Invoke(ctx, ConduitService_CreateGroup_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) UpdateGroupInfo(ctx context.Context, in *UpdateGroupInfoRequest, opts ...grpc.CallOption) (*UpdateGroupInfoResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateGroupInfoResponse)
+	err := c.cc.Invoke(ctx, ConduitService_UpdateGroupInfo_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) ManageInviteLink(ctx context.Context, in *ManageInviteLinkRequest, opts ...grpc.CallOption) (*ManageInviteLinkResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ManageInviteLinkResponse)
+	err := c.cc.Invoke(ctx, ConduitService_ManageInviteLink_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) ManageGroupMember(ctx context.Context, in *ManageGroupMemberRequest, opts ...grpc.CallOption) (*ManageGroupMemberResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ManageGroupMemberResponse)
+	err := c.cc.Invoke(ctx, ConduitService_ManageGroupMember_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) ListForumTopics(ctx context.Context, in *ListForumTopicsRequest, opts ...grpc.CallOption) (*ListForumTopicsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListForumTopicsResponse)
+	err := c.cc.Invoke(ctx, ConduitService_ListForumTopics_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) ManageForumTopic(ctx context.Context, in *ManageForumTopicRequest, opts ...grpc.CallOption) (*ManageForumTopicResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ManageForumTopicResponse)
+	err := c.cc.Invoke(ctx, ConduitService_ManageForumTopic_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) GetPostComments(ctx context.Context, in *GetPostCommentsRequest, opts ...grpc.CallOption) (*GetPostCommentsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetPostCommentsResponse)
+	err := c.cc.Invoke(ctx, ConduitService_GetPostComments_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) ListBotCommands(ctx context.Context, in *ListBotCommandsRequest, opts ...grpc.CallOption) (*ListBotCommandsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListBotCommandsResponse)
+	err := c.cc.Invoke(ctx, ConduitService_ListBotCommands_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) SendInteractiveMessage(ctx context.Context, in *SendInteractiveMessageRequest, opts ...grpc.CallOption) (*SendInteractiveMessageResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SendInteractiveMessageResponse)
+	err := c.cc.Invoke(ctx, ConduitService_SendInteractiveMessage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) ListScheduledMessages(ctx context.Context, in *ListScheduledMessagesRequest, opts ...grpc.CallOption) (*ListScheduledMessagesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListScheduledMessagesResponse)
+	err := c.cc.Invoke(ctx, ConduitService_ListScheduledMessages_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) CancelScheduledMessage(ctx context.Context, in *CancelScheduledMessageRequest, opts ...grpc.CallOption) (*CancelScheduledMessageResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CancelScheduledMessageResponse)
+	err := c.cc.Invoke(ctx, ConduitService_CancelScheduledMessage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) BlockContact(ctx context.Context, in *BlockContactRequest, opts ...grpc.CallOption) (*BlockContactResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BlockContactResponse)
+	err := c.cc.Invoke(ctx, ConduitService_BlockContact_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) UpdateOwnProfile(ctx context.Context, in *UpdateOwnProfileRequest, opts ...grpc.CallOption) (*UpdateOwnProfileResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateOwnProfileResponse)
+	err := c.cc.Invoke(ctx, ConduitService_UpdateOwnProfile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) SubmitAuthStep(ctx context.Context, in *SubmitAuthStepRequest, opts ...grpc.CallOption) (*SubmitAuthStepResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SubmitAuthStepResponse)
+	err := c.cc.Invoke(ctx, ConduitService_SubmitAuthStep_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ConduitServiceServer is the server API for ConduitService service.
 // All implementations must embed UnimplementedConduitServiceServer
 // for forward compatibility.
@@ -845,6 +1014,21 @@ type ConduitServiceServer interface {
 	ListFolders(context.Context, *ListFoldersRequest) (*ListFoldersResponse, error)
 	UpdateFolder(context.Context, *UpdateFolderRequest) (*UpdateFolderResponse, error)
 	DeleteFolder(context.Context, *DeleteFolderRequest) (*DeleteFolderResponse, error)
+	// Fase 5: grupos, foros, bots/productividad, auth interactiva, perfil y bloqueo
+	CreateGroup(context.Context, *CreateGroupRequest) (*CreateGroupResponse, error)
+	UpdateGroupInfo(context.Context, *UpdateGroupInfoRequest) (*UpdateGroupInfoResponse, error)
+	ManageInviteLink(context.Context, *ManageInviteLinkRequest) (*ManageInviteLinkResponse, error)
+	ManageGroupMember(context.Context, *ManageGroupMemberRequest) (*ManageGroupMemberResponse, error)
+	ListForumTopics(context.Context, *ListForumTopicsRequest) (*ListForumTopicsResponse, error)
+	ManageForumTopic(context.Context, *ManageForumTopicRequest) (*ManageForumTopicResponse, error)
+	GetPostComments(context.Context, *GetPostCommentsRequest) (*GetPostCommentsResponse, error)
+	ListBotCommands(context.Context, *ListBotCommandsRequest) (*ListBotCommandsResponse, error)
+	SendInteractiveMessage(context.Context, *SendInteractiveMessageRequest) (*SendInteractiveMessageResponse, error)
+	ListScheduledMessages(context.Context, *ListScheduledMessagesRequest) (*ListScheduledMessagesResponse, error)
+	CancelScheduledMessage(context.Context, *CancelScheduledMessageRequest) (*CancelScheduledMessageResponse, error)
+	BlockContact(context.Context, *BlockContactRequest) (*BlockContactResponse, error)
+	UpdateOwnProfile(context.Context, *UpdateOwnProfileRequest) (*UpdateOwnProfileResponse, error)
+	SubmitAuthStep(context.Context, *SubmitAuthStepRequest) (*SubmitAuthStepResponse, error)
 	mustEmbedUnimplementedConduitServiceServer()
 }
 
@@ -1025,6 +1209,48 @@ func (UnimplementedConduitServiceServer) UpdateFolder(context.Context, *UpdateFo
 }
 func (UnimplementedConduitServiceServer) DeleteFolder(context.Context, *DeleteFolderRequest) (*DeleteFolderResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteFolder not implemented")
+}
+func (UnimplementedConduitServiceServer) CreateGroup(context.Context, *CreateGroupRequest) (*CreateGroupResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateGroup not implemented")
+}
+func (UnimplementedConduitServiceServer) UpdateGroupInfo(context.Context, *UpdateGroupInfoRequest) (*UpdateGroupInfoResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateGroupInfo not implemented")
+}
+func (UnimplementedConduitServiceServer) ManageInviteLink(context.Context, *ManageInviteLinkRequest) (*ManageInviteLinkResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ManageInviteLink not implemented")
+}
+func (UnimplementedConduitServiceServer) ManageGroupMember(context.Context, *ManageGroupMemberRequest) (*ManageGroupMemberResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ManageGroupMember not implemented")
+}
+func (UnimplementedConduitServiceServer) ListForumTopics(context.Context, *ListForumTopicsRequest) (*ListForumTopicsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListForumTopics not implemented")
+}
+func (UnimplementedConduitServiceServer) ManageForumTopic(context.Context, *ManageForumTopicRequest) (*ManageForumTopicResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ManageForumTopic not implemented")
+}
+func (UnimplementedConduitServiceServer) GetPostComments(context.Context, *GetPostCommentsRequest) (*GetPostCommentsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPostComments not implemented")
+}
+func (UnimplementedConduitServiceServer) ListBotCommands(context.Context, *ListBotCommandsRequest) (*ListBotCommandsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListBotCommands not implemented")
+}
+func (UnimplementedConduitServiceServer) SendInteractiveMessage(context.Context, *SendInteractiveMessageRequest) (*SendInteractiveMessageResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SendInteractiveMessage not implemented")
+}
+func (UnimplementedConduitServiceServer) ListScheduledMessages(context.Context, *ListScheduledMessagesRequest) (*ListScheduledMessagesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListScheduledMessages not implemented")
+}
+func (UnimplementedConduitServiceServer) CancelScheduledMessage(context.Context, *CancelScheduledMessageRequest) (*CancelScheduledMessageResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CancelScheduledMessage not implemented")
+}
+func (UnimplementedConduitServiceServer) BlockContact(context.Context, *BlockContactRequest) (*BlockContactResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method BlockContact not implemented")
+}
+func (UnimplementedConduitServiceServer) UpdateOwnProfile(context.Context, *UpdateOwnProfileRequest) (*UpdateOwnProfileResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateOwnProfile not implemented")
+}
+func (UnimplementedConduitServiceServer) SubmitAuthStep(context.Context, *SubmitAuthStepRequest) (*SubmitAuthStepResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SubmitAuthStep not implemented")
 }
 func (UnimplementedConduitServiceServer) mustEmbedUnimplementedConduitServiceServer() {}
 func (UnimplementedConduitServiceServer) testEmbeddedByValue()                        {}
@@ -2066,6 +2292,258 @@ func _ConduitService_DeleteFolder_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ConduitService_CreateGroup_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateGroupRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).CreateGroup(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_CreateGroup_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).CreateGroup(ctx, req.(*CreateGroupRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_UpdateGroupInfo_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateGroupInfoRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).UpdateGroupInfo(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_UpdateGroupInfo_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).UpdateGroupInfo(ctx, req.(*UpdateGroupInfoRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_ManageInviteLink_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ManageInviteLinkRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).ManageInviteLink(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_ManageInviteLink_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).ManageInviteLink(ctx, req.(*ManageInviteLinkRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_ManageGroupMember_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ManageGroupMemberRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).ManageGroupMember(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_ManageGroupMember_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).ManageGroupMember(ctx, req.(*ManageGroupMemberRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_ListForumTopics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListForumTopicsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).ListForumTopics(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_ListForumTopics_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).ListForumTopics(ctx, req.(*ListForumTopicsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_ManageForumTopic_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ManageForumTopicRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).ManageForumTopic(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_ManageForumTopic_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).ManageForumTopic(ctx, req.(*ManageForumTopicRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_GetPostComments_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetPostCommentsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).GetPostComments(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_GetPostComments_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).GetPostComments(ctx, req.(*GetPostCommentsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_ListBotCommands_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListBotCommandsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).ListBotCommands(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_ListBotCommands_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).ListBotCommands(ctx, req.(*ListBotCommandsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_SendInteractiveMessage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SendInteractiveMessageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).SendInteractiveMessage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_SendInteractiveMessage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).SendInteractiveMessage(ctx, req.(*SendInteractiveMessageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_ListScheduledMessages_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListScheduledMessagesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).ListScheduledMessages(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_ListScheduledMessages_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).ListScheduledMessages(ctx, req.(*ListScheduledMessagesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_CancelScheduledMessage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CancelScheduledMessageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).CancelScheduledMessage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_CancelScheduledMessage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).CancelScheduledMessage(ctx, req.(*CancelScheduledMessageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_BlockContact_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BlockContactRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).BlockContact(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_BlockContact_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).BlockContact(ctx, req.(*BlockContactRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_UpdateOwnProfile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateOwnProfileRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).UpdateOwnProfile(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_UpdateOwnProfile_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).UpdateOwnProfile(ctx, req.(*UpdateOwnProfileRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_SubmitAuthStep_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SubmitAuthStepRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).SubmitAuthStep(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_SubmitAuthStep_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).SubmitAuthStep(ctx, req.(*SubmitAuthStepRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ConduitService_ServiceDesc is the grpc.ServiceDesc for ConduitService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -2297,6 +2775,62 @@ var ConduitService_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "DeleteFolder",
 			Handler:    _ConduitService_DeleteFolder_Handler,
 		},
+		{
+			MethodName: "CreateGroup",
+			Handler:    _ConduitService_CreateGroup_Handler,
+		},
+		{
+			MethodName: "UpdateGroupInfo",
+			Handler:    _ConduitService_UpdateGroupInfo_Handler,
+		},
+		{
+			MethodName: "ManageInviteLink",
+			Handler:    _ConduitService_ManageInviteLink_Handler,
+		},
+		{
+			MethodName: "ManageGroupMember",
+			Handler:    _ConduitService_ManageGroupMember_Handler,
+		},
+		{
+			MethodName: "ListForumTopics",
+			Handler:    _ConduitService_ListForumTopics_Handler,
+		},
+		{
+			MethodName: "ManageForumTopic",
+			Handler:    _ConduitService_ManageForumTopic_Handler,
+		},
+		{
+			MethodName: "GetPostComments",
+			Handler:    _ConduitService_GetPostComments_Handler,
+		},
+		{
+			MethodName: "ListBotCommands",
+			Handler:    _ConduitService_ListBotCommands_Handler,
+		},
+		{
+			MethodName: "SendInteractiveMessage",
+			Handler:    _ConduitService_SendInteractiveMessage_Handler,
+		},
+		{
+			MethodName: "ListScheduledMessages",
+			Handler:    _ConduitService_ListScheduledMessages_Handler,
+		},
+		{
+			MethodName: "CancelScheduledMessage",
+			Handler:    _ConduitService_CancelScheduledMessage_Handler,
+		},
+		{
+			MethodName: "BlockContact",
+			Handler:    _ConduitService_BlockContact_Handler,
+		},
+		{
+			MethodName: "UpdateOwnProfile",
+			Handler:    _ConduitService_UpdateOwnProfile_Handler,
+		},
+		{
+			MethodName: "SubmitAuthStep",
+			Handler:    _ConduitService_SubmitAuthStep_Handler,
+		},
 	},
 	Streams: []grpc.StreamDesc{
 		{
@@ -2338,6 +2872,16 @@ const (
 	PluginService_DeleteConversation_FullMethodName      = "/conduit.v1.PluginService/DeleteConversation"
 	PluginService_ListFolders_FullMethodName             = "/conduit.v1.PluginService/ListFolders"
 	PluginService_UpdateFolder_FullMethodName            = "/conduit.v1.PluginService/UpdateFolder"
+	PluginService_CreateGroup_FullMethodName             = "/conduit.v1.PluginService/CreateGroup"
+	PluginService_UpdateGroupInfo_FullMethodName         = "/conduit.v1.PluginService/UpdateGroupInfo"
+	PluginService_ManageInviteLink_FullMethodName        = "/conduit.v1.PluginService/ManageInviteLink"
+	PluginService_ManageGroupMember_FullMethodName       = "/conduit.v1.PluginService/ManageGroupMember"
+	PluginService_ManageForumTopics_FullMethodName       = "/conduit.v1.PluginService/ManageForumTopics"
+	PluginService_GetPostComments_FullMethodName         = "/conduit.v1.PluginService/GetPostComments"
+	PluginService_SendInteractiveMessage_FullMethodName  = "/conduit.v1.PluginService/SendInteractiveMessage"
+	PluginService_BlockContact_FullMethodName            = "/conduit.v1.PluginService/BlockContact"
+	PluginService_UpdateOwnProfile_FullMethodName        = "/conduit.v1.PluginService/UpdateOwnProfile"
+	PluginService_SubmitAuthStep_FullMethodName          = "/conduit.v1.PluginService/SubmitAuthStep"
 )
 
 // PluginServiceClient is the client API for PluginService service.
@@ -2389,6 +2933,17 @@ type PluginServiceClient interface {
 	DeleteConversation(ctx context.Context, in *PluginDeleteConversationRequest, opts ...grpc.CallOption) (*PluginDeleteConversationResponse, error)
 	ListFolders(ctx context.Context, in *PluginFolderListRequest, opts ...grpc.CallOption) (*PluginFolderListResponse, error)
 	UpdateFolder(ctx context.Context, in *PluginUpdateFolderRequest, opts ...grpc.CallOption) (*PluginUpdateFolderResponse, error)
+	// Fase 5 — operaciones de grupos, foros, interactivos, perfil, bloqueo y auth
+	CreateGroup(ctx context.Context, in *PluginCreateGroupRequest, opts ...grpc.CallOption) (*PluginCreateGroupResponse, error)
+	UpdateGroupInfo(ctx context.Context, in *PluginUpdateGroupInfoRequest, opts ...grpc.CallOption) (*PluginUpdateGroupInfoResponse, error)
+	ManageInviteLink(ctx context.Context, in *PluginManageInviteLinkRequest, opts ...grpc.CallOption) (*PluginManageInviteLinkResponse, error)
+	ManageGroupMember(ctx context.Context, in *PluginManageGroupMemberRequest, opts ...grpc.CallOption) (*PluginManageGroupMemberResponse, error)
+	ManageForumTopics(ctx context.Context, in *PluginForumTopicsRequest, opts ...grpc.CallOption) (*PluginForumTopicsResponse, error)
+	GetPostComments(ctx context.Context, in *PluginPostCommentsRequest, opts ...grpc.CallOption) (*PluginPostCommentsResponse, error)
+	SendInteractiveMessage(ctx context.Context, in *PluginInteractiveRequest, opts ...grpc.CallOption) (*PluginInteractiveResponse, error)
+	BlockContact(ctx context.Context, in *PluginBlockContactRequest, opts ...grpc.CallOption) (*PluginBlockContactResponse, error)
+	UpdateOwnProfile(ctx context.Context, in *PluginUpdateOwnProfileRequest, opts ...grpc.CallOption) (*PluginUpdateOwnProfileResponse, error)
+	SubmitAuthStep(ctx context.Context, in *PluginSubmitAuthStepRequest, opts ...grpc.CallOption) (*PluginSubmitAuthStepResponse, error)
 }
 
 type pluginServiceClient struct {
@@ -2698,6 +3253,106 @@ func (c *pluginServiceClient) UpdateFolder(ctx context.Context, in *PluginUpdate
 	return out, nil
 }
 
+func (c *pluginServiceClient) CreateGroup(ctx context.Context, in *PluginCreateGroupRequest, opts ...grpc.CallOption) (*PluginCreateGroupResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginCreateGroupResponse)
+	err := c.cc.Invoke(ctx, PluginService_CreateGroup_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginServiceClient) UpdateGroupInfo(ctx context.Context, in *PluginUpdateGroupInfoRequest, opts ...grpc.CallOption) (*PluginUpdateGroupInfoResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginUpdateGroupInfoResponse)
+	err := c.cc.Invoke(ctx, PluginService_UpdateGroupInfo_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginServiceClient) ManageInviteLink(ctx context.Context, in *PluginManageInviteLinkRequest, opts ...grpc.CallOption) (*PluginManageInviteLinkResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginManageInviteLinkResponse)
+	err := c.cc.Invoke(ctx, PluginService_ManageInviteLink_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginServiceClient) ManageGroupMember(ctx context.Context, in *PluginManageGroupMemberRequest, opts ...grpc.CallOption) (*PluginManageGroupMemberResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginManageGroupMemberResponse)
+	err := c.cc.Invoke(ctx, PluginService_ManageGroupMember_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginServiceClient) ManageForumTopics(ctx context.Context, in *PluginForumTopicsRequest, opts ...grpc.CallOption) (*PluginForumTopicsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginForumTopicsResponse)
+	err := c.cc.Invoke(ctx, PluginService_ManageForumTopics_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginServiceClient) GetPostComments(ctx context.Context, in *PluginPostCommentsRequest, opts ...grpc.CallOption) (*PluginPostCommentsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginPostCommentsResponse)
+	err := c.cc.Invoke(ctx, PluginService_GetPostComments_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginServiceClient) SendInteractiveMessage(ctx context.Context, in *PluginInteractiveRequest, opts ...grpc.CallOption) (*PluginInteractiveResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginInteractiveResponse)
+	err := c.cc.Invoke(ctx, PluginService_SendInteractiveMessage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginServiceClient) BlockContact(ctx context.Context, in *PluginBlockContactRequest, opts ...grpc.CallOption) (*PluginBlockContactResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginBlockContactResponse)
+	err := c.cc.Invoke(ctx, PluginService_BlockContact_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginServiceClient) UpdateOwnProfile(ctx context.Context, in *PluginUpdateOwnProfileRequest, opts ...grpc.CallOption) (*PluginUpdateOwnProfileResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginUpdateOwnProfileResponse)
+	err := c.cc.Invoke(ctx, PluginService_UpdateOwnProfile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginServiceClient) SubmitAuthStep(ctx context.Context, in *PluginSubmitAuthStepRequest, opts ...grpc.CallOption) (*PluginSubmitAuthStepResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginSubmitAuthStepResponse)
+	err := c.cc.Invoke(ctx, PluginService_SubmitAuthStep_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PluginServiceServer is the server API for PluginService service.
 // All implementations must embed UnimplementedPluginServiceServer
 // for forward compatibility.
@@ -2747,6 +3402,17 @@ type PluginServiceServer interface {
 	DeleteConversation(context.Context, *PluginDeleteConversationRequest) (*PluginDeleteConversationResponse, error)
 	ListFolders(context.Context, *PluginFolderListRequest) (*PluginFolderListResponse, error)
 	UpdateFolder(context.Context, *PluginUpdateFolderRequest) (*PluginUpdateFolderResponse, error)
+	// Fase 5 — operaciones de grupos, foros, interactivos, perfil, bloqueo y auth
+	CreateGroup(context.Context, *PluginCreateGroupRequest) (*PluginCreateGroupResponse, error)
+	UpdateGroupInfo(context.Context, *PluginUpdateGroupInfoRequest) (*PluginUpdateGroupInfoResponse, error)
+	ManageInviteLink(context.Context, *PluginManageInviteLinkRequest) (*PluginManageInviteLinkResponse, error)
+	ManageGroupMember(context.Context, *PluginManageGroupMemberRequest) (*PluginManageGroupMemberResponse, error)
+	ManageForumTopics(context.Context, *PluginForumTopicsRequest) (*PluginForumTopicsResponse, error)
+	GetPostComments(context.Context, *PluginPostCommentsRequest) (*PluginPostCommentsResponse, error)
+	SendInteractiveMessage(context.Context, *PluginInteractiveRequest) (*PluginInteractiveResponse, error)
+	BlockContact(context.Context, *PluginBlockContactRequest) (*PluginBlockContactResponse, error)
+	UpdateOwnProfile(context.Context, *PluginUpdateOwnProfileRequest) (*PluginUpdateOwnProfileResponse, error)
+	SubmitAuthStep(context.Context, *PluginSubmitAuthStepRequest) (*PluginSubmitAuthStepResponse, error)
 	mustEmbedUnimplementedPluginServiceServer()
 }
 
@@ -2843,6 +3509,36 @@ func (UnimplementedPluginServiceServer) ListFolders(context.Context, *PluginFold
 }
 func (UnimplementedPluginServiceServer) UpdateFolder(context.Context, *PluginUpdateFolderRequest) (*PluginUpdateFolderResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpdateFolder not implemented")
+}
+func (UnimplementedPluginServiceServer) CreateGroup(context.Context, *PluginCreateGroupRequest) (*PluginCreateGroupResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateGroup not implemented")
+}
+func (UnimplementedPluginServiceServer) UpdateGroupInfo(context.Context, *PluginUpdateGroupInfoRequest) (*PluginUpdateGroupInfoResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateGroupInfo not implemented")
+}
+func (UnimplementedPluginServiceServer) ManageInviteLink(context.Context, *PluginManageInviteLinkRequest) (*PluginManageInviteLinkResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ManageInviteLink not implemented")
+}
+func (UnimplementedPluginServiceServer) ManageGroupMember(context.Context, *PluginManageGroupMemberRequest) (*PluginManageGroupMemberResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ManageGroupMember not implemented")
+}
+func (UnimplementedPluginServiceServer) ManageForumTopics(context.Context, *PluginForumTopicsRequest) (*PluginForumTopicsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ManageForumTopics not implemented")
+}
+func (UnimplementedPluginServiceServer) GetPostComments(context.Context, *PluginPostCommentsRequest) (*PluginPostCommentsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPostComments not implemented")
+}
+func (UnimplementedPluginServiceServer) SendInteractiveMessage(context.Context, *PluginInteractiveRequest) (*PluginInteractiveResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SendInteractiveMessage not implemented")
+}
+func (UnimplementedPluginServiceServer) BlockContact(context.Context, *PluginBlockContactRequest) (*PluginBlockContactResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method BlockContact not implemented")
+}
+func (UnimplementedPluginServiceServer) UpdateOwnProfile(context.Context, *PluginUpdateOwnProfileRequest) (*PluginUpdateOwnProfileResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateOwnProfile not implemented")
+}
+func (UnimplementedPluginServiceServer) SubmitAuthStep(context.Context, *PluginSubmitAuthStepRequest) (*PluginSubmitAuthStepResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SubmitAuthStep not implemented")
 }
 func (UnimplementedPluginServiceServer) mustEmbedUnimplementedPluginServiceServer() {}
 func (UnimplementedPluginServiceServer) testEmbeddedByValue()                       {}
@@ -3380,6 +4076,186 @@ func _PluginService_UpdateFolder_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PluginService_CreateGroup_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PluginCreateGroupRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).CreateGroup(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_CreateGroup_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).CreateGroup(ctx, req.(*PluginCreateGroupRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PluginService_UpdateGroupInfo_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PluginUpdateGroupInfoRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).UpdateGroupInfo(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_UpdateGroupInfo_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).UpdateGroupInfo(ctx, req.(*PluginUpdateGroupInfoRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PluginService_ManageInviteLink_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PluginManageInviteLinkRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).ManageInviteLink(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_ManageInviteLink_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).ManageInviteLink(ctx, req.(*PluginManageInviteLinkRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PluginService_ManageGroupMember_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PluginManageGroupMemberRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).ManageGroupMember(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_ManageGroupMember_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).ManageGroupMember(ctx, req.(*PluginManageGroupMemberRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PluginService_ManageForumTopics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PluginForumTopicsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).ManageForumTopics(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_ManageForumTopics_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).ManageForumTopics(ctx, req.(*PluginForumTopicsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PluginService_GetPostComments_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PluginPostCommentsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).GetPostComments(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_GetPostComments_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).GetPostComments(ctx, req.(*PluginPostCommentsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PluginService_SendInteractiveMessage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PluginInteractiveRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).SendInteractiveMessage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_SendInteractiveMessage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).SendInteractiveMessage(ctx, req.(*PluginInteractiveRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PluginService_BlockContact_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PluginBlockContactRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).BlockContact(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_BlockContact_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).BlockContact(ctx, req.(*PluginBlockContactRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PluginService_UpdateOwnProfile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PluginUpdateOwnProfileRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).UpdateOwnProfile(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_UpdateOwnProfile_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).UpdateOwnProfile(ctx, req.(*PluginUpdateOwnProfileRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PluginService_SubmitAuthStep_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PluginSubmitAuthStepRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).SubmitAuthStep(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_SubmitAuthStep_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).SubmitAuthStep(ctx, req.(*PluginSubmitAuthStepRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // PluginService_ServiceDesc is the grpc.ServiceDesc for PluginService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -3498,6 +4374,46 @@ var PluginService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpdateFolder",
 			Handler:    _PluginService_UpdateFolder_Handler,
+		},
+		{
+			MethodName: "CreateGroup",
+			Handler:    _PluginService_CreateGroup_Handler,
+		},
+		{
+			MethodName: "UpdateGroupInfo",
+			Handler:    _PluginService_UpdateGroupInfo_Handler,
+		},
+		{
+			MethodName: "ManageInviteLink",
+			Handler:    _PluginService_ManageInviteLink_Handler,
+		},
+		{
+			MethodName: "ManageGroupMember",
+			Handler:    _PluginService_ManageGroupMember_Handler,
+		},
+		{
+			MethodName: "ManageForumTopics",
+			Handler:    _PluginService_ManageForumTopics_Handler,
+		},
+		{
+			MethodName: "GetPostComments",
+			Handler:    _PluginService_GetPostComments_Handler,
+		},
+		{
+			MethodName: "SendInteractiveMessage",
+			Handler:    _PluginService_SendInteractiveMessage_Handler,
+		},
+		{
+			MethodName: "BlockContact",
+			Handler:    _PluginService_BlockContact_Handler,
+		},
+		{
+			MethodName: "UpdateOwnProfile",
+			Handler:    _PluginService_UpdateOwnProfile_Handler,
+		},
+		{
+			MethodName: "SubmitAuthStep",
+			Handler:    _PluginService_SubmitAuthStep_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

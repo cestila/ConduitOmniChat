@@ -27,6 +27,8 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
 
 // resolvedAttachment es un adjunto local ya validado, listo para persistir y enviar.
@@ -302,6 +304,31 @@ func (s *Server) SendMessage(ctx context.Context, req *conduitv1.SendMessageRequ
 		contentType = domain.ContentType("contact")
 	}
 
+	if req.GetScheduleAtUnix() > 0 {
+		if req.GetScheduleAtUnix() <= time.Now().Unix() {
+			return nil, status.Error(codes.InvalidArgument, "schedule_at_unix debe estar en el futuro")
+		}
+		clone := proto.Clone(req).(*conduitv1.SendMessageRequest)
+		clone.ScheduleAtUnix = 0
+		payload, err := protojson.Marshal(clone)
+		if err != nil {
+			return nil, status.Errorf(codes.Internal, "no se pudo serializar el mensaje programado: %v", err)
+		}
+		scheduled := storage.ScheduledMessage{
+			ID:             uuid.New().String(),
+			ConversationID: req.GetConversationId(),
+			Body:           req.GetBody(),
+			ScheduleAtUnix: req.GetScheduleAtUnix(),
+			Silent:         req.GetSilent(),
+			RequestJSON:    string(payload),
+			CreatedAt:      time.Now().Unix(),
+		}
+		if err := s.db.SaveScheduledMessage(ctx, &scheduled); err != nil {
+			return nil, status.Errorf(codes.Internal, "no se pudo programar el mensaje: %v", err)
+		}
+		return &conduitv1.SendMessageResponse{Scheduled: scheduledMessageToProto(scheduled)}, nil
+	}
+
 	msgID := uuid.New().String()
 	now := time.Now()
 
@@ -509,6 +536,7 @@ func (s *Server) SendMessage(ctx context.Context, req *conduitv1.SendMessageRequ
 					ContentType:       string(contentType),
 					Location:          protoLoc,
 					SharedContact:     protoContact,
+					Silent:            req.GetSilent(),
 				})
 				if err != nil {
 					fmt.Printf("⚠️ Error enviando mensaje a plugin %s: %v\n", pluginName, err)
@@ -672,6 +700,8 @@ func (s *Server) StreamEvents(req *conduitv1.StreamEventsRequest, stream conduit
 	subConvDeleted := s.bus.Subscribe(eventbus.EventConversationDeleted)
 	subTyping := s.bus.Subscribe(eventbus.EventTyping)
 	subPresence := s.bus.Subscribe(eventbus.EventPresence)
+	subGroupUpdated := s.bus.Subscribe(eventbus.EventGroupUpdated)
+	subAuthStep := s.bus.Subscribe(eventbus.EventAuthStepRequired)
 	defer s.bus.Unsubscribe(eventbus.EventMessageReceived, subReceived)
 	defer s.bus.Unsubscribe(eventbus.EventMessageSent, subSent)
 	defer s.bus.Unsubscribe(eventbus.EventMessageUpdated, subUpdated)
@@ -684,6 +714,8 @@ func (s *Server) StreamEvents(req *conduitv1.StreamEventsRequest, stream conduit
 	defer s.bus.Unsubscribe(eventbus.EventConversationDeleted, subConvDeleted)
 	defer s.bus.Unsubscribe(eventbus.EventTyping, subTyping)
 	defer s.bus.Unsubscribe(eventbus.EventPresence, subPresence)
+	defer s.bus.Unsubscribe(eventbus.EventGroupUpdated, subGroupUpdated)
+	defer s.bus.Unsubscribe(eventbus.EventAuthStepRequired, subAuthStep)
 
 	for {
 		select {
@@ -703,6 +735,26 @@ func (s *Server) StreamEvents(req *conduitv1.StreamEventsRequest, stream conduit
 					Type:          string(ev.Type),
 					TimestampUnix: ev.Timestamp.Unix(),
 					Payload:       &conduitv1.EventEnvelope_Presence{Presence: pe},
+				}); err != nil {
+					return err
+				}
+			}
+		case ev := <-subGroupUpdated:
+			if ge, ok := ev.Payload.(*conduitv1.GroupUpdatedEvent); ok {
+				if err := stream.Send(&conduitv1.EventEnvelope{
+					Type:          string(ev.Type),
+					TimestampUnix: ev.Timestamp.Unix(),
+					Payload:       &conduitv1.EventEnvelope_GroupUpdated{GroupUpdated: ge},
+				}); err != nil {
+					return err
+				}
+			}
+		case ev := <-subAuthStep:
+			if ae, ok := ev.Payload.(*conduitv1.AuthStepRequiredEvent); ok {
+				if err := stream.Send(&conduitv1.EventEnvelope{
+					Type:          string(ev.Type),
+					TimestampUnix: ev.Timestamp.Unix(),
+					Payload:       &conduitv1.EventEnvelope_AuthStepRequired{AuthStepRequired: ae},
 				}); err != nil {
 					return err
 				}

@@ -302,6 +302,66 @@
     "close": {
       "channel": "window:close",
       "arity": 0
+    },
+    "sendScheduledMessage": {
+      "channel": "conduit:sendScheduledMessage",
+      "arity": 5
+    },
+    "createGroup": {
+      "channel": "conduit:createGroup",
+      "arity": 4
+    },
+    "updateGroupInfo": {
+      "channel": "conduit:updateGroupInfo",
+      "arity": 6
+    },
+    "manageInviteLink": {
+      "channel": "conduit:manageInviteLink",
+      "arity": 4
+    },
+    "manageGroupMember": {
+      "channel": "conduit:manageGroupMember",
+      "arity": 4
+    },
+    "listForumTopics": {
+      "channel": "conduit:listForumTopics",
+      "arity": 2
+    },
+    "manageForumTopic": {
+      "channel": "conduit:manageForumTopic",
+      "arity": 7
+    },
+    "getPostComments": {
+      "channel": "conduit:getPostComments",
+      "arity": 4
+    },
+    "listBotCommands": {
+      "channel": "conduit:listBotCommands",
+      "arity": 1
+    },
+    "sendInteractiveMessage": {
+      "channel": "conduit:sendInteractiveMessage",
+      "arity": 7
+    },
+    "listScheduledMessages": {
+      "channel": "conduit:listScheduledMessages",
+      "arity": 1
+    },
+    "cancelScheduledMessage": {
+      "channel": "conduit:cancelScheduledMessage",
+      "arity": 1
+    },
+    "blockContact": {
+      "channel": "conduit:blockContact",
+      "arity": 3
+    },
+    "updateOwnProfile": {
+      "channel": "conduit:updateOwnProfile",
+      "arity": 6
+    },
+    "submitAuthStep": {
+      "channel": "conduit:submitAuthStep",
+      "arity": 3
     }
   },
   "events": {
@@ -394,6 +454,21 @@
     "window:close": "t2-window",
     "conduit:event": "t4-io",
     "conduit:appUpdateEvent": "t4-io",
-    "conduit:openConversation": "t4-io"
+    "conduit:openConversation": "t4-io",
+    "conduit:sendScheduledMessage": "t4-io",
+    "conduit:createGroup": "t4-io",
+    "conduit:updateGroupInfo": "t4-io",
+    "conduit:manageInviteLink": "t4-io",
+    "conduit:manageGroupMember": "t4-io",
+    "conduit:listForumTopics": "t4-io",
+    "conduit:manageForumTopic": "t4-io",
+    "conduit:getPostComments": "t4-io",
+    "conduit:listBotCommands": "t4-io",
+    "conduit:sendInteractiveMessage": "t4-io",
+    "conduit:listScheduledMessages": "t4-io",
+    "conduit:cancelScheduledMessage": "t4-io",
+    "conduit:blockContact": "t4-io",
+    "conduit:updateOwnProfile": "t4-io",
+    "conduit:submitAuthStep": "t4-io"
   }
 }

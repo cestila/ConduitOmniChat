@@ -241,6 +241,20 @@ func (d *DB) migrate() error {
 		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);`)
 	_, _ = d.conn.Exec("CREATE INDEX IF NOT EXISTS idx_folders_account ON folders(provider, account_id);")
+	// Fase 5: mensajes programados localmente por el scheduler de conduitd.
+	_, _ = d.conn.Exec(`CREATE TABLE IF NOT EXISTS scheduled_messages (
+		id TEXT PRIMARY KEY,
+		conversation_id TEXT NOT NULL,
+		body TEXT NOT NULL DEFAULT '',
+		schedule_at_unix INTEGER NOT NULL,
+		silent INTEGER NOT NULL DEFAULT 0,
+		request_json TEXT NOT NULL DEFAULT '{}',
+		attempts INTEGER NOT NULL DEFAULT 0,
+		last_error TEXT NOT NULL DEFAULT '',
+		created_at INTEGER NOT NULL DEFAULT 0
+	);`)
+	_, _ = d.conn.Exec("CREATE INDEX IF NOT EXISTS idx_scheduled_due ON scheduled_messages(schedule_at_unix);")
+	_, _ = d.conn.Exec("CREATE INDEX IF NOT EXISTS idx_scheduled_conv ON scheduled_messages(conversation_id);")
 	_, _ = d.conn.Exec("CREATE INDEX IF NOT EXISTS idx_conversation_participants_contact ON conversation_participants(contact_id);")
 	_, _ = d.conn.Exec("ALTER TABLE contacts ADD COLUMN email TEXT;")
 	_, _ = d.conn.Exec("ALTER TABLE contacts ADD COLUMN phone TEXT;")

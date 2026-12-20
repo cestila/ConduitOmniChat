@@ -342,6 +342,48 @@ func main() {
 						}
 					}
 
+				case "auth.step_required":
+					accs, _ := db.ListAccounts(context.Background())
+					accountID := ""
+					for _, a := range accs {
+						if a.Provider == plugCfg.Proto {
+							accountID = a.Id
+							a.Status = "pairing"
+							a.StatusMessage = ev.AuthStepMessage
+							_ = db.SaveAccount(context.Background(), a)
+							break
+						}
+					}
+					bus.Publish(eventbus.EventAuthStepRequired, &conduitv1.AuthStepRequiredEvent{
+						AccountId: accountID,
+						StepId:    ev.AuthStepId,
+						StepKind:  ev.AuthStepKind,
+						Message:   ev.AuthStepMessage,
+					})
+
+				case "group.updated":
+					convID := ""
+					if ch, chErr := db.GetChannelByProviderAndRemoteID(context.Background(), string(plugCfg.Provider), ev.ChatJid); chErr == nil && ch != nil {
+						convID = db.ConversationIDByChannelID(context.Background(), ch.ID)
+					}
+					snap := ev.GetGroupSnapshot()
+					ge := &conduitv1.GroupUpdatedEvent{
+						ConversationId: convID,
+						RemoteChatId:   ev.ChatJid,
+						Provider:       string(plugCfg.Provider),
+					}
+					if snap != nil {
+						ge.Title = snap.GetTitle()
+						ge.Description = snap.GetDescription()
+						ge.AvatarUrl = snap.GetAvatarUrl()
+						ge.SelfRole = snap.GetSelfRole()
+						ge.MemberCount = snap.GetMemberCount()
+						if convID != "" {
+							_ = db.UpdateGroupMetadata(context.Background(), convID, snap.GetTitle(), snap.GetDescription(), snap.GetAvatarUrl())
+						}
+					}
+					bus.Publish(eventbus.EventGroupUpdated, ge)
+
 				case "chat.typing":
 					convID := ""
 					if ch, chErr := db.GetChannelByProviderAndRemoteID(context.Background(), string(plugCfg.Provider), ev.ChatJid); chErr == nil && ch != nil {
@@ -768,6 +810,8 @@ func main() {
 	// Servidor gRPC
 	grpcServer := grpc.NewServer()
 	rpcService := rpc.NewServer(db, bus, graph, pluginManager)
+	// Fase 5: scheduler de mensajes programados (revisa cada 15s).
+	go rpcService.RunScheduledMessages(daemonCtx)
 	rpcService.SetDownloader(downloader)
 	rpcService.SetPluginInstaller(cliInstaller)
 	rpcService.SetPluginStopper(pluginManager.StopPlugin)

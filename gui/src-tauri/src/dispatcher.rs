@@ -166,6 +166,21 @@ pub fn route(channel: &str) -> Action {
             "conduit:listFolders" => Action::Grpc,
             "conduit:updateFolder" => Action::Grpc,
             "conduit:deleteFolder" => Action::Grpc,
+            "conduit:sendScheduledMessage" => Action::Grpc,
+            "conduit:createGroup" => Action::Grpc,
+            "conduit:updateGroupInfo" => Action::Grpc,
+            "conduit:manageInviteLink" => Action::Grpc,
+            "conduit:manageGroupMember" => Action::Grpc,
+            "conduit:listForumTopics" => Action::Grpc,
+            "conduit:manageForumTopic" => Action::Grpc,
+            "conduit:getPostComments" => Action::Grpc,
+            "conduit:listBotCommands" => Action::Grpc,
+            "conduit:sendInteractiveMessage" => Action::Grpc,
+            "conduit:listScheduledMessages" => Action::Grpc,
+            "conduit:cancelScheduledMessage" => Action::Grpc,
+            "conduit:blockContact" => Action::Grpc,
+            "conduit:updateOwnProfile" => Action::Grpc,
+            "conduit:submitAuthStep" => Action::Grpc,
             "conduit:sendPoll" => Action::Grpc,
             "conduit:closePoll" => Action::Grpc,
             "conduit:getPollVoters" => Action::Grpc,
@@ -473,7 +488,7 @@ mod tests {
     #[test]
     fn owner_table_comes_from_the_versioned_channel_map() {
         let map = owners();
-        assert_eq!(map.len(), 78);
+        assert_eq!(map.len(), 93);
         assert_eq!(map.get("window:minimize"), Some(&Owner::ShellWindow));
         assert_eq!(map.get("conduit:getDaemonInfo"), Some(&Owner::Daemon));
         assert_eq!(map.get("conduit:getStatus"), Some(&Owner::Io));
