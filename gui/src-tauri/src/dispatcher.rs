@@ -166,6 +166,8 @@ pub fn route(channel: &str) -> Action {
             "conduit:listFolders" => Action::Grpc,
             "conduit:updateFolder" => Action::Grpc,
             "conduit:deleteFolder" => Action::Grpc,
+            "conduit:listStatuses" => Action::Grpc,
+            "conduit:sendEventRsvp" => Action::Grpc,
             "conduit:sendScheduledMessage" => Action::Grpc,
             "conduit:createGroup" => Action::Grpc,
             "conduit:updateGroupInfo" => Action::Grpc,
@@ -488,7 +490,7 @@ mod tests {
     #[test]
     fn owner_table_comes_from_the_versioned_channel_map() {
         let map = owners();
-        assert_eq!(map.len(), 93);
+        assert_eq!(map.len(), 95);
         assert_eq!(map.get("window:minimize"), Some(&Owner::ShellWindow));
         assert_eq!(map.get("conduit:getDaemonInfo"), Some(&Owner::Daemon));
         assert_eq!(map.get("conduit:getStatus"), Some(&Owner::Io));

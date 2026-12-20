@@ -1644,6 +1644,24 @@ async fn call_channel(channel: &str, args: &Value, app_version: &str) -> Result<
                 unary("/conduit.v1.ConduitService/SubmitAuthStep", request).await?;
             message_to_json("conduit.v1.SubmitAuthStepResponse", &response)
         }
+        "conduit:listStatuses" => {
+            let request = proto::ListStatusesRequest {
+                account_id: arg_string(args, 0),
+            };
+            let response: proto::ListStatusesResponse =
+                unary("/conduit.v1.ConduitService/ListStatuses", request).await?;
+            message_to_json("conduit.v1.ListStatusesResponse", &response)
+        }
+        "conduit:sendEventRsvp" => {
+            let request = proto::SendEventRsvpRequest {
+                conversation_id: arg_string(args, 0),
+                message_id: arg_string(args, 1),
+                response: arg_string(args, 2),
+            };
+            let response: proto::SendEventRsvpResponse =
+                unary("/conduit.v1.ConduitService/SendEventRsvp", request).await?;
+            message_to_json("conduit.v1.SendEventRsvpResponse", &response)
+        }
         other => Err(crate::dispatcher::unimplemented_message(other)),
     }
 }

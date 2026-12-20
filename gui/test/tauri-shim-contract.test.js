@@ -15,8 +15,8 @@ const CHANNELS_PATH = path.join(SHIM_DIR, 'channels.json');
 const SHIM_PATH = path.join(SHIM_DIR, 'conduit-shim.js');
 
 const VALID_OWNERS = ['t2-window', 't3-daemon', 't4-io'];
-const EXPECTED_METHOD_COUNT = 94;
-const EXPECTED_CHANNEL_COUNT = 93;
+const EXPECTED_METHOD_COUNT = 96;
+const EXPECTED_CHANNEL_COUNT = 95;
 
 // Contrato vigente del shell (reemplaza al `preload.js` retirado en T5b):
 // métodos declarados en `channels.json`, su aridad y los canales que referencia.

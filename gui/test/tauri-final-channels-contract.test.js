@@ -63,7 +63,7 @@ function run() {
     routeArms.set(match[1], match[2]);
   }
   const methodChannels = Object.values(channels.methods || {}).map((entry) => entry.channel);
-  check('el contrato declara los 90 canales de método (94 métodos + 3 eventos + getPathForFile = 98)', methodChannels.length === 90, `canales=${methodChannels.length}`);
+  check('el contrato declara los 92 canales de método (96 métodos + 3 eventos + getPathForFile = 100)', methodChannels.length === 92, `canales=${methodChannels.length}`);
   const unrouted = methodChannels.filter((channel) => {
     const action = routeArms.get(channel);
     return !action || action === 'Unimplemented';
