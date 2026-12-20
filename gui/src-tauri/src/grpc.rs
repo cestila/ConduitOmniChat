@@ -797,6 +797,8 @@ async fn call_channel(channel: &str, args: &Value, app_version: &str) -> Result<
                 attachments: outgoing_attachments_from_json(args.get(4).unwrap_or(&Value::Null)),
                 location: None,
                 shared_contact: None,
+                silent: false,
+                schedule_at_unix: 0,
             };
             let response: proto::SendMessageResponse = unary(
                 "/conduit.v1.ConduitService/SendMessage",
@@ -913,6 +915,8 @@ async fn call_channel(channel: &str, args: &Value, app_version: &str) -> Result<
                     address: arg_string(args, 4),
                 }),
                 shared_contact: None,
+                silent: false,
+                schedule_at_unix: 0,
             };
             let response: proto::SendMessageResponse = unary(
                 "/conduit.v1.ConduitService/SendMessage",
@@ -935,6 +939,8 @@ async fn call_channel(channel: &str, args: &Value, app_version: &str) -> Result<
                     phone_number: arg_string(args, 2),
                     vcard: arg_string(args, 3),
                 }),
+                silent: false,
+                schedule_at_unix: 0,
             };
             let response: proto::SendMessageResponse = unary(
                 "/conduit.v1.ConduitService/SendMessage",
@@ -1426,6 +1432,217 @@ async fn call_channel(channel: &str, args: &Value, app_version: &str) -> Result<
                     .await
                     .map_err(|err| logged_error("downloadAttachment", &err))?;
             optional_message_to_json("conduit.v1.ProtoAttachment", &response.attachment)
+        }
+        "conduit:sendScheduledMessage" => {
+            let request = proto::SendMessageRequest {
+                conversation_id: arg_string(args, 0),
+                body: arg_string(args, 1),
+                target_channel_id: String::new(),
+                reply_to_message_id: arg_string(args, 2),
+                attachments: Vec::new(),
+                location: None,
+                shared_contact: None,
+                silent: arg_bool(args, 4, false),
+                schedule_at_unix: args.get(3).and_then(Value::as_i64).unwrap_or(0),
+            };
+            let response: proto::SendMessageResponse =
+                unary("/conduit.v1.ConduitService/SendMessage", request)
+                    .await
+                    .map_err(|err| logged_error("sendScheduledMessage", &err))?;
+            optional_message_to_json("conduit.v1.ScheduledMessage", &response.scheduled)
+        }
+        "conduit:createGroup" => {
+            let request = proto::CreateGroupRequest {
+                account_id: arg_string(args, 0),
+                title: arg_string(args, 1),
+                description: arg_string(args, 2),
+                participant_remote_ids: arg_string_list(args, 3),
+            };
+            let response: proto::CreateGroupResponse =
+                unary("/conduit.v1.ConduitService/CreateGroup", request).await?;
+            message_to_json("conduit.v1.CreateGroupResponse", &response)
+        }
+        "conduit:updateGroupInfo" => {
+            let request = proto::UpdateGroupInfoRequest {
+                conversation_id: arg_string(args, 0),
+                title: arg_string(args, 1),
+                description: arg_string(args, 2),
+                set_title: arg_bool(args, 4, false),
+                set_description: arg_bool(args, 5, false),
+                avatar_path: arg_string(args, 3),
+            };
+            let response: proto::UpdateGroupInfoResponse =
+                unary("/conduit.v1.ConduitService/UpdateGroupInfo", request).await?;
+            message_to_json("conduit.v1.UpdateGroupInfoResponse", &response)
+        }
+        "conduit:manageInviteLink" => {
+            let request = proto::ManageInviteLinkRequest {
+                conversation_id: arg_string(args, 0),
+                action: arg_string(args, 1),
+                link: arg_string(args, 2),
+                account_id: arg_string(args, 3),
+            };
+            let response: proto::ManageInviteLinkResponse =
+                unary("/conduit.v1.ConduitService/ManageInviteLink", request).await?;
+            message_to_json("conduit.v1.ManageInviteLinkResponse", &response)
+        }
+        "conduit:manageGroupMember" => {
+            let request = proto::ManageGroupMemberRequest {
+                conversation_id: arg_string(args, 0),
+                remote_id: arg_string(args, 1),
+                action: arg_string(args, 2),
+                duration_seconds: arg_i32(args, 3, 0),
+            };
+            let response: proto::ManageGroupMemberResponse =
+                unary("/conduit.v1.ConduitService/ManageGroupMember", request).await?;
+            message_to_json("conduit.v1.ManageGroupMemberResponse", &response)
+        }
+        "conduit:listForumTopics" => {
+            let request = proto::ListForumTopicsRequest {
+                conversation_id: arg_string(args, 0),
+                refresh: arg_bool(args, 1, false),
+            };
+            let response: proto::ListForumTopicsResponse =
+                unary("/conduit.v1.ConduitService/ListForumTopics", request).await?;
+            message_to_json("conduit.v1.ListForumTopicsResponse", &response)
+        }
+        "conduit:manageForumTopic" => {
+            let request = proto::ManageForumTopicRequest {
+                conversation_id: arg_string(args, 0),
+                action: arg_string(args, 1),
+                topic_id: arg_string(args, 2),
+                title: arg_string(args, 3),
+                icon_emoji: arg_string(args, 4),
+                pinned: arg_bool(args, 5, false),
+                hidden: arg_bool(args, 6, false),
+            };
+            let response: proto::ManageForumTopicResponse =
+                unary("/conduit.v1.ConduitService/ManageForumTopic", request).await?;
+            message_to_json("conduit.v1.ManageForumTopicResponse", &response)
+        }
+        "conduit:getPostComments" => {
+            let request = proto::GetPostCommentsRequest {
+                conversation_id: arg_string(args, 0),
+                message_id: arg_string(args, 1),
+                limit: arg_i32(args, 2, 0),
+                offset: arg_i32(args, 3, 0),
+            };
+            let response: proto::GetPostCommentsResponse =
+                unary("/conduit.v1.ConduitService/GetPostComments", request).await?;
+            message_to_json("conduit.v1.GetPostCommentsResponse", &response)
+        }
+        "conduit:listBotCommands" => {
+            let request = proto::ListBotCommandsRequest {
+                conversation_id: arg_string(args, 0),
+            };
+            let response: proto::ListBotCommandsResponse =
+                unary("/conduit.v1.ConduitService/ListBotCommands", request).await?;
+            message_to_json("conduit.v1.ListBotCommandsResponse", &response)
+        }
+        "conduit:sendInteractiveMessage" => {
+            let text_field = |v: &Value, key: &str| -> String {
+                v.get(key).and_then(Value::as_str).unwrap_or("").to_string()
+            };
+            let buttons = args
+                .get(5)
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .map(|b| proto::InteractiveButton {
+                            id: text_field(b, "id"),
+                            text: text_field(b, "text"),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let sections = args
+                .get(6)
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .map(|sec| proto::InteractiveSection {
+                            title: text_field(sec, "title"),
+                            rows: sec
+                                .get("rows")
+                                .and_then(Value::as_array)
+                                .map(|rows| {
+                                    rows.iter()
+                                        .map(|r| proto::InteractiveRow {
+                                            id: text_field(r, "id"),
+                                            title: text_field(r, "title"),
+                                            description: text_field(r, "description"),
+                                        })
+                                        .collect()
+                                })
+                                .unwrap_or_default(),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let request = proto::SendInteractiveMessageRequest {
+                conversation_id: arg_string(args, 0),
+                kind: arg_string(args, 1),
+                body: arg_string(args, 2),
+                title: arg_string(args, 3),
+                footer: arg_string(args, 4),
+                buttons,
+                sections,
+            };
+            let response: proto::SendInteractiveMessageResponse =
+                unary("/conduit.v1.ConduitService/SendInteractiveMessage", request).await?;
+            message_to_json("conduit.v1.SendInteractiveMessageResponse", &response)
+        }
+        "conduit:listScheduledMessages" => {
+            let request = proto::ListScheduledMessagesRequest {
+                conversation_id: arg_string(args, 0),
+            };
+            let response: proto::ListScheduledMessagesResponse =
+                unary("/conduit.v1.ConduitService/ListScheduledMessages", request).await?;
+            message_to_json("conduit.v1.ListScheduledMessagesResponse", &response)
+        }
+        "conduit:cancelScheduledMessage" => {
+            let request = proto::CancelScheduledMessageRequest {
+                id: arg_string(args, 0),
+            };
+            let response: proto::CancelScheduledMessageResponse =
+                unary("/conduit.v1.ConduitService/CancelScheduledMessage", request).await?;
+            message_to_json("conduit.v1.CancelScheduledMessageResponse", &response)
+        }
+        "conduit:blockContact" => {
+            let request = proto::BlockContactRequest {
+                conversation_id: arg_string(args, 0),
+                contact_id: arg_string(args, 1),
+                blocked: arg_bool(args, 2, true),
+            };
+            let response: proto::BlockContactResponse =
+                unary("/conduit.v1.ConduitService/BlockContact", request).await?;
+            message_to_json("conduit.v1.BlockContactResponse", &response)
+        }
+        "conduit:updateOwnProfile" => {
+            let request = proto::UpdateOwnProfileRequest {
+                account_id: arg_string(args, 0),
+                display_name: arg_string(args, 1),
+                bio: arg_string(args, 2),
+                avatar_path: arg_string(args, 3),
+                set_display_name: arg_bool(args, 4, false),
+                set_bio: arg_bool(args, 5, false),
+                set_avatar: false,
+            };
+            let response: proto::UpdateOwnProfileResponse =
+                unary("/conduit.v1.ConduitService/UpdateOwnProfile", request).await?;
+            message_to_json("conduit.v1.UpdateOwnProfileResponse", &response)
+        }
+        "conduit:submitAuthStep" => {
+            let request = proto::SubmitAuthStepRequest {
+                account_id: arg_string(args, 0),
+                step_id: arg_string(args, 1),
+                value: arg_string(args, 2),
+            };
+            let response: proto::SubmitAuthStepResponse =
+                unary("/conduit.v1.ConduitService/SubmitAuthStep", request).await?;
+            message_to_json("conduit.v1.SubmitAuthStepResponse", &response)
         }
         other => Err(crate::dispatcher::unimplemented_message(other)),
     }

@@ -27,6 +27,10 @@ const (
 	EventTyping EventType = "chat.typing"
 	// EventPresence emite *conduitv1.PresenceEvent con online/última vez.
 	EventPresence EventType = "user.presence"
+	// EventGroupUpdated emite *conduitv1.GroupUpdatedEvent con cambios de info o miembros.
+	EventGroupUpdated EventType = "group.updated"
+	// EventAuthStepRequired emite *conduitv1.AuthStepRequiredEvent cuando el login pide un paso.
+	EventAuthStepRequired EventType = "auth.step_required"
 )
 
 // ConversationDeleted is the payload of EventConversationDeleted.

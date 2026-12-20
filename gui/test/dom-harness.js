@@ -182,7 +182,7 @@ function createHarness(fixtures = {}) {
     pinnedMessages = {},
   } = fixtures;
 
-  const calls = { merge: [], identity: [], syncContacts: [], startChat: [], getConversationDetails: [], alerts: [], sendMessage: [], sendReaction: [], sendVote: [], sendPoll: [], closePoll: [], getPollVoters: [], forwardMessage: [], sendChatAction: [], saveDraft: [], clearDraft: [], listDrafts: [], updateConversationState: [], deleteConversation: [], clearConversation: [], listFolders: [], updateFolder: [], deleteFolder: [], applyShellSettings: [], setUnreadBadge: [], sendLocation: [], sendSharedContact: [], clickButton: [], editMessage: [], deleteMessage: [], pinMessage: [], getPinnedMessages: [], installPlugin: [], uninstallPlugin: [], updatePlugin: [], togglePlugin: [], checkUpdates: [], markPluginsSeen: [], getAppInfo: [], checkAppUpdate: [], downloadAppUpdate: [], installAppUpdate: [], saveTemp: [], pickFiles: [], downloadAttachment: [], saveAttachmentAs: [], openExternal: [], openPath: [], fetchLinkPreview: [], addGroupMember: [], removeGroupMember: [], setGroupMemberRole: [], leaveGroup: [], searchDirectory: [] };
+  const calls = { merge: [], identity: [], syncContacts: [], startChat: [], getConversationDetails: [], alerts: [], sendMessage: [], sendReaction: [], sendVote: [], sendPoll: [], closePoll: [], getPollVoters: [], forwardMessage: [], sendChatAction: [], saveDraft: [], clearDraft: [], listDrafts: [], updateConversationState: [], deleteConversation: [], clearConversation: [], listFolders: [], updateFolder: [], deleteFolder: [], applyShellSettings: [], setUnreadBadge: [], sendLocation: [], sendSharedContact: [], clickButton: [], editMessage: [], deleteMessage: [], pinMessage: [], getPinnedMessages: [], installPlugin: [], uninstallPlugin: [], updatePlugin: [], togglePlugin: [], checkUpdates: [], markPluginsSeen: [], getAppInfo: [], checkAppUpdate: [], downloadAppUpdate: [], installAppUpdate: [], saveTemp: [], pickFiles: [], downloadAttachment: [], saveAttachmentAs: [], openExternal: [], openPath: [], fetchLinkPreview: [], addGroupMember: [], removeGroupMember: [], setGroupMemberRole: [], leaveGroup: [], searchDirectory: [], createGroup: [], updateGroupInfo: [], manageInviteLink: [], manageGroupMember: [], listForumTopics: [], manageForumTopic: [], getPostComments: [], listBotCommands: [], sendInteractiveMessage: [], sendScheduledMessage: [], listScheduledMessages: [], cancelScheduledMessage: [], blockContact: [], updateOwnProfile: [], submitAuthStep: [] };
   const appUpdateListeners = [];
 
   const registry = new Map();
@@ -345,6 +345,66 @@ function createHarness(fixtures = {}) {
           return fixtures.leaveGroup(conversationId);
         }
         return fixtures.groupAdminResult || null;
+      },
+      createGroup: async (accountId, title, description, participants) => {
+        calls.createGroup.push([accountId, title, description, participants]);
+        return { success: true, conversation: { id: 'wa:group-new', title, is_group: true } };
+      },
+      updateGroupInfo: async (conversationId, title, description, avatarPath, setTitle, setDescription) => {
+        calls.updateGroupInfo.push([conversationId, title, description, avatarPath, setTitle, setDescription]);
+        return { success: true, conversation: { id: conversationId, title, description } };
+      },
+      manageInviteLink: async (conversationId, action, link, accountId) => {
+        calls.manageInviteLink.push([conversationId, action, link, accountId]);
+        return { success: true, link: `https://chat.example/${action}` };
+      },
+      manageGroupMember: async (conversationId, remoteId, action, duration) => {
+        calls.manageGroupMember.push([conversationId, remoteId, action, duration]);
+        return { success: true };
+      },
+      listForumTopics: async (conversationId, refresh) => {
+        calls.listForumTopics.push([conversationId, refresh]);
+        return { topics: [{ id: '1', title: 'General', closed: false }, { id: '2', title: 'Anuncios', closed: true, pinned: true }] };
+      },
+      manageForumTopic: async (conversationId, action, topicId, title, icon, pinned, hidden) => {
+        calls.manageForumTopic.push([conversationId, action, topicId, title, icon, pinned, hidden]);
+        return { success: true, topics: [{ id: topicId || '3', title: title || 'Nuevo' }] };
+      },
+      getPostComments: async (conversationId, messageId, limit, offset) => {
+        calls.getPostComments.push([conversationId, messageId, limit, offset]);
+        return { comments: [{ id: 'comment-1', body: 'Buen post' }], discussion_chat_id: '-100' };
+      },
+      listBotCommands: async (conversationId) => {
+        calls.listBotCommands.push([conversationId]);
+        return { commands: [{ command: 'start', description: 'Iniciar', source: 'builtin' }, { command: 'schedule', description: 'Programar', source: 'builtin' }] };
+      },
+      sendInteractiveMessage: async (conversationId, kind, body, title, footer, buttons, sections) => {
+        calls.sendInteractiveMessage.push([conversationId, kind, body, title, footer, buttons, sections]);
+        return { success: true, message: { id: 'interactive-1', conversation_id: conversationId, body, button_rows: [{ buttons: buttons.map(b => ({ id: b.id, text: b.text })) }] } };
+      },
+      sendScheduledMessage: async (conversationId, body, replyTo, scheduleAtUnix, silent) => {
+        calls.sendScheduledMessage.push([conversationId, body, replyTo, scheduleAtUnix, silent]);
+        return { id: 'sched-1', conversation_id: conversationId, body, schedule_at_unix: scheduleAtUnix, silent };
+      },
+      listScheduledMessages: async (conversationId) => {
+        calls.listScheduledMessages.push([conversationId]);
+        return { messages: [{ id: 'sched-1', conversation_id: conversationId, body: 'futuro', schedule_at_unix: 1700000000 }] };
+      },
+      cancelScheduledMessage: async (id) => {
+        calls.cancelScheduledMessage.push([id]);
+        return { success: true };
+      },
+      blockContact: async (conversationId, contactId, blocked) => {
+        calls.blockContact.push([conversationId, contactId, blocked]);
+        return { success: true };
+      },
+      updateOwnProfile: async (accountId, displayName, bio, avatarPath, setDisplayName, setBio) => {
+        calls.updateOwnProfile.push([accountId, displayName, bio, avatarPath, setDisplayName, setBio]);
+        return { success: true, display_name: displayName, bio };
+      },
+      submitAuthStep: async (accountId, stepId, value) => {
+        calls.submitAuthStep.push([accountId, stepId, value]);
+        return { success: true, stepId, message: 'Paso recibido' };
       },
       searchDirectory: async (accountId, query, limit) => {
         calls.searchDirectory.push([accountId, query, limit]);
@@ -714,11 +774,14 @@ function createHarness(fixtures = {}) {
     // Notificaciones de escritorio y navegación
     'shouldNotifyMessage', 'buildNotificationPayload', 'handleDesktopNotification', 'selectConversation',
     'closeSidePanelToChat',
+    'updateCommandAutocomplete', 'applySlashCommandSuggestion', 'toggleSilentSend', 'createGroupFlow', 'updateGroupInfoFlow', 'manageInviteLinkFlow', 'moderateGroupMemberFlow', 'loadForumTopics', 'manageForumTopicFlow', 'loadPostComments', 'sendInteractiveFlow', 'scheduleMessageFromComposer', 'listScheduledMessages', 'cancelScheduledMessage', 'blockActiveContact', 'saveOwnProfileFlow', 'handleAuthStepRequiredEvent', 'submitActiveAuthStep', 'handleGroupUpdatedEvent', 'renderForumTopicsHTML',
   ];
   const orgModulePath = path.join(__dirname, '..', 'src', 'js', 'chat-organization.js');
   const richTextPath = path.join(__dirname, '..', 'src', 'js', 'rich-text.js');
+  const phase5Path = path.join(__dirname, '..', 'src', 'js', 'phase5.js');
   const source = (fs.existsSync(orgModulePath) ? fs.readFileSync(orgModulePath, 'utf8') + '\n;' : '')
     + (fs.existsSync(richTextPath) ? fs.readFileSync(richTextPath, 'utf8') + '\n;' : '')
+    + (fs.existsSync(phase5Path) ? fs.readFileSync(phase5Path, 'utf8') + '\n;' : '')
     + fs.readFileSync(APP_JS, 'utf8')
     + '\n;' + exports.map(name => `globalThis.__${name} = typeof ${name} !== 'undefined' ? ${name} : undefined;`).join(' ');
 
