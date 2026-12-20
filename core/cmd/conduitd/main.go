@@ -384,6 +384,12 @@ func main() {
 					}
 					bus.Publish(eventbus.EventGroupUpdated, ge)
 
+				case "call.event":
+					handleCallEvent(context.Background(), db, bus, plugCfg, ev)
+
+				case "status.update":
+					handleStatusUpdateEvent(context.Background(), db, plugCfg, ev)
+
 				case "chat.typing":
 					convID := ""
 					if ch, chErr := db.GetChannelByProviderAndRemoteID(context.Background(), string(plugCfg.Provider), ev.ChatJid); chErr == nil && ch != nil {
@@ -539,6 +545,9 @@ func main() {
 
 						serverID := extractTopicServerID(chatTarget, ev.ServerId)
 						parentID := ev.ParentChannelId
+						if ev.GetParentRemoteId() != "" {
+							parentID = ev.GetParentRemoteId()
+						}
 						chanType := ev.ChannelType
 						if strings.Contains(chatTarget, "_topic_") {
 							if parentID == "" {
@@ -736,6 +745,23 @@ func main() {
 							AlbumID:          ev.GetAlbumId(),
 							ViewOnce:         ev.GetViewOnce(),
 							HasSpoiler:       ev.GetHasSpoiler(),
+							CallEventState:   ev.GetCallEventState(),
+						}
+						if ev.GetEvent() != nil {
+							pe := ev.GetEvent()
+							msg.Event = &domain.EventInfo{
+								ID:           pe.GetId(),
+								Name:         pe.GetName(),
+								Description:  pe.GetDescription(),
+								StartAtUnix:  pe.GetStartAtUnix(),
+								EndAtUnix:    pe.GetEndAtUnix(),
+								LocationName: pe.GetLocationName(),
+								Latitude:     pe.GetLatitude(),
+								Longitude:    pe.GetLongitude(),
+								JoinLink:     pe.GetJoinLink(),
+								IsCanceled:   pe.GetIsCanceled(),
+								RsvpResponse: pe.GetRsvpResponse(),
+							}
 						}
 						if ev.GetExpiresAtUnix() > 0 {
 							exp := time.Unix(ev.GetExpiresAtUnix(), 0)

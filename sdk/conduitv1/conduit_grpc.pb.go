@@ -90,6 +90,8 @@ const (
 	ConduitService_BlockContact_FullMethodName            = "/conduit.v1.ConduitService/BlockContact"
 	ConduitService_UpdateOwnProfile_FullMethodName        = "/conduit.v1.ConduitService/UpdateOwnProfile"
 	ConduitService_SubmitAuthStep_FullMethodName          = "/conduit.v1.ConduitService/SubmitAuthStep"
+	ConduitService_ListStatuses_FullMethodName            = "/conduit.v1.ConduitService/ListStatuses"
+	ConduitService_SendEventRsvp_FullMethodName           = "/conduit.v1.ConduitService/SendEventRsvp"
 )
 
 // ConduitServiceClient is the client API for ConduitService service.
@@ -196,6 +198,9 @@ type ConduitServiceClient interface {
 	BlockContact(ctx context.Context, in *BlockContactRequest, opts ...grpc.CallOption) (*BlockContactResponse, error)
 	UpdateOwnProfile(ctx context.Context, in *UpdateOwnProfileRequest, opts ...grpc.CallOption) (*UpdateOwnProfileResponse, error)
 	SubmitAuthStep(ctx context.Context, in *SubmitAuthStepRequest, opts ...grpc.CallOption) (*SubmitAuthStepResponse, error)
+	// Fase 6: ecosistema extendido (estados e eventos de grupo)
+	ListStatuses(ctx context.Context, in *ListStatusesRequest, opts ...grpc.CallOption) (*ListStatusesResponse, error)
+	SendEventRsvp(ctx context.Context, in *SendEventRsvpRequest, opts ...grpc.CallOption) (*SendEventRsvpResponse, error)
 }
 
 type conduitServiceClient struct {
@@ -925,6 +930,26 @@ func (c *conduitServiceClient) SubmitAuthStep(ctx context.Context, in *SubmitAut
 	return out, nil
 }
 
+func (c *conduitServiceClient) ListStatuses(ctx context.Context, in *ListStatusesRequest, opts ...grpc.CallOption) (*ListStatusesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListStatusesResponse)
+	err := c.cc.Invoke(ctx, ConduitService_ListStatuses_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) SendEventRsvp(ctx context.Context, in *SendEventRsvpRequest, opts ...grpc.CallOption) (*SendEventRsvpResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SendEventRsvpResponse)
+	err := c.cc.Invoke(ctx, ConduitService_SendEventRsvp_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ConduitServiceServer is the server API for ConduitService service.
 // All implementations must embed UnimplementedConduitServiceServer
 // for forward compatibility.
@@ -1029,6 +1054,9 @@ type ConduitServiceServer interface {
 	BlockContact(context.Context, *BlockContactRequest) (*BlockContactResponse, error)
 	UpdateOwnProfile(context.Context, *UpdateOwnProfileRequest) (*UpdateOwnProfileResponse, error)
 	SubmitAuthStep(context.Context, *SubmitAuthStepRequest) (*SubmitAuthStepResponse, error)
+	// Fase 6: ecosistema extendido (estados e eventos de grupo)
+	ListStatuses(context.Context, *ListStatusesRequest) (*ListStatusesResponse, error)
+	SendEventRsvp(context.Context, *SendEventRsvpRequest) (*SendEventRsvpResponse, error)
 	mustEmbedUnimplementedConduitServiceServer()
 }
 
@@ -1251,6 +1279,12 @@ func (UnimplementedConduitServiceServer) UpdateOwnProfile(context.Context, *Upda
 }
 func (UnimplementedConduitServiceServer) SubmitAuthStep(context.Context, *SubmitAuthStepRequest) (*SubmitAuthStepResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SubmitAuthStep not implemented")
+}
+func (UnimplementedConduitServiceServer) ListStatuses(context.Context, *ListStatusesRequest) (*ListStatusesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListStatuses not implemented")
+}
+func (UnimplementedConduitServiceServer) SendEventRsvp(context.Context, *SendEventRsvpRequest) (*SendEventRsvpResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SendEventRsvp not implemented")
 }
 func (UnimplementedConduitServiceServer) mustEmbedUnimplementedConduitServiceServer() {}
 func (UnimplementedConduitServiceServer) testEmbeddedByValue()                        {}
@@ -2544,6 +2578,42 @@ func _ConduitService_SubmitAuthStep_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ConduitService_ListStatuses_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListStatusesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).ListStatuses(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_ListStatuses_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).ListStatuses(ctx, req.(*ListStatusesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_SendEventRsvp_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SendEventRsvpRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).SendEventRsvp(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_SendEventRsvp_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).SendEventRsvp(ctx, req.(*SendEventRsvpRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ConduitService_ServiceDesc is the grpc.ServiceDesc for ConduitService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -2831,6 +2901,14 @@ var ConduitService_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "SubmitAuthStep",
 			Handler:    _ConduitService_SubmitAuthStep_Handler,
 		},
+		{
+			MethodName: "ListStatuses",
+			Handler:    _ConduitService_ListStatuses_Handler,
+		},
+		{
+			MethodName: "SendEventRsvp",
+			Handler:    _ConduitService_SendEventRsvp_Handler,
+		},
 	},
 	Streams: []grpc.StreamDesc{
 		{
@@ -2882,6 +2960,8 @@ const (
 	PluginService_BlockContact_FullMethodName            = "/conduit.v1.PluginService/BlockContact"
 	PluginService_UpdateOwnProfile_FullMethodName        = "/conduit.v1.PluginService/UpdateOwnProfile"
 	PluginService_SubmitAuthStep_FullMethodName          = "/conduit.v1.PluginService/SubmitAuthStep"
+	PluginService_ListStatuses_FullMethodName            = "/conduit.v1.PluginService/ListStatuses"
+	PluginService_SendEventRsvp_FullMethodName           = "/conduit.v1.PluginService/SendEventRsvp"
 )
 
 // PluginServiceClient is the client API for PluginService service.
@@ -2944,6 +3024,8 @@ type PluginServiceClient interface {
 	BlockContact(ctx context.Context, in *PluginBlockContactRequest, opts ...grpc.CallOption) (*PluginBlockContactResponse, error)
 	UpdateOwnProfile(ctx context.Context, in *PluginUpdateOwnProfileRequest, opts ...grpc.CallOption) (*PluginUpdateOwnProfileResponse, error)
 	SubmitAuthStep(ctx context.Context, in *PluginSubmitAuthStepRequest, opts ...grpc.CallOption) (*PluginSubmitAuthStepResponse, error)
+	ListStatuses(ctx context.Context, in *PluginListStatusesRequest, opts ...grpc.CallOption) (*PluginListStatusesResponse, error)
+	SendEventRsvp(ctx context.Context, in *PluginEventRsvpRequest, opts ...grpc.CallOption) (*PluginEventRsvpResponse, error)
 }
 
 type pluginServiceClient struct {
@@ -3353,6 +3435,26 @@ func (c *pluginServiceClient) SubmitAuthStep(ctx context.Context, in *PluginSubm
 	return out, nil
 }
 
+func (c *pluginServiceClient) ListStatuses(ctx context.Context, in *PluginListStatusesRequest, opts ...grpc.CallOption) (*PluginListStatusesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginListStatusesResponse)
+	err := c.cc.Invoke(ctx, PluginService_ListStatuses_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginServiceClient) SendEventRsvp(ctx context.Context, in *PluginEventRsvpRequest, opts ...grpc.CallOption) (*PluginEventRsvpResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PluginEventRsvpResponse)
+	err := c.cc.Invoke(ctx, PluginService_SendEventRsvp_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PluginServiceServer is the server API for PluginService service.
 // All implementations must embed UnimplementedPluginServiceServer
 // for forward compatibility.
@@ -3413,6 +3515,8 @@ type PluginServiceServer interface {
 	BlockContact(context.Context, *PluginBlockContactRequest) (*PluginBlockContactResponse, error)
 	UpdateOwnProfile(context.Context, *PluginUpdateOwnProfileRequest) (*PluginUpdateOwnProfileResponse, error)
 	SubmitAuthStep(context.Context, *PluginSubmitAuthStepRequest) (*PluginSubmitAuthStepResponse, error)
+	ListStatuses(context.Context, *PluginListStatusesRequest) (*PluginListStatusesResponse, error)
+	SendEventRsvp(context.Context, *PluginEventRsvpRequest) (*PluginEventRsvpResponse, error)
 	mustEmbedUnimplementedPluginServiceServer()
 }
 
@@ -3539,6 +3643,12 @@ func (UnimplementedPluginServiceServer) UpdateOwnProfile(context.Context, *Plugi
 }
 func (UnimplementedPluginServiceServer) SubmitAuthStep(context.Context, *PluginSubmitAuthStepRequest) (*PluginSubmitAuthStepResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SubmitAuthStep not implemented")
+}
+func (UnimplementedPluginServiceServer) ListStatuses(context.Context, *PluginListStatusesRequest) (*PluginListStatusesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListStatuses not implemented")
+}
+func (UnimplementedPluginServiceServer) SendEventRsvp(context.Context, *PluginEventRsvpRequest) (*PluginEventRsvpResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SendEventRsvp not implemented")
 }
 func (UnimplementedPluginServiceServer) mustEmbedUnimplementedPluginServiceServer() {}
 func (UnimplementedPluginServiceServer) testEmbeddedByValue()                       {}
@@ -4256,6 +4366,42 @@ func _PluginService_SubmitAuthStep_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PluginService_ListStatuses_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PluginListStatusesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).ListStatuses(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_ListStatuses_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).ListStatuses(ctx, req.(*PluginListStatusesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PluginService_SendEventRsvp_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PluginEventRsvpRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).SendEventRsvp(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_SendEventRsvp_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).SendEventRsvp(ctx, req.(*PluginEventRsvpRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // PluginService_ServiceDesc is the grpc.ServiceDesc for PluginService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -4414,6 +4560,14 @@ var PluginService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SubmitAuthStep",
 			Handler:    _PluginService_SubmitAuthStep_Handler,
+		},
+		{
+			MethodName: "ListStatuses",
+			Handler:    _PluginService_ListStatuses_Handler,
+		},
+		{
+			MethodName: "SendEventRsvp",
+			Handler:    _PluginService_SendEventRsvp_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

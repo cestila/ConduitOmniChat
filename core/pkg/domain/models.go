@@ -174,7 +174,25 @@ type Message struct {
 	HasSpoiler       bool           `json:"has_spoiler,omitempty"`   // Multimedia con spoiler
 	ExpiresAt        *time.Time     `json:"expires_at,omitempty"`    // TTL del mensaje
 	Metadata         string         `json:"metadata,omitempty"`      // JSON string
+	CallEventSummary string         `json:"call_event_summary,omitempty"`
+	CallEventState   string         `json:"call_event_state,omitempty"`
+	Event            *EventInfo     `json:"event,omitempty"`
 	Attachments      []Attachment   `json:"attachments,omitempty"`
+}
+
+// EventInfo describe un evento de grupo (creación, horario, ubicación y RSVP).
+type EventInfo struct {
+	ID           string  `json:"id,omitempty"`
+	Name         string  `json:"name"`
+	Description  string  `json:"description,omitempty"`
+	StartAtUnix  int64   `json:"start_at_unix,omitempty"`
+	EndAtUnix    int64   `json:"end_at_unix,omitempty"`
+	LocationName string  `json:"location_name,omitempty"`
+	Latitude     float64 `json:"latitude,omitempty"`
+	Longitude    float64 `json:"longitude,omitempty"`
+	JoinLink     string  `json:"join_link,omitempty"`
+	IsCanceled   bool    `json:"is_canceled,omitempty"`
+	RsvpResponse string  `json:"rsvp_response,omitempty"`
 }
 
 // Location representa una geolocalización compartida.
@@ -284,4 +302,22 @@ type Draft struct {
 	Body             string `json:"body"`
 	ReplyToMessageID string `json:"reply_to_message_id,omitempty"`
 	UpdatedAtUnix    int64  `json:"updated_at_unix"`
+}
+
+// StatusUpdate es un estado/historia de solo lectura capturado del proveedor.
+type StatusUpdate struct {
+	ID              string `json:"id"`
+	Provider        string `json:"provider"`
+	AccountID       string `json:"account_id,omitempty"`
+	RemoteJID       string `json:"remote_jid"`
+	SenderName      string `json:"sender_name"`
+	AvatarURL       string `json:"avatar_url,omitempty"`
+	Text            string `json:"text,omitempty"`
+	ContentType     string `json:"content_type"`
+	MediaPath       string `json:"media_path,omitempty"`
+	BackgroundColor string `json:"background_color,omitempty"`
+	PostedAtUnix    int64  `json:"posted_at_unix"`
+	ExpiresAtUnix   int64  `json:"expires_at_unix,omitempty"`
+	Viewed          bool   `json:"viewed,omitempty"`
+	IsOwn           bool   `json:"is_own,omitempty"`
 }
