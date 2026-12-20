@@ -241,6 +241,24 @@ func (d *DB) migrate() error {
 		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);`)
 	_, _ = d.conn.Exec("CREATE INDEX IF NOT EXISTS idx_folders_account ON folders(provider, account_id);")
+	// Fase 6: estados/historias capturados (solo lectura) y metadatos de eventos.
+	_, _ = d.conn.Exec(`CREATE TABLE IF NOT EXISTS status_updates (
+		id TEXT PRIMARY KEY,
+		provider TEXT NOT NULL DEFAULT '',
+		account_id TEXT NOT NULL DEFAULT '',
+		remote_jid TEXT NOT NULL DEFAULT '',
+		sender_name TEXT NOT NULL DEFAULT '',
+		avatar_url TEXT NOT NULL DEFAULT '',
+		text TEXT NOT NULL DEFAULT '',
+		content_type TEXT NOT NULL DEFAULT 'text',
+		media_path TEXT NOT NULL DEFAULT '',
+		background_color TEXT NOT NULL DEFAULT '',
+		posted_at_unix INTEGER NOT NULL DEFAULT 0,
+		expires_at_unix INTEGER NOT NULL DEFAULT 0,
+		viewed INTEGER NOT NULL DEFAULT 0,
+		is_own INTEGER NOT NULL DEFAULT 0
+	);`)
+	_, _ = d.conn.Exec("CREATE INDEX IF NOT EXISTS idx_status_provider ON status_updates(provider, account_id);")
 	// Fase 5: mensajes programados localmente por el scheduler de conduitd.
 	_, _ = d.conn.Exec(`CREATE TABLE IF NOT EXISTS scheduled_messages (
 		id TEXT PRIMARY KEY,
@@ -1040,6 +1058,15 @@ func (d *DB) buildMessageMetadataJSON(msg *domain.Message) string {
 	}
 	if msg.ExpiresAt != nil {
 		metaMap["expires_at_unix"] = msg.ExpiresAt.Unix()
+	}
+	if msg.CallEventSummary != "" {
+		metaMap["call_event_summary"] = msg.CallEventSummary
+	}
+	if msg.CallEventState != "" {
+		metaMap["call_event_state"] = msg.CallEventState
+	}
+	if msg.Event != nil {
+		metaMap["event"] = msg.Event
 	}
 	if len(metaMap) > 0 {
 		if data, err := json.Marshal(metaMap); err == nil {

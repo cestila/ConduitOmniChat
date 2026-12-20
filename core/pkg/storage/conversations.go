@@ -491,18 +491,21 @@ func (d *DB) GetMessagesByConversation(ctx context.Context, convID string, limit
 				}
 			}
 			var metaFields struct {
-				IsEdited      bool                  `json:"is_edited"`
-				EditedAtUnix  int64                 `json:"edited_at_unix"`
-				IsPinned      bool                  `json:"is_pinned"`
-				IsForwarded   bool                  `json:"is_forwarded"`
-				ForwardedFrom string                `json:"forwarded_from"`
-				Location      *domain.Location      `json:"location"`
-				SharedContact *domain.SharedContact `json:"shared_contact"`
-				TextEntities  []domain.TextEntity   `json:"text_entities"`
-				AlbumID       string                `json:"album_id"`
-				ViewOnce      bool                  `json:"view_once"`
-				HasSpoiler    bool                  `json:"has_spoiler"`
-				ExpiresAtUnix int64                 `json:"expires_at_unix"`
+				IsEdited         bool                  `json:"is_edited"`
+				EditedAtUnix     int64                 `json:"edited_at_unix"`
+				IsPinned         bool                  `json:"is_pinned"`
+				IsForwarded      bool                  `json:"is_forwarded"`
+				ForwardedFrom    string                `json:"forwarded_from"`
+				Location         *domain.Location      `json:"location"`
+				SharedContact    *domain.SharedContact `json:"shared_contact"`
+				TextEntities     []domain.TextEntity   `json:"text_entities"`
+				CallEventSummary string                `json:"call_event_summary"`
+				CallEventState   string                `json:"call_event_state"`
+				Event            *domain.EventInfo     `json:"event"`
+				AlbumID          string                `json:"album_id"`
+				ViewOnce         bool                  `json:"view_once"`
+				HasSpoiler       bool                  `json:"has_spoiler"`
+				ExpiresAtUnix    int64                 `json:"expires_at_unix"`
 			}
 			if err := json.Unmarshal([]byte(metaStr), &metaFields); err == nil {
 				m.IsEdited = metaFields.IsEdited
@@ -511,6 +514,9 @@ func (d *DB) GetMessagesByConversation(ctx context.Context, convID string, limit
 				m.IsForwarded = metaFields.IsForwarded
 				m.ForwardedFrom = metaFields.ForwardedFrom
 				m.TextEntities = TextEntitiesToProto(metaFields.TextEntities)
+				m.CallEventSummary = metaFields.CallEventSummary
+				m.CallEventState = metaFields.CallEventState
+				m.Event = EventDomainToProto(metaFields.Event)
 				m.AlbumId = metaFields.AlbumID
 				m.ViewOnce = metaFields.ViewOnce
 				m.HasSpoiler = metaFields.HasSpoiler
@@ -695,18 +701,21 @@ func (d *DB) GetPinnedMessagesByConversation(ctx context.Context, convID string)
 				}
 			}
 			var metaFields struct {
-				IsEdited      bool                  `json:"is_edited"`
-				EditedAtUnix  int64                 `json:"edited_at_unix"`
-				IsPinned      bool                  `json:"is_pinned"`
-				IsForwarded   bool                  `json:"is_forwarded"`
-				ForwardedFrom string                `json:"forwarded_from"`
-				Location      *domain.Location      `json:"location"`
-				SharedContact *domain.SharedContact `json:"shared_contact"`
-				TextEntities  []domain.TextEntity   `json:"text_entities"`
-				AlbumID       string                `json:"album_id"`
-				ViewOnce      bool                  `json:"view_once"`
-				HasSpoiler    bool                  `json:"has_spoiler"`
-				ExpiresAtUnix int64                 `json:"expires_at_unix"`
+				IsEdited         bool                  `json:"is_edited"`
+				EditedAtUnix     int64                 `json:"edited_at_unix"`
+				IsPinned         bool                  `json:"is_pinned"`
+				IsForwarded      bool                  `json:"is_forwarded"`
+				ForwardedFrom    string                `json:"forwarded_from"`
+				Location         *domain.Location      `json:"location"`
+				SharedContact    *domain.SharedContact `json:"shared_contact"`
+				TextEntities     []domain.TextEntity   `json:"text_entities"`
+				CallEventSummary string                `json:"call_event_summary"`
+				CallEventState   string                `json:"call_event_state"`
+				Event            *domain.EventInfo     `json:"event"`
+				AlbumID          string                `json:"album_id"`
+				ViewOnce         bool                  `json:"view_once"`
+				HasSpoiler       bool                  `json:"has_spoiler"`
+				ExpiresAtUnix    int64                 `json:"expires_at_unix"`
 			}
 			if err := json.Unmarshal([]byte(metaStr), &metaFields); err == nil {
 				m.IsEdited = metaFields.IsEdited
@@ -715,6 +724,9 @@ func (d *DB) GetPinnedMessagesByConversation(ctx context.Context, convID string)
 				m.IsForwarded = metaFields.IsForwarded
 				m.ForwardedFrom = metaFields.ForwardedFrom
 				m.TextEntities = TextEntitiesToProto(metaFields.TextEntities)
+				m.CallEventSummary = metaFields.CallEventSummary
+				m.CallEventState = metaFields.CallEventState
+				m.Event = EventDomainToProto(metaFields.Event)
 				m.AlbumId = metaFields.AlbumID
 				m.ViewOnce = metaFields.ViewOnce
 				m.HasSpoiler = metaFields.HasSpoiler

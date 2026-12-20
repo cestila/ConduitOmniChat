@@ -1560,7 +1560,14 @@ function formatDateDivider(unixSeconds) {
 
 // Fase 4: cuerpo enriquecido (entidades de Telegram o Markdown seguro).
 function renderMessageBodyHTML(msg) {
-  if (!msg || !msg.body) return '';
+  if (!msg) return '';
+  if (msg.content_type === 'call' && typeof renderCallEventHTML === 'function') {
+    return renderCallEventHTML(msg);
+  }
+  if (msg.content_type === 'event' && typeof renderEventCardHTML === 'function') {
+    return renderEventCardHTML(msg);
+  }
+  if (!msg.body) return '';
   const mod = (typeof window !== 'undefined' && window.ConduitRichText) ? window.ConduitRichText : null;
   if (mod && typeof mod.renderBody === 'function') {
     const settings = state.settings || {};

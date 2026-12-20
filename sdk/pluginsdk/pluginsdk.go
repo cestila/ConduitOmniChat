@@ -104,6 +104,21 @@ const CapabilityProfileEdit = "profile_edit"
 // (phone code, 2FA password).
 const CapabilityAuthInteractive = "auth_interactive"
 
+// CapabilityNewsletters marks a plugin that handles WhatsApp/newsletter channel chats.
+const CapabilityNewsletters = "newsletters"
+
+// CapabilityCommunities marks a plugin that resolves community hierarchy (parent groups).
+const CapabilityCommunities = "communities"
+
+// CapabilityGroupEvents marks a plugin that handles group events and RSVP responses.
+const CapabilityGroupEvents = "group_events"
+
+// CapabilityCalls marks a plugin that reports incoming/missed call events.
+const CapabilityCalls = "calls"
+
+// CapabilityStories marks a plugin that lists statuses/stories (read-only evaluation).
+const CapabilityStories = "stories"
+
 // HandshakeConfig is the shared signature between conduitd and plugins.
 var HandshakeConfig = plugin.HandshakeConfig{
 	ProtocolVersion:  uint(ProtocolVersion),

@@ -123,6 +123,9 @@ service ConduitService {
   rpc BlockContact(BlockContactRequest) returns (BlockContactResponse);
   rpc UpdateOwnProfile(UpdateOwnProfileRequest) returns (UpdateOwnProfileResponse);
   rpc SubmitAuthStep(SubmitAuthStepRequest) returns (SubmitAuthStepResponse);
+  // Fase 6: ecosistema extendido (estados e eventos de grupo)
+  rpc ListStatuses(ListStatusesRequest) returns (ListStatusesResponse);
+  rpc SendEventRsvp(SendEventRsvpRequest) returns (SendEventRsvpResponse);
 }
 
 // PluginService es la interfaz que cada plugin de canal (Telegram, WhatsApp, etc.) expone al Core.
@@ -181,6 +184,8 @@ service PluginService {
   rpc BlockContact(PluginBlockContactRequest) returns (PluginBlockContactResponse);
   rpc UpdateOwnProfile(PluginUpdateOwnProfileRequest) returns (PluginUpdateOwnProfileResponse);
   rpc SubmitAuthStep(PluginSubmitAuthStepRequest) returns (PluginSubmitAuthStepResponse);
+  rpc ListStatuses(PluginListStatusesRequest) returns (PluginListStatusesResponse);
+  rpc SendEventRsvp(PluginEventRsvpRequest) returns (PluginEventRsvpResponse);
 }
 
 message GetManifestRequest {}
@@ -288,6 +293,8 @@ message ProtoConversation {
   bool pinned = 20;                 // Fijado arriba en la lista
   bool unread_marked = 21;          // Marcado manualmente como no leído
   int64 disappearing_ttl_seconds = 22; // Temporizador de desaparición (0 = desactivado)
+  string parent_remote_id = 23;       // Comunidad/grupo padre (jerarquía de comunidades WA)
+  bool is_newsletter = 24;            // Canal de difusión (WhatsApp @newsletter)
 }
 
 message ProtoAttachment {
@@ -416,6 +423,9 @@ message ProtoMessage {
   bool view_once = 26;          // Mensaje de una sola visualización
   bool has_spoiler = 27;        // Contenido multimedia oculto hasta revelar
   int64 expires_at_unix = 28;   // Expiración del mensaje (TTL) si aplica
+  string call_event_summary = 29; // Resumen legible cuando content_type = "call"
+  string call_event_state = 30;   // missed | incoming | outgoing | ended
+  ProtoEvent event = 31;          // Evento de grupo (WhatsApp EventMessage / RSVP)
 }
 
 // OutgoingAttachment describe un archivo local que el Core debe subir al proveedor.
@@ -782,6 +792,12 @@ message PluginEvent {
   string auth_step_kind = 40;         // PHONE_CODE | PASSWORD | ...
   string auth_step_message = 41;      // Texto para el usuario
   PluginGroupInfoResponse group_snapshot = 42; // Snapshot para event_type = "group.updated"
+  string call_event_state = 43; // missed | incoming | outgoing | ended
+  int32 call_duration_seconds = 44;
+  bool call_event_video = 45;
+  ProtoEvent event = 46;        // Para content_type = "event" (EventMessage/RSVP)
+  string parent_remote_id = 47; // Grupo/comunidad padre del chat
+  StatusUpdate status = 48;     // Para event_type = "status.update"
 }
 
 // Modelos y Mensajes de Cuentas Múltiples
@@ -2069,4 +2085,80 @@ message PluginSubmitAuthStepResponse {
   string next_step = 2;
   string message = 3;
   string error_message = 4;
+}
+
+// ---------------------------------------------------------------------------
+// Fase 6 — Ecosistema extendido: eventos de grupo, llamadas, estados e historias
+// ---------------------------------------------------------------------------
+
+message ProtoEvent {
+  string id = 1;
+  string name = 2;
+  string description = 3;
+  int64 start_at_unix = 4;
+  int64 end_at_unix = 5;
+  string location_name = 6;
+  double latitude = 7;
+  double longitude = 8;
+  string join_link = 9;
+  bool is_canceled = 10;
+  string rsvp_response = 11; // going | not_going | maybe | ""
+}
+
+message SendEventRsvpRequest {
+  string conversation_id = 1;
+  string message_id = 2;
+  string response = 3; // going | not_going | maybe
+}
+
+message SendEventRsvpResponse {
+  bool success = 1;
+  string error_message = 2;
+}
+
+message PluginEventRsvpRequest {
+  string account_id = 1;
+  string remote_chat_id = 2;
+  string remote_message_id = 3;
+  string response = 4;
+}
+
+message PluginEventRsvpResponse {
+  bool success = 1;
+  string error_message = 2;
+}
+
+message StatusUpdate {
+  string id = 1;
+  string provider = 2;
+  string account_id = 3;
+  string remote_jid = 4;
+  string sender_name = 5;
+  string avatar_url = 6;
+  string text = 7;
+  string content_type = 8; // text | image | video
+  string media_path = 9;
+  string background_color = 10;
+  int64 posted_at_unix = 11;
+  int64 expires_at_unix = 12;
+  bool viewed = 13;
+  bool is_own = 14;
+}
+
+message ListStatusesRequest {
+  string account_id = 1;
+}
+
+message ListStatusesResponse {
+  repeated StatusUpdate statuses = 1;
+  string error_message = 2;
+}
+
+message PluginListStatusesRequest {
+  string account_id = 1;
+}
+
+message PluginListStatusesResponse {
+  repeated StatusUpdate statuses = 1;
+  string error_message = 2;
 }

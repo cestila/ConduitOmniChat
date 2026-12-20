@@ -362,6 +362,14 @@
     "submitAuthStep": {
       "channel": "conduit:submitAuthStep",
       "arity": 3
+    },
+    "listStatuses": {
+      "channel": "conduit:listStatuses",
+      "arity": 1
+    },
+    "sendEventRsvp": {
+      "channel": "conduit:sendEventRsvp",
+      "arity": 3
     }
   },
   "events": {
@@ -469,6 +477,8 @@
     "conduit:cancelScheduledMessage": "t4-io",
     "conduit:blockContact": "t4-io",
     "conduit:updateOwnProfile": "t4-io",
-    "conduit:submitAuthStep": "t4-io"
+    "conduit:submitAuthStep": "t4-io",
+    "conduit:listStatuses": "t4-io",
+    "conduit:sendEventRsvp": "t4-io"
   }
 }

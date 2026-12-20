@@ -646,6 +646,22 @@ func domainMsgToProto(msg *domain.Message) *conduitv1.ProtoMessage {
 			Vcard:       msg.SharedContact.Vcard,
 		}
 	}
+	var protoEvent *conduitv1.ProtoEvent
+	if msg.Event != nil {
+		protoEvent = &conduitv1.ProtoEvent{
+			Id:           msg.Event.ID,
+			Name:         msg.Event.Name,
+			Description:  msg.Event.Description,
+			StartAtUnix:  msg.Event.StartAtUnix,
+			EndAtUnix:    msg.Event.EndAtUnix,
+			LocationName: msg.Event.LocationName,
+			Latitude:     msg.Event.Latitude,
+			Longitude:    msg.Event.Longitude,
+			JoinLink:     msg.Event.JoinLink,
+			IsCanceled:   msg.Event.IsCanceled,
+			RsvpResponse: msg.Event.RsvpResponse,
+		}
+	}
 	var editedAtUnix int64
 	if msg.EditedAt != nil {
 		editedAtUnix = msg.EditedAt.Unix()
@@ -683,6 +699,9 @@ func domainMsgToProto(msg *domain.Message) *conduitv1.ProtoMessage {
 		ViewOnce:         msg.ViewOnce,
 		HasSpoiler:       msg.HasSpoiler,
 		ExpiresAtUnix:    expiresAtUnix,
+		CallEventSummary: msg.CallEventSummary,
+		CallEventState:   msg.CallEventState,
+		Event:            protoEvent,
 	}
 }
 

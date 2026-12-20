@@ -182,7 +182,7 @@ function createHarness(fixtures = {}) {
     pinnedMessages = {},
   } = fixtures;
 
-  const calls = { merge: [], identity: [], syncContacts: [], startChat: [], getConversationDetails: [], alerts: [], sendMessage: [], sendReaction: [], sendVote: [], sendPoll: [], closePoll: [], getPollVoters: [], forwardMessage: [], sendChatAction: [], saveDraft: [], clearDraft: [], listDrafts: [], updateConversationState: [], deleteConversation: [], clearConversation: [], listFolders: [], updateFolder: [], deleteFolder: [], applyShellSettings: [], setUnreadBadge: [], sendLocation: [], sendSharedContact: [], clickButton: [], editMessage: [], deleteMessage: [], pinMessage: [], getPinnedMessages: [], installPlugin: [], uninstallPlugin: [], updatePlugin: [], togglePlugin: [], checkUpdates: [], markPluginsSeen: [], getAppInfo: [], checkAppUpdate: [], downloadAppUpdate: [], installAppUpdate: [], saveTemp: [], pickFiles: [], downloadAttachment: [], saveAttachmentAs: [], openExternal: [], openPath: [], fetchLinkPreview: [], addGroupMember: [], removeGroupMember: [], setGroupMemberRole: [], leaveGroup: [], searchDirectory: [], createGroup: [], updateGroupInfo: [], manageInviteLink: [], manageGroupMember: [], listForumTopics: [], manageForumTopic: [], getPostComments: [], listBotCommands: [], sendInteractiveMessage: [], sendScheduledMessage: [], listScheduledMessages: [], cancelScheduledMessage: [], blockContact: [], updateOwnProfile: [], submitAuthStep: [] };
+  const calls = { merge: [], identity: [], syncContacts: [], startChat: [], getConversationDetails: [], alerts: [], sendMessage: [], sendReaction: [], sendVote: [], sendPoll: [], closePoll: [], getPollVoters: [], forwardMessage: [], sendChatAction: [], saveDraft: [], clearDraft: [], listDrafts: [], updateConversationState: [], deleteConversation: [], clearConversation: [], listFolders: [], updateFolder: [], deleteFolder: [], applyShellSettings: [], setUnreadBadge: [], sendLocation: [], sendSharedContact: [], clickButton: [], editMessage: [], deleteMessage: [], pinMessage: [], getPinnedMessages: [], installPlugin: [], uninstallPlugin: [], updatePlugin: [], togglePlugin: [], checkUpdates: [], markPluginsSeen: [], getAppInfo: [], checkAppUpdate: [], downloadAppUpdate: [], installAppUpdate: [], saveTemp: [], pickFiles: [], downloadAttachment: [], saveAttachmentAs: [], openExternal: [], openPath: [], fetchLinkPreview: [], addGroupMember: [], removeGroupMember: [], setGroupMemberRole: [], leaveGroup: [], searchDirectory: [], listStatuses: [], sendEventRsvp: [], createGroup: [], updateGroupInfo: [], manageInviteLink: [], manageGroupMember: [], listForumTopics: [], manageForumTopic: [], getPostComments: [], listBotCommands: [], sendInteractiveMessage: [], sendScheduledMessage: [], listScheduledMessages: [], cancelScheduledMessage: [], blockContact: [], updateOwnProfile: [], submitAuthStep: [] };
   const appUpdateListeners = [];
 
   const registry = new Map();
@@ -405,6 +405,14 @@ function createHarness(fixtures = {}) {
       submitAuthStep: async (accountId, stepId, value) => {
         calls.submitAuthStep.push([accountId, stepId, value]);
         return { success: true, stepId, message: 'Paso recibido' };
+      },
+      listStatuses: async (accountId) => {
+        calls.listStatuses.push([accountId]);
+        return { statuses: [{ id: 'st-1', provider: 'whatsapp', sender_name: 'Ana', text: 'Estado de prueba', content_type: 'text', posted_at_unix: 1700000000 }] };
+      },
+      sendEventRsvp: async (conversationId, messageId, response) => {
+        calls.sendEventRsvp.push([conversationId, messageId, response]);
+        return { success: true };
       },
       searchDirectory: async (accountId, query, limit) => {
         calls.searchDirectory.push([accountId, query, limit]);
@@ -774,14 +782,17 @@ function createHarness(fixtures = {}) {
     // Notificaciones de escritorio y navegación
     'shouldNotifyMessage', 'buildNotificationPayload', 'handleDesktopNotification', 'selectConversation',
     'closeSidePanelToChat',
+    'renderCallEventHTML', 'renderEventCardHTML', 'sendEventRsvpFlow', 'handleEventRsvpClick', 'renderStatusesHTML', 'loadStatuses', 'validateMiniAppURL', 'openMiniApp', 'closeMiniApp', 'conversationChannelBadge', 'communityLabel', 'renderCommunityHeaderHTML', 'formatCallDuration',
     'updateCommandAutocomplete', 'applySlashCommandSuggestion', 'toggleSilentSend', 'createGroupFlow', 'updateGroupInfoFlow', 'manageInviteLinkFlow', 'moderateGroupMemberFlow', 'loadForumTopics', 'manageForumTopicFlow', 'loadPostComments', 'sendInteractiveFlow', 'scheduleMessageFromComposer', 'listScheduledMessages', 'cancelScheduledMessage', 'blockActiveContact', 'saveOwnProfileFlow', 'handleAuthStepRequiredEvent', 'submitActiveAuthStep', 'handleGroupUpdatedEvent', 'renderForumTopicsHTML',
   ];
   const orgModulePath = path.join(__dirname, '..', 'src', 'js', 'chat-organization.js');
   const richTextPath = path.join(__dirname, '..', 'src', 'js', 'rich-text.js');
   const phase5Path = path.join(__dirname, '..', 'src', 'js', 'phase5.js');
+  const phase6Path = path.join(__dirname, '..', 'src', 'js', 'phase6.js');
   const source = (fs.existsSync(orgModulePath) ? fs.readFileSync(orgModulePath, 'utf8') + '\n;' : '')
     + (fs.existsSync(richTextPath) ? fs.readFileSync(richTextPath, 'utf8') + '\n;' : '')
     + (fs.existsSync(phase5Path) ? fs.readFileSync(phase5Path, 'utf8') + '\n;' : '')
+    + (fs.existsSync(phase6Path) ? fs.readFileSync(phase6Path, 'utf8') + '\n;' : '')
     + fs.readFileSync(APP_JS, 'utf8')
     + '\n;' + exports.map(name => `globalThis.__${name} = typeof ${name} !== 'undefined' ? ${name} : undefined;`).join(' ');
 

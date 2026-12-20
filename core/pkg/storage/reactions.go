@@ -178,18 +178,21 @@ func (d *DB) FindMessageByID(ctx context.Context, id string) (*domain.Message, e
 			}
 		}
 		var metaFields struct {
-			IsEdited      bool                  `json:"is_edited"`
-			EditedAtUnix  int64                 `json:"edited_at_unix"`
-			IsPinned      bool                  `json:"is_pinned"`
-			IsForwarded   bool                  `json:"is_forwarded"`
-			ForwardedFrom string                `json:"forwarded_from"`
-			Location      *domain.Location      `json:"location"`
-			SharedContact *domain.SharedContact `json:"shared_contact"`
-			TextEntities  []domain.TextEntity   `json:"text_entities"`
-			AlbumID       string                `json:"album_id"`
-			ViewOnce      bool                  `json:"view_once"`
-			HasSpoiler    bool                  `json:"has_spoiler"`
-			ExpiresAtUnix int64                 `json:"expires_at_unix"`
+			IsEdited         bool                  `json:"is_edited"`
+			EditedAtUnix     int64                 `json:"edited_at_unix"`
+			IsPinned         bool                  `json:"is_pinned"`
+			IsForwarded      bool                  `json:"is_forwarded"`
+			ForwardedFrom    string                `json:"forwarded_from"`
+			Location         *domain.Location      `json:"location"`
+			SharedContact    *domain.SharedContact `json:"shared_contact"`
+			TextEntities     []domain.TextEntity   `json:"text_entities"`
+			CallEventSummary string                `json:"call_event_summary"`
+			CallEventState   string                `json:"call_event_state"`
+			Event            *domain.EventInfo     `json:"event"`
+			AlbumID          string                `json:"album_id"`
+			ViewOnce         bool                  `json:"view_once"`
+			HasSpoiler       bool                  `json:"has_spoiler"`
+			ExpiresAtUnix    int64                 `json:"expires_at_unix"`
 		}
 		if err := json.Unmarshal([]byte(metaStr), &metaFields); err == nil {
 			m.IsEdited = metaFields.IsEdited
@@ -203,6 +206,9 @@ func (d *DB) FindMessageByID(ctx context.Context, id string) (*domain.Message, e
 			m.Location = metaFields.Location
 			m.SharedContact = metaFields.SharedContact
 			m.TextEntities = metaFields.TextEntities
+			m.CallEventSummary = metaFields.CallEventSummary
+			m.CallEventState = metaFields.CallEventState
+			m.Event = metaFields.Event
 			m.AlbumID = metaFields.AlbumID
 			m.ViewOnce = metaFields.ViewOnce
 			m.HasSpoiler = metaFields.HasSpoiler
@@ -273,18 +279,21 @@ func (d *DB) FindMessageByRemoteID(ctx context.Context, channelID, remoteMessage
 			}
 		}
 		var metaFields struct {
-			IsEdited      bool                  `json:"is_edited"`
-			EditedAtUnix  int64                 `json:"edited_at_unix"`
-			IsPinned      bool                  `json:"is_pinned"`
-			IsForwarded   bool                  `json:"is_forwarded"`
-			ForwardedFrom string                `json:"forwarded_from"`
-			Location      *domain.Location      `json:"location"`
-			SharedContact *domain.SharedContact `json:"shared_contact"`
-			TextEntities  []domain.TextEntity   `json:"text_entities"`
-			AlbumID       string                `json:"album_id"`
-			ViewOnce      bool                  `json:"view_once"`
-			HasSpoiler    bool                  `json:"has_spoiler"`
-			ExpiresAtUnix int64                 `json:"expires_at_unix"`
+			IsEdited         bool                  `json:"is_edited"`
+			EditedAtUnix     int64                 `json:"edited_at_unix"`
+			IsPinned         bool                  `json:"is_pinned"`
+			IsForwarded      bool                  `json:"is_forwarded"`
+			ForwardedFrom    string                `json:"forwarded_from"`
+			Location         *domain.Location      `json:"location"`
+			SharedContact    *domain.SharedContact `json:"shared_contact"`
+			TextEntities     []domain.TextEntity   `json:"text_entities"`
+			CallEventSummary string                `json:"call_event_summary"`
+			CallEventState   string                `json:"call_event_state"`
+			Event            *domain.EventInfo     `json:"event"`
+			AlbumID          string                `json:"album_id"`
+			ViewOnce         bool                  `json:"view_once"`
+			HasSpoiler       bool                  `json:"has_spoiler"`
+			ExpiresAtUnix    int64                 `json:"expires_at_unix"`
 		}
 		if err := json.Unmarshal([]byte(metaStr), &metaFields); err == nil {
 			m.IsEdited = metaFields.IsEdited
@@ -298,6 +307,9 @@ func (d *DB) FindMessageByRemoteID(ctx context.Context, channelID, remoteMessage
 			m.Location = metaFields.Location
 			m.SharedContact = metaFields.SharedContact
 			m.TextEntities = metaFields.TextEntities
+			m.CallEventSummary = metaFields.CallEventSummary
+			m.CallEventState = metaFields.CallEventState
+			m.Event = metaFields.Event
 			m.AlbumID = metaFields.AlbumID
 			m.ViewOnce = metaFields.ViewOnce
 			m.HasSpoiler = metaFields.HasSpoiler
