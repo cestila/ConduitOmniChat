@@ -12,11 +12,13 @@ type OutgoingStatusUpdate struct {
 	RemoteMessageID string
 }
 
-// MarkOutgoingReadUpTo marca como leídos todos los mensajes salientes propios
-// del proveedor cuyo id remoto numérico es <= maxRemoteID: es lo que informa
-// Telegram en updates.readHistoryOutbox / readChannelOutbox (B20).
-func (d *DB) MarkOutgoingReadUpTo(ctx context.Context, provider string, maxRemoteID int) ([]OutgoingStatusUpdate, error) {
-	if maxRemoteID <= 0 {
+// MarkOutgoingReadUpTo marca como leídos los mensajes salientes propios del chat
+// indicado (proveedor + remote_id) cuyo id remoto numérico es <= maxRemoteID:
+// es lo que informa Telegram en updates.readHistoryOutbox / readChannelOutbox (B20).
+// Exige remoteChatID para no propagar la lectura a otros chats del mismo proveedor.
+func (d *DB) MarkOutgoingReadUpTo(ctx context.Context, provider, remoteChatID string, maxRemoteID int) ([]OutgoingStatusUpdate, error) {
+	remoteChatID = strings.TrimSpace(remoteChatID)
+	if maxRemoteID <= 0 || remoteChatID == "" {
 		return nil, nil
 	}
 	rows, err := d.conn.QueryContext(ctx, `
@@ -24,11 +26,12 @@ func (d *DB) MarkOutgoingReadUpTo(ctx context.Context, provider string, maxRemot
 		FROM messages m
 		JOIN contact_channels cc ON cc.id = m.channel_id
 		WHERE lower(cc.provider) = lower(?)
+		  AND cc.remote_id = ?
 		  AND m.sender_type = 'me'
 		  AND m.status != 'read'
 		  AND m.remote_message_id GLOB '[0-9]*'
 		  AND CAST(m.remote_message_id AS INTEGER) > 0
-		  AND CAST(m.remote_message_id AS INTEGER) <= ?;`, strings.TrimSpace(provider), maxRemoteID)
+		  AND CAST(m.remote_message_id AS INTEGER) <= ?;`, strings.TrimSpace(provider), remoteChatID, maxRemoteID)
 	if err != nil {
 		return nil, err
 	}

@@ -182,6 +182,7 @@ type Server struct {
 	installer     PluginInstaller
 	loader        PluginLoader
 	stopper       PluginStopper
+	disabler      PluginStopper
 	registry      *pluginmgr.RegistryClient
 	manifestStore *pluginmgr.ManifestStore
 	tuiVersion    string
@@ -210,6 +211,9 @@ func (s *Server) SetPluginLoader(l PluginLoader) { s.loader = l }
 
 // SetPluginStopper inyecta el callback que detiene un plugin en ejecución.
 func (s *Server) SetPluginStopper(fn PluginStopper) { s.stopper = fn }
+
+// SetPluginDisabler inyecta el callback que detiene y marca como deshabilitado un plugin en caliente.
+func (s *Server) SetPluginDisabler(fn PluginStopper) { s.disabler = fn }
 
 // SetRegistryClient inyecta el cliente del registro remoto de plugins.
 func (s *Server) SetRegistryClient(r *pluginmgr.RegistryClient) { s.registry = r }
@@ -502,84 +506,20 @@ func (s *Server) SendMessage(ctx context.Context, req *conduitv1.SendMessageRequ
 		})
 	}
 
-	// Si hay plugin activo para este canal, despachar el mensaje real
+	// Resolver instancia del plugin antes de persistir para evitar carreras de datos
+	// entre el guardado inicial y la goroutine que envía al proveedor.
+	var dispatchInst *pluginmgr.Instance
+	var dispatchPluginName string
+	var missingPluginErr string
 	if targetChannel != nil && s.plugins != nil {
 		pluginName := string(targetChannel.Provider)
 		if inst, ok := s.plugins.GetInstance(pluginName); ok {
-			go func() {
-				// Subir media puede tardar mucho más que enviar texto.
-				timeout := 10 * time.Second
-				if len(attachments) > 0 {
-					timeout = 2 * time.Minute
-				}
-				outCtx, cancel := context.WithTimeout(context.Background(), timeout)
-				defer cancel()
-				var protoLoc *conduitv1.ProtoLocation
-				if outgoingLocation != nil {
-					protoLoc = &conduitv1.ProtoLocation{
-						Latitude: outgoingLocation.Latitude, Longitude: outgoingLocation.Longitude,
-						Title: outgoingLocation.Title, Address: outgoingLocation.Address,
-					}
-				}
-				var protoContact *conduitv1.ProtoSharedContact
-				if outgoingContact != nil {
-					protoContact = &conduitv1.ProtoSharedContact{
-						DisplayName: outgoingContact.DisplayName, PhoneNumber: outgoingContact.PhoneNumber,
-						Vcard: outgoingContact.Vcard,
-					}
-				}
-				resp, err := inst.RPC.SendOutgoingMessage(outCtx, &conduitv1.OutgoingMessageRequest{
-					RemoteRecipientId: targetChannel.RemoteID,
-					Body:              bodyText,
-					ReplyToRemoteId:   replyToRemoteID,
-					Attachments:       outgoingProtoAttachments(attachments),
-					ContentType:       string(contentType),
-					Location:          protoLoc,
-					SharedContact:     protoContact,
-					Silent:            req.GetSilent(),
-				})
-				if err != nil {
-					fmt.Printf("⚠️ Error enviando mensaje a plugin %s: %v\n", pluginName, err)
-					domainMsg.Status = domain.StatusFailed
-					_ = s.db.SaveMessage(context.Background(), domainMsg)
-					s.bus.Publish(eventbus.EventMessageStatus, &conduitv1.MessageStatusEvent{
-						MessageId:      domainMsg.ID,
-						ConversationId: domainMsg.ConversationID,
-						Status:         string(domain.StatusFailed),
-						Error:          err.Error(),
-					})
-				} else if !resp.Success {
-					fmt.Printf("⚠️ Plugin %s rechazó el envío de mensaje: %s\n", pluginName, resp.ErrorMessage)
-					domainMsg.Status = domain.StatusFailed
-					_ = s.db.SaveMessage(context.Background(), domainMsg)
-					s.bus.Publish(eventbus.EventMessageStatus, &conduitv1.MessageStatusEvent{
-						MessageId:      domainMsg.ID,
-						ConversationId: domainMsg.ConversationID,
-						Status:         string(domain.StatusFailed),
-						Error:          resp.ErrorMessage,
-					})
-				} else {
-					domainMsg.Status = domain.StatusSent
-					domainMsg.RemoteMessageID = resp.RemoteMessageId
-					_ = s.db.SaveMessage(context.Background(), domainMsg)
-					s.bus.Publish(eventbus.EventMessageStatus, &conduitv1.MessageStatusEvent{
-						MessageId:       domainMsg.ID,
-						ConversationId:  domainMsg.ConversationID,
-						Status:          string(domain.StatusSent),
-						RemoteMessageId: domainMsg.RemoteMessageID,
-					})
-				}
-			}()
+			dispatchInst = inst
+			dispatchPluginName = pluginName
 		} else {
-			errMsg := fmt.Sprintf("plugin '%s' is not running", pluginName)
+			missingPluginErr = fmt.Sprintf("plugin '%s' is not running", pluginName)
 			fmt.Printf("⚠️ No se encontró plugin instanciado para '%s'\n", pluginName)
 			domainMsg.Status = domain.StatusFailed
-			s.bus.Publish(eventbus.EventMessageStatus, &conduitv1.MessageStatusEvent{
-				MessageId:      domainMsg.ID,
-				ConversationId: domainMsg.ConversationID,
-				Status:         string(domain.StatusFailed),
-				Error:          errMsg,
-			})
 		}
 	}
 
@@ -592,11 +532,93 @@ func (s *Server) SendMessage(ctx context.Context, req *conduitv1.SendMessageRequ
 		_ = s.db.SetConversationActiveChannel(ctx, req.ConversationId, channelID)
 	}
 
-	// Publicar evento en el bus
+	// Publicar evento en el bus antes de despachar en paralelo.
 	s.bus.Publish(eventbus.EventMessageSent, domainMsg)
+	protoResp := domainMsgToProto(domainMsg)
+
+	if missingPluginErr != "" {
+		s.bus.Publish(eventbus.EventMessageStatus, &conduitv1.MessageStatusEvent{
+			MessageId:      domainMsg.ID,
+			ConversationId: domainMsg.ConversationID,
+			Status:         string(domain.StatusFailed),
+			Error:          missingPluginErr,
+		})
+	}
+
+	if dispatchInst != nil {
+		msgID := domainMsg.ID
+		convID := domainMsg.ConversationID
+		remoteRecipientID := targetChannel.RemoteID
+		accountID := targetChannel.AccountID
+		protoAtts := outgoingProtoAttachments(attachments)
+		hasAttachments := len(attachments) > 0
+		contentTypeStr := string(contentType)
+		silent := req.GetSilent()
+		var protoLoc *conduitv1.ProtoLocation
+		if outgoingLocation != nil {
+			protoLoc = &conduitv1.ProtoLocation{
+				Latitude: outgoingLocation.Latitude, Longitude: outgoingLocation.Longitude,
+				Title: outgoingLocation.Title, Address: outgoingLocation.Address,
+			}
+		}
+		var protoContact *conduitv1.ProtoSharedContact
+		if outgoingContact != nil {
+			protoContact = &conduitv1.ProtoSharedContact{
+				DisplayName: outgoingContact.DisplayName, PhoneNumber: outgoingContact.PhoneNumber,
+				Vcard: outgoingContact.Vcard,
+			}
+		}
+		go func() {
+			// Subir media puede tardar mucho más que enviar texto.
+			timeout := 10 * time.Second
+			if hasAttachments {
+				timeout = 2 * time.Minute
+			}
+			outCtx, cancel := context.WithTimeout(context.Background(), timeout)
+			defer cancel()
+			resp, err := dispatchInst.RPC.SendOutgoingMessage(outCtx, &conduitv1.OutgoingMessageRequest{
+				RemoteRecipientId: remoteRecipientID,
+				Body:              bodyText,
+				ReplyToRemoteId:   replyToRemoteID,
+				Attachments:       protoAtts,
+				ContentType:       contentTypeStr,
+				AccountId:         accountID,
+				Location:          protoLoc,
+				SharedContact:     protoContact,
+				Silent:            silent,
+			})
+			if err != nil {
+				fmt.Printf("⚠️ Error enviando mensaje a plugin %s: %v\n", dispatchPluginName, err)
+				_ = s.db.UpdateOutgoingMessageStatusByID(context.Background(), msgID, domain.StatusFailed, "")
+				s.bus.Publish(eventbus.EventMessageStatus, &conduitv1.MessageStatusEvent{
+					MessageId:      msgID,
+					ConversationId: convID,
+					Status:         string(domain.StatusFailed),
+					Error:          err.Error(),
+				})
+			} else if !resp.Success {
+				fmt.Printf("⚠️ Plugin %s rechazó el envío de mensaje: %s\n", dispatchPluginName, resp.ErrorMessage)
+				_ = s.db.UpdateOutgoingMessageStatusByID(context.Background(), msgID, domain.StatusFailed, "")
+				s.bus.Publish(eventbus.EventMessageStatus, &conduitv1.MessageStatusEvent{
+					MessageId:      msgID,
+					ConversationId: convID,
+					Status:         string(domain.StatusFailed),
+					Error:          resp.ErrorMessage,
+				})
+			} else {
+				_ = s.db.UpdateOutgoingMessageStatusByID(context.Background(), msgID, domain.StatusSent, resp.RemoteMessageId)
+				s.bus.Publish(eventbus.EventMessageStatus, &conduitv1.MessageStatusEvent{
+					MessageId:       msgID,
+					ConversationId:  convID,
+					Status:          string(domain.StatusSent),
+					RemoteMessageId: resp.RemoteMessageId,
+				})
+			}
+		}()
+	}
 
 	return &conduitv1.SendMessageResponse{
-		Message: domainMsgToProto(domainMsg),
+		Message: protoResp,
 	}, nil
 }
 
@@ -1510,20 +1532,49 @@ func (s *Server) TogglePlugin(ctx context.Context, req *conduitv1.TogglePluginRe
 			if path := s.hotEnablePath(pluginID); path != "" && s.loader != nil {
 				if err := s.loader(ctx, path); err != nil {
 					actionErr = status.Errorf(codes.Internal, "no se pudo iniciar el plugin %s: %v", pluginID, err)
+				} else {
+					var prov conduitv1.Provider
+					if d, ok := s.findDiscovered(pluginID); ok && d.Manifest != nil {
+						prov = d.Manifest.GetProvider()
+					}
+					if accs, err := s.db.ListAccounts(ctx); err == nil {
+						var ids []string
+						for _, acc := range accs {
+							provName := strings.ToLower(strings.TrimPrefix(acc.GetProvider().String(), "PROVIDER_"))
+							if (prov != conduitv1.Provider_PROVIDER_UNSPECIFIED && acc.GetProvider() == prov) ||
+								strings.EqualFold(provName, pluginID) {
+								ids = append(ids, acc.GetId())
+							}
+						}
+						if len(ids) > 0 {
+							s.reconnectAccounts(ctx, ids)
+						}
+					}
 				}
 			}
 		}
-	} else if s.stopper != nil {
-		// Recordar el binario antes de detener: el stopper real (StopPlugin) lo
-		// olvida de sus registros y reactivar después necesita la ruta.
-		if d, ok := s.findDiscovered(pluginID); ok && d.Path != "" {
-			if s.pluginPaths == nil {
-				s.pluginPaths = make(map[string]string)
-			}
-			s.pluginPaths[pluginID] = d.Path
+	} else {
+		stopFn := s.disabler
+		if stopFn == nil {
+			stopFn = s.stopper
 		}
-		if err := s.stopper(pluginID); err != nil {
-			actionErr = status.Errorf(codes.Internal, "no se pudo detener el plugin %s: %v", pluginID, err)
+		if stopFn != nil {
+			// Recordar el binario antes de detener: si se usa StopPlugin lo olvida
+			// de sus registros y reactivar después necesita la ruta.
+			if d, ok := s.findDiscovered(pluginID); ok && d.Path != "" {
+				if s.pluginPaths == nil {
+					s.pluginPaths = make(map[string]string)
+				}
+				s.pluginPaths[pluginID] = d.Path
+			}
+			if err := stopFn(pluginID); err != nil {
+				actionErr = status.Errorf(codes.Internal, "no se pudo detener el plugin %s: %v", pluginID, err)
+			} else {
+				_ = s.db.UpdateAccountsStatusByProvider(ctx, pluginID, "disconnected", "plugin deshabilitado")
+				if s.bus != nil {
+					s.bus.Publish(eventbus.EventChannelConnected, pluginID+":disconnected:plugin deshabilitado")
+				}
+			}
 		}
 	}
 	if actionErr != nil {
@@ -1628,6 +1679,9 @@ func (s *Server) SendReaction(ctx context.Context, req *conduitv1.SendReactionRe
 	if channel != nil && s.plugins != nil {
 		pluginName := string(channel.Provider)
 		if inst, ok := s.plugins.GetInstance(pluginName); ok {
+			accountID := channel.AccountID
+			remoteChatID := channel.RemoteID
+			remoteMsgID := msg.RemoteMessageID
 			outEmoji := emoji
 			if !added {
 				outEmoji = ""
@@ -1636,8 +1690,9 @@ func (s *Server) SendReaction(ctx context.Context, req *conduitv1.SendReactionRe
 				outCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 				defer cancel()
 				_, _ = inst.RPC.SendReaction(outCtx, &conduitv1.PluginReactionRequest{
-					RemoteChatId:    channel.RemoteID,
-					RemoteMessageId: msg.RemoteMessageID,
+					AccountId:       accountID,
+					RemoteChatId:    remoteChatID,
+					RemoteMessageId: remoteMsgID,
 					Emoji:           outEmoji,
 				})
 			}()
@@ -1668,7 +1723,50 @@ func (s *Server) SendVote(ctx context.Context, req *conduitv1.SendVoteRequest) (
 		return nil, status.Error(codes.InvalidArgument, "message_id es obligatorio")
 	}
 	if len(req.SelectedOptions) == 0 {
-		return nil, status.Error(codes.InvalidArgument, "debes seleccionar al menos una opción")
+		msg, err := s.findPollMessage(ctx, req.MessageId)
+		if err != nil {
+			return nil, status.Error(codes.InvalidArgument, "debes seleccionar al menos una opción")
+		}
+		poll, err := s.db.GetPoll(ctx, msg.ID)
+		if err != nil || poll == nil {
+			return nil, status.Error(codes.InvalidArgument, "debes seleccionar al menos una opción")
+		}
+		if poll.IsClosed {
+			return nil, status.Error(codes.FailedPrecondition, "la encuesta está cerrada")
+		}
+		if poll.IsQuiz || (!poll.AllowRetract && poll.SelectableCount <= 1) {
+			return nil, status.Error(codes.FailedPrecondition, "esta encuesta no permite retirar el voto")
+		}
+		if err := s.db.ClearVotesForVoter(ctx, msg.ID, "me"); err != nil {
+			return nil, status.Errorf(codes.Internal, "no se pudo retirar el voto: %v", err)
+		}
+		updatedPoll, err := s.db.GetPoll(ctx, msg.ID)
+		if err != nil || updatedPoll == nil {
+			return nil, status.Errorf(codes.Internal, "no se pudo recargar la encuesta: %v", err)
+		}
+		msg.Poll = updatedPoll
+		s.bus.Publish(eventbus.EventMessageUpdated, msg)
+		if channel, _ := s.db.GetChannelByID(ctx, msg.ChannelID); channel != nil {
+			if client, ok := s.pluginClientForChannel(channel); ok {
+				accountID := channel.AccountID
+				remoteChatID := channel.RemoteID
+				remoteMsgID := msg.RemoteMessageID
+				go func() {
+					outCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+					defer cancel()
+					_, _ = client.SendVote(outCtx, &conduitv1.PluginVoteRequest{
+						AccountId:       accountID,
+						RemoteChatId:    remoteChatID,
+						RemoteMessageId: remoteMsgID,
+						SelectedOptions: nil,
+					})
+				}()
+			}
+		}
+		return &conduitv1.SendVoteResponse{
+			Success: true,
+			Poll:    storage.PollDomainToProto(updatedPoll),
+		}, nil
 	}
 
 	msg, err := s.findPollMessage(ctx, req.MessageId)
@@ -1686,18 +1784,16 @@ func (s *Server) SendVote(ctx context.Context, req *conduitv1.SendVoteRequest) (
 		return nil, status.Error(codes.FailedPrecondition, "la encuesta está cerrada")
 	}
 
-	selectedSet := make(map[string]bool)
-	for _, opt := range req.SelectedOptions {
-		selectedSet[strings.TrimSpace(opt)] = true
-	}
-	matchOption := func(opt domain.PollOption) bool {
-		return selectedSet[opt.ID] || selectedSet[opt.Text]
-	}
-
-	if poll.SelectableCount <= 1 {
+	var resolved []string
+	seenOpt := make(map[string]bool)
+	for _, raw := range req.SelectedOptions {
+		sel := strings.TrimSpace(raw)
+		if sel == "" {
+			continue
+		}
 		var target *domain.PollOption
 		for i := range poll.Options {
-			if matchOption(poll.Options[i]) {
+			if poll.Options[i].ID == sel || poll.Options[i].Text == sel {
 				target = &poll.Options[i]
 				break
 			}
@@ -1705,27 +1801,29 @@ func (s *Server) SendVote(ctx context.Context, req *conduitv1.SendVoteRequest) (
 		if target == nil {
 			return nil, status.Error(codes.InvalidArgument, "la opción seleccionada no existe en la encuesta")
 		}
-		if err := s.db.ClearVotesForVoter(ctx, msg.ID, "me"); err != nil {
-			return nil, status.Errorf(codes.Internal, "no se pudo actualizar el voto: %v", err)
+		if !seenOpt[target.ID] {
+			seenOpt[target.ID] = true
+			resolved = append(resolved, target.ID)
 		}
-		if err := s.db.AddPollVote(ctx, msg.ID, target.ID, "me", "me"); err != nil {
+	}
+	if len(resolved) == 0 {
+		return nil, status.Error(codes.InvalidArgument, "debes seleccionar al menos una opción")
+	}
+
+	maxSelectable := poll.SelectableCount
+	if maxSelectable <= 1 {
+		maxSelectable = 1
+	}
+	if len(resolved) > maxSelectable {
+		return nil, status.Errorf(codes.InvalidArgument, "solo puedes seleccionar hasta %d opciones", maxSelectable)
+	}
+
+	if err := s.db.ClearVotesForVoter(ctx, msg.ID, "me"); err != nil {
+		return nil, status.Errorf(codes.Internal, "no se pudo actualizar el voto: %v", err)
+	}
+	for _, optID := range resolved {
+		if err := s.db.AddPollVote(ctx, msg.ID, optID, "me", "me"); err != nil {
 			return nil, status.Errorf(codes.Internal, "no se pudo guardar el voto: %v", err)
-		}
-	} else {
-		for i := range poll.Options {
-			opt := &poll.Options[i]
-			if !matchOption(*opt) {
-				continue
-			}
-			if opt.Chosen {
-				if err := s.db.RemovePollVote(ctx, msg.ID, opt.ID, "me"); err != nil {
-					return nil, status.Errorf(codes.Internal, "no se pudo retirar el voto: %v", err)
-				}
-			} else {
-				if err := s.db.AddPollVote(ctx, msg.ID, opt.ID, "me", "me"); err != nil {
-					return nil, status.Errorf(codes.Internal, "no se pudo guardar el voto: %v", err)
-				}
-			}
 		}
 	}
 
@@ -1736,15 +1834,27 @@ func (s *Server) SendVote(ctx context.Context, req *conduitv1.SendVoteRequest) (
 	msg.Poll = updatedPoll
 	s.bus.Publish(eventbus.EventMessageUpdated, msg)
 
+	var finalSelected []string
+	for _, opt := range updatedPoll.Options {
+		if opt.Chosen {
+			finalSelected = append(finalSelected, opt.ID)
+		}
+	}
+
 	channel, _ := s.db.GetChannelByID(ctx, msg.ChannelID)
 	if client, ok := s.pluginClientForChannel(channel); ok && channel != nil {
+		accountID := channel.AccountID
+		remoteChatID := channel.RemoteID
+		remoteMsgID := msg.RemoteMessageID
+		selectedCopy := append([]string(nil), finalSelected...)
 		go func() {
 			outCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			_, _ = client.SendVote(outCtx, &conduitv1.PluginVoteRequest{
-				RemoteChatId:    channel.RemoteID,
-				RemoteMessageId: msg.RemoteMessageID,
-				SelectedOptions: req.SelectedOptions,
+				AccountId:       accountID,
+				RemoteChatId:    remoteChatID,
+				RemoteMessageId: remoteMsgID,
+				SelectedOptions: selectedCopy,
 			})
 		}()
 	}
@@ -1795,6 +1905,7 @@ func (s *Server) ClickButton(ctx context.Context, req *conduitv1.ClickButtonRequ
 	defer cancel()
 
 	resp, err := inst.RPC.ClickButton(outCtx, &conduitv1.PluginClickButtonRequest{
+		AccountId:       channel.AccountID,
 		RemoteChatId:    channel.RemoteID,
 		RemoteMessageId: msg.RemoteMessageID,
 		ButtonId:        req.ButtonId,
@@ -1852,12 +1963,16 @@ func (s *Server) EditMessage(ctx context.Context, req *conduitv1.EditMessageRequ
 	if channel != nil && s.plugins != nil {
 		pluginName := string(channel.Provider)
 		if inst, ok := s.plugins.GetInstance(pluginName); ok {
+			accountID := channel.AccountID
+			remoteChatID := channel.RemoteID
+			remoteMsgID := msg.RemoteMessageID
 			go func() {
 				outCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 				defer cancel()
 				_, _ = inst.RPC.EditMessage(outCtx, &conduitv1.PluginEditMessageRequest{
-					RemoteChatId:    channel.RemoteID,
-					RemoteMessageId: msg.RemoteMessageID,
+					AccountId:       accountID,
+					RemoteChatId:    remoteChatID,
+					RemoteMessageId: remoteMsgID,
 					NewBody:         newBody,
 				})
 			}()
@@ -1896,6 +2011,9 @@ func (s *Server) DeleteMessage(ctx context.Context, req *conduitv1.DeleteMessage
 	if channel != nil && s.plugins != nil && req.GetForEveryone() {
 		pluginName := string(channel.Provider)
 		if inst, ok := s.plugins.GetInstance(pluginName); ok {
+			accountID := channel.AccountID
+			remoteChatID := channel.RemoteID
+			remoteMsgID := msg.RemoteMessageID
 			forEveryone := true
 			participantID := req.GetParticipantId()
 			if participantID == "" && msg.SenderType != domain.SenderMe {
@@ -1905,8 +2023,9 @@ func (s *Server) DeleteMessage(ctx context.Context, req *conduitv1.DeleteMessage
 				outCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 				defer cancel()
 				_, _ = inst.RPC.DeleteMessage(outCtx, &conduitv1.PluginDeleteMessageRequest{
-					RemoteChatId:    channel.RemoteID,
-					RemoteMessageId: msg.RemoteMessageID,
+					AccountId:       accountID,
+					RemoteChatId:    remoteChatID,
+					RemoteMessageId: remoteMsgID,
 					ForEveryone:     forEveryone,
 					ParticipantId:   participantID,
 				})
@@ -1943,16 +2062,22 @@ func (s *Server) PinMessage(ctx context.Context, req *conduitv1.PinMessageReques
 	if channel != nil && s.plugins != nil {
 		pluginName := string(channel.Provider)
 		if inst, ok := s.plugins.GetInstance(pluginName); ok {
+			accountID := channel.AccountID
+			remoteChatID := channel.RemoteID
+			remoteMsgID := msg.RemoteMessageID
+			pinned := req.Pinned
+			fromMe := msg.SenderType == domain.SenderMe
+			participantID := msg.SenderRemoteID
 			go func() {
 				outCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 				defer cancel()
-				fromMe := (msg.SenderType == domain.SenderMe)
 				_, _ = inst.RPC.PinMessage(outCtx, &conduitv1.PluginPinMessageRequest{
-					RemoteChatId:    channel.RemoteID,
-					RemoteMessageId: msg.RemoteMessageID,
-					Pinned:          req.Pinned,
+					AccountId:       accountID,
+					RemoteChatId:    remoteChatID,
+					RemoteMessageId: remoteMsgID,
+					Pinned:          pinned,
 					FromMe:          fromMe,
-					ParticipantId:   msg.SenderRemoteID,
+					ParticipantId:   participantID,
 				})
 			}()
 		}

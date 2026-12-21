@@ -14,6 +14,26 @@ listed under an **SDK** heading inside each version.
 
 ## [Unreleased]
 
+### Fixed
+
+- Storage safety and poll integrity: limit attachment file deletion to the
+  managed `mediaDir` (`SetMediaDir`), clear `reply_to_message_id` references
+  before `ClearConversationMessages`/`DeleteConversation` to satisfy foreign
+  keys, scope `MarkOutgoingReadUpTo` by chat `remote_id`, and preserve existing
+  poll metadata and raw option IDs on partial `UpsertPollSnapshot` updates.
+- Core RPC multi-account and concurrency hardening: propagate `AccountId` and
+  capture local copies before async goroutines across all plugin dispatches,
+  eliminate the `SendMessage` persist/dispatch race, align `SendVote` with
+  full-selection and retraction semantics (`[]`), fix `TogglePlugin` hot
+  disable/enable lifecycle (keeping disabled plugins discoverable and updating
+  account status), and fix an unlocked read race in `phase5_test.go`.
+- GUI security and poll UX: update `handleVotePoll` to send full multi-choice
+  selections, enforce `selectable_count`, and retract votes with `[]`
+  (respecting `is_quiz`/`allow_retract`); replace remaining inline `onclick`
+  JS-string interpolations with `data-*` attributes; validate HTTP(S) URL
+  schemes (`isSafeHttpUrl`) and sanitize story background CSS colors
+  (`sanitizeCssColor`).
+
 ### Added
 
 - Chat organization and search: per-conversation state (archive, mute, pin,

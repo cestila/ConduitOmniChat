@@ -69,6 +69,7 @@ func FlushReadSync(ctx context.Context, db *storage.DB, plugins *pluginmgr.Manag
 
 		callCtx, cancel := context.WithTimeout(ctx, readSyncTimeout)
 		resp, err := inst.RPC.MarkRead(callCtx, &conduitv1.PluginMarkReadRequest{
+			AccountId:        ch.AccountID,
 			RemoteChatId:     ch.RemoteID,
 			RemoteMessageIds: ids,
 			RemoteSenderIds:  senders,

@@ -81,7 +81,10 @@ func TestDeleteMessageCleansDependentsFilesAndActivity(t *testing.T) {
 		ReplyToMessageID: strPtr("m1"),
 	}))
 
-	localFile := filepath.Join(t.TempDir(), "adjunto.bin")
+	mediaDir := filepath.Join(t.TempDir(), "media")
+	require.NoError(t, os.MkdirAll(mediaDir, 0o700))
+	db.SetMediaDir(mediaDir)
+	localFile := filepath.Join(mediaDir, "adjunto.bin")
 	require.NoError(t, os.WriteFile(localFile, []byte("datos"), 0o600))
 	require.NoError(t, db.SaveAttachment(ctx, &domain.Attachment{
 		ID: "att1", MessageID: "m1", FileName: "adjunto.bin", MimeType: "application/octet-stream",
@@ -100,7 +103,7 @@ func TestDeleteMessageCleansDependentsFilesAndActivity(t *testing.T) {
 	require.NoError(t, db.conn.QueryRow("SELECT COUNT(*) FROM message_reactions WHERE message_id = 'm1'").Scan(&n))
 	assert.Zero(t, n, "las reacciones no deben quedar huérfanas")
 	_, statErr := os.Stat(localFile)
-	assert.True(t, os.IsNotExist(statErr), "el archivo local del adjunto debe borrarse")
+	assert.True(t, os.IsNotExist(statErr), "el archivo local gestionado del adjunto debe borrarse")
 
 	// La respuesta sobrevive sin la referencia al mensaje eliminado.
 	reply, err := db.FindMessageByID(ctx, "m2")
@@ -118,4 +121,94 @@ func TestDeleteMessageCleansDependentsFilesAndActivity(t *testing.T) {
 	conv, err = db.GetConversationByID(ctx, "conv1")
 	require.NoError(t, err)
 	assert.Equal(t, int64(0), conv.LastMessageAtUnix)
+}
+
+func TestDeleteMessagePreservesExternalAndSharedFiles(t *testing.T) {
+	db, err := NewDB(filepath.Join(t.TempDir(), "safe-delete.db"))
+	require.NoError(t, err)
+	defer db.Close()
+	ctx := context.Background()
+
+	mediaDir := filepath.Join(t.TempDir(), "media")
+	require.NoError(t, os.MkdirAll(mediaDir, 0o700))
+	db.SetMediaDir(mediaDir)
+
+	userDir := filepath.Join(t.TempDir(), "documents")
+	require.NoError(t, os.MkdirAll(userDir, 0o700))
+	externalFile := filepath.Join(userDir, "contrato.pdf")
+	require.NoError(t, os.WriteFile(externalFile, []byte("pdf"), 0o600))
+
+	sharedFile := filepath.Join(mediaDir, "compartido.bin")
+	require.NoError(t, os.WriteFile(sharedFile, []byte("bin"), 0o600))
+
+	require.NoError(t, db.SaveChannel(ctx, &domain.ContactChannel{ID: "ch1", Provider: domain.ProviderWhatsApp, RemoteID: "wa-1"}))
+	require.NoError(t, db.EnsureConversation(ctx, &domain.Conversation{ID: "conv1", Title: "Chat"}))
+	now := time.Now()
+	require.NoError(t, db.SaveMessage(ctx, &domain.Message{
+		ID: "m1", ConversationID: "conv1", ChannelID: "ch1", RemoteMessageID: "r1",
+		SenderType: domain.SenderMe, Body: "enviado", ContentType: domain.ContentTypeDocument,
+		Status: domain.StatusSent, SentAt: now,
+	}))
+	require.NoError(t, db.SaveMessage(ctx, &domain.Message{
+		ID: "m2", ConversationID: "conv1", ChannelID: "ch1", RemoteMessageID: "r2",
+		SenderType: domain.SenderContact, Body: "copia", ContentType: domain.ContentTypeDocument,
+		Status: domain.StatusDelivered, SentAt: now.Add(time.Second),
+	}))
+	require.NoError(t, db.SaveAttachment(ctx, &domain.Attachment{
+		ID: "att-ext", MessageID: "m1", FileName: "contrato.pdf", MimeType: "application/pdf",
+		LocalPath: strPtr(externalFile), DownloadStatus: domain.MediaCached,
+	}))
+	require.NoError(t, db.SaveAttachment(ctx, &domain.Attachment{
+		ID: "att-sh1", MessageID: "m1", FileName: "compartido.bin", MimeType: "application/octet-stream",
+		LocalPath: strPtr(sharedFile), DownloadStatus: domain.MediaCached,
+	}))
+	require.NoError(t, db.SaveAttachment(ctx, &domain.Attachment{
+		ID: "att-sh2", MessageID: "m2", FileName: "compartido.bin", MimeType: "application/octet-stream",
+		LocalPath: strPtr(sharedFile), DownloadStatus: domain.MediaCached,
+	}))
+
+	require.NoError(t, db.DeleteMessage(ctx, "m1"))
+
+	_, err = os.Stat(externalFile)
+	assert.NoError(t, err, "un archivo fuera de mediaDir (original del usuario) NO debe borrarse")
+	_, err = os.Stat(sharedFile)
+	assert.NoError(t, err, "un archivo aún referenciado por otro mensaje NO debe borrarse")
+}
+
+func TestClearAndDeleteConversationHandleReplyForeignKeys(t *testing.T) {
+	db, err := NewDB(filepath.Join(t.TempDir(), "clear-fk.db"))
+	require.NoError(t, err)
+	defer db.Close()
+	ctx := context.Background()
+
+	require.NoError(t, db.SaveChannel(ctx, &domain.ContactChannel{ID: "ch1", Provider: domain.ProviderTelegram, RemoteID: "tg-1"}))
+	require.NoError(t, db.EnsureConversation(ctx, &domain.Conversation{ID: "conv1", Title: "Chat"}))
+	now := time.Now()
+	require.NoError(t, db.SaveMessage(ctx, &domain.Message{
+		ID: "m-base", ConversationID: "conv1", ChannelID: "ch1", RemoteMessageID: "1",
+		SenderType: domain.SenderContact, Body: "base", ContentType: domain.ContentTypeText,
+		Status: domain.StatusDelivered, SentAt: now,
+	}))
+	require.NoError(t, db.SaveMessage(ctx, &domain.Message{
+		ID: "m-star", ConversationID: "conv1", ChannelID: "ch1", RemoteMessageID: "2",
+		SenderType: domain.SenderContact, Body: "destacado", ContentType: domain.ContentTypeText,
+		Status: domain.StatusDelivered, SentAt: now.Add(time.Second), ReplyToMessageID: strPtr("m-base"),
+	}))
+	_, err = db.conn.ExecContext(ctx, "UPDATE messages SET is_starred = 1 WHERE id = 'm-star'")
+	require.NoError(t, err)
+
+	deleted, err := db.ClearConversationMessages(ctx, "conv1", true)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), deleted)
+
+	star, err := db.FindMessageByID(ctx, "m-star")
+	require.NoError(t, err)
+	assert.Nil(t, star.ReplyToMessageID)
+
+	require.NoError(t, db.SaveMessage(ctx, &domain.Message{
+		ID: "m-r2", ConversationID: "conv1", ChannelID: "ch1", RemoteMessageID: "3",
+		SenderType: domain.SenderContact, Body: "cita", ContentType: domain.ContentTypeText,
+		Status: domain.StatusDelivered, SentAt: now.Add(2 * time.Second), ReplyToMessageID: strPtr("m-star"),
+	}))
+	require.NoError(t, db.DeleteConversation(ctx, "conv1"))
 }

@@ -193,7 +193,11 @@ async function run() {
   check('panel de contacto muestra el email', contactHtml.includes('juan@example.com'));
   check('panel de contacto lista todas las cuentas', contactHtml.includes('WhatsApp') && contactHtml.includes('Telegram'));
   check('panel de contacto marca el canal preferido', /info-channel-preferred/.test(contactHtml) && /Preferid/i.test(contactHtml));
-  check('panel de contacto ofrece iniciar chat por cuenta', contactHtml.includes("startChatFromInfo('c-1', 'ch-wa')") && contactHtml.includes("startChatFromInfo('c-1', 'ch-tg')"));
+  check('panel de contacto ofrece iniciar chat por cuenta',
+    contactHtml.includes('data-contact-id="c-1"')
+    && contactHtml.includes('data-channel-id="ch-wa"')
+    && contactHtml.includes('data-channel-id="ch-tg"')
+    && contactHtml.includes('startChatFromInfo('));
   check('el panel no pidió detalles de grupo para un 1:1', app.calls.getConversationDetails.length === 0);
   closePanel();
   check('closeInfoPanel cierra el drawer', !isOpen() && drawerHidden());
@@ -228,7 +232,9 @@ async function run() {
     /\bdisabled\b/.test(plainBlock) && /no está en tus contactos/i.test(plainBlock), plainBlock.slice(0, 400));
   const channelBlock = memberBlock(groupHtml, 'r-admin');
   check('el miembro con canal ofrece iniciar chat con sus ids',
-    channelBlock.includes("startChatFromInfo('c-2', 'ch-c2')"), channelBlock.slice(0, 400));
+    channelBlock.includes('data-contact-id="c-2"')
+    && channelBlock.includes('data-channel-id="ch-c2"')
+    && channelBlock.includes('startChatFromInfo('), channelBlock.slice(0, 400));
 
   // ---------- 3. refresh_error: miembros persistidos + aviso ----------
   closePanel();
@@ -275,7 +281,9 @@ async function run() {
   const juanRow = rows.find(r => (r.innerHTML || '').includes('Juan Pérez'));
   check('la fila de contacto expone un botón de información', Boolean(juanRow && juanRow.innerHTML.includes('data-contact-info="c-1"')));
   check('la fila conserva el chip de inicio de chat existente',
-    Boolean(juanRow && juanRow.innerHTML.includes("startChatWithChannel('c-1', 'ch-wa')")));
+    Boolean(juanRow && juanRow.innerHTML.includes('data-contact-id="c-1"')
+      && juanRow.innerHTML.includes('data-channel-id="ch-wa"')
+      && juanRow.innerHTML.includes('startChatWithChannel(')));
 
   const startChatsBefore = app.calls.startChat.length;
   app.el.contactsList.click({ target: { closest: sel => (sel === '.contact-info-btn' ? { dataset: { contactInfo: 'c-1' } } : null) } });
@@ -587,7 +595,14 @@ async function run() {
   const groupMsg = { id: 'm-1', conversation_id: 'conv-group', sender_name: 'Carla Gómez', sender_remote_id: 'r-admin', sender_type: 'Carla Gómez' };
   const groupConv = app.state.conversations.find(c => c.id === 'conv-group');
   const groupLabel = app.senderLabelHTML(groupMsg, groupConv, 'Carla Gómez');
-  check('en un grupo el nombre del remitente es un botón', groupLabel.includes('msg-sender-link') && groupLabel.includes("openMessageSenderInfo('conv-group', 'r-admin')"), groupLabel);
+  check(
+    'en un grupo el nombre del remitente es un botón',
+    groupLabel.includes('msg-sender-link') &&
+      groupLabel.includes('data-conv-id="conv-group"') &&
+      groupLabel.includes('data-sender-remote-id="r-admin"') &&
+      groupLabel.includes("openMessageSenderInfo(this.getAttribute('data-conv-id'), this.getAttribute('data-sender-remote-id'))"),
+    groupLabel
+  );
   const dmLabel = app.senderLabelHTML(groupMsg, { id: 'conv-dm', title: 'Juan' }, 'Juan Pérez');
   check('en un 1 a 1 el nombre queda como texto', !dmLabel.includes('msg-sender-link'), dmLabel);
 

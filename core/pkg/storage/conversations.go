@@ -930,14 +930,69 @@ func (d *DB) MoveMessages(ctx context.Context, fromConversationID, toConversatio
 	return result.RowsAffected()
 }
 
-// DeleteConversation elimina una conversación junto con su snapshot de miembros.
-// Las foreign keys de SQLite no se aplican en este proyecto, así que el borrado de
-// los hijos es explícito.
+// DeleteConversation elimina una conversación junto con su snapshot de miembros,
+// limpiando previamente referencias reply_to_message_id para satisfacer las FKs
+// y eliminando al final sólo archivos cacheados dentro de mediaDir.
 func (d *DB) DeleteConversation(ctx context.Context, conversationID string) error {
-	if err := d.DeleteParticipants(ctx, conversationID); err != nil {
+	tx, err := d.conn.BeginTx(ctx, nil)
+	if err != nil {
 		return err
 	}
-	_, err := d.conn.ExecContext(ctx, `DELETE FROM conversations WHERE id = ?`, conversationID)
+	defer func() { _ = tx.Rollback() }()
+
+	rows, err := tx.QueryContext(ctx, `
+		SELECT coalesce(a.local_path, ''), coalesce(a.thumbnail_path, '')
+		FROM attachments a
+		JOIN messages m ON m.id = a.message_id
+		WHERE m.conversation_id = ?`, conversationID)
+	if err != nil {
+		return err
+	}
+	var paths []string
+	for rows.Next() {
+		var p, thumb string
+		if err := rows.Scan(&p, &thumb); err == nil {
+			if p != "" {
+				paths = append(paths, p)
+			}
+			if thumb != "" {
+				paths = append(paths, thumb)
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE messages
+		SET reply_to_message_id = NULL
+		WHERE reply_to_message_id IN (SELECT id FROM messages WHERE conversation_id = ?)`, conversationID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM conversation_participants WHERE conversation_id = ?`, conversationID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM conversations WHERE id = ?`, conversationID); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	d.removeManagedAttachmentFiles(ctx, paths)
+	return nil
+}
+
+// UpdateOutgoingMessageStatusByID actualiza el estado (y opcionalmente el id remoto)
+// de un mensaje saliente puntual sin reescribir la fila completa.
+func (d *DB) UpdateOutgoingMessageStatusByID(ctx context.Context, messageID string, status domain.MessageStatus, remoteMessageID string) error {
+	if strings.TrimSpace(remoteMessageID) != "" {
+		_, err := d.conn.ExecContext(ctx, `UPDATE messages SET status = ?, remote_message_id = ? WHERE id = ?`, string(status), remoteMessageID, messageID)
+		return err
+	}
+	_, err := d.conn.ExecContext(ctx, `UPDATE messages SET status = ? WHERE id = ?`, string(status), messageID)
 	return err
 }
 

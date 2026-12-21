@@ -20,6 +20,60 @@ type DB struct {
 	// secrets guarda las credenciales de las cuentas fuera de SQLite (keyring del SO).
 	// nil = fallback: las credenciales quedan en la columna accounts.credentials.
 	secrets SecretStore
+	// mediaDir delimita qué archivos locales puede borrar DeleteMessage / Clear / DeleteConversation.
+	// Vacío = no borrar archivos del disco (evita eliminar documentos originales del usuario).
+	mediaDir string
+}
+
+// SetMediaDir configura el directorio de caché gestionado por conduitd.
+func (d *DB) SetMediaDir(dir string) {
+	d.mediaDir = strings.TrimSpace(dir)
+}
+
+func isPathWithinDir(baseDir, filePath string) bool {
+	if strings.TrimSpace(baseDir) == "" || strings.TrimSpace(filePath) == "" {
+		return false
+	}
+	absBase, err := filepath.Abs(baseDir)
+	if err != nil {
+		return false
+	}
+	absFile, err := filepath.Abs(filePath)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(absBase, absFile)
+	if err != nil {
+		return false
+	}
+	return rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+func (d *DB) removeManagedAttachmentFiles(ctx context.Context, paths []string) {
+	if strings.TrimSpace(d.mediaDir) == "" || len(paths) == 0 {
+		return
+	}
+	seen := make(map[string]struct{}, len(paths))
+	for _, p := range paths {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if _, dup := seen[p]; dup {
+			continue
+		}
+		seen[p] = struct{}{}
+		if !isPathWithinDir(d.mediaDir, p) {
+			continue
+		}
+		var refs int
+		if err := d.conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM attachments WHERE local_path = ? OR thumbnail_path = ?", p, p).Scan(&refs); err != nil {
+			continue
+		}
+		if refs == 0 {
+			_ = os.Remove(p)
+		}
+	}
 }
 
 // NewDB inicializa o abre la base de datos SQLite y ejecuta las migraciones DDL.
@@ -950,15 +1004,20 @@ func (d *DB) DeleteMessage(ctx context.Context, messageID string) error {
 		return err
 	}
 
-	rows, err := d.conn.QueryContext(ctx, "SELECT coalesce(local_path, '') FROM attachments WHERE message_id = ?", messageID)
+	rows, err := d.conn.QueryContext(ctx, "SELECT coalesce(local_path, ''), coalesce(thumbnail_path, '') FROM attachments WHERE message_id = ?", messageID)
 	if err != nil {
 		return err
 	}
 	var paths []string
 	for rows.Next() {
-		var p string
-		if err := rows.Scan(&p); err == nil && p != "" {
-			paths = append(paths, p)
+		var p, thumb string
+		if err := rows.Scan(&p, &thumb); err == nil {
+			if p != "" {
+				paths = append(paths, p)
+			}
+			if thumb != "" {
+				paths = append(paths, thumb)
+			}
 		}
 	}
 	rows.Close()
@@ -988,9 +1047,7 @@ func (d *DB) DeleteMessage(ctx context.Context, messageID string) error {
 		return err
 	}
 
-	for _, p := range paths {
-		_ = os.Remove(p)
-	}
+	d.removeManagedAttachmentFiles(ctx, paths)
 	return nil
 }
 

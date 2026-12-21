@@ -182,3 +182,46 @@ func TestLegacyPollMetadataMigratesToTables(t *testing.T) {
 	require.NoError(t, reopened.conn.QueryRow("SELECT coalesce(metadata, '') FROM messages WHERE id = 'm-legacy'").Scan(&meta))
 	assert.Contains(t, meta, "is_pinned", "la migración no debe borrar el resto de la metadata")
 }
+
+// Oleada 2: un snapshot parcial no debe sobrescribir creator_is_me, correct_option_ids,
+// explanation, poll_id ni raw_id con valores por defecto.
+func TestUpsertPollSnapshotPreservesMetadataOnPartialUpdate(t *testing.T) {
+	db := newPollDB(t)
+	ctx := context.Background()
+	initial := basePoll()
+	initial.Options[0].RawID = []byte{0x0a}
+	initial.Options[1].RawID = []byte{0x0b}
+	require.NoError(t, db.SaveMessage(ctx, &domain.Message{
+		ID: "m-partial", ConversationID: "conv", ChannelID: "ch", RemoteMessageID: "r-partial",
+		SenderType: domain.SenderMe, Body: "¿Plan?", ContentType: domain.ContentTypePoll,
+		Status: domain.StatusSent, SentAt: time.Now(), Poll: initial,
+	}))
+
+	partial := &domain.Poll{
+		Question: "¿Plan?",
+		Options: []domain.PollOption{
+			{ID: "0", Text: "Sí", VoteCount: 2, Voters: []string{"Ana", "Beto"}},
+			{ID: "1", Text: "No", VoteCount: 1, Voters: []string{"Carla"}},
+		},
+		TotalVotes: 3,
+	}
+	require.NoError(t, db.UpsertPollSnapshot(ctx, "m-partial", "", false, partial))
+
+	got, err := db.GetPoll(ctx, "m-partial")
+	require.NoError(t, err)
+	require.NotNil(t, got)
+	assert.Equal(t, "poll-prov-1", got.PollID)
+	assert.True(t, got.CreatorIsMe)
+	assert.True(t, got.IsQuiz)
+	assert.True(t, got.IsAnonymous)
+	assert.True(t, got.AllowMultiple)
+	assert.True(t, got.AllowRetract)
+	assert.Equal(t, 2, got.SelectableCount)
+	assert.Equal(t, []string{"0"}, got.CorrectOptionIDs)
+	assert.Equal(t, "porque sí", got.Explanation)
+	assert.Equal(t, int64(1_800_000_000), got.CloseAtUnix)
+	assert.Equal(t, 3, got.TotalVotes)
+	require.Len(t, got.Options, 2)
+	assert.Equal(t, []byte{0x0a}, got.Options[0].RawID)
+	assert.Equal(t, []byte{0x0b}, got.Options[1].RawID)
+}

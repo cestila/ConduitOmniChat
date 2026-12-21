@@ -28,7 +28,7 @@ async function run() {
   check('remote_only: muestra el nombre', html1.includes('informe.pdf'));
   check('remote_only: muestra el tamaño legible', html1.includes('2.0 MB'));
   check('remote_only: icono según tipo (pdf)', html1.includes('fa-file-pdf'));
-  check('remote_only: botón de descarga que llama al handler', html1.includes('attachment-download-btn') && html1.includes("downloadAttachmentFromCard('a1')"));
+  check('remote_only: botón de descarga que llama al handler', html1.includes('attachment-download-btn') && html1.includes('data-att-id="a1"') && html1.includes("downloadAttachmentFromCard(this.getAttribute('data-att-id'))"));
   check('remote_only: no intenta cargar el archivo', !html1.includes('local-media://') && !html1.includes('<img') && !html1.includes('<video') && !html1.includes('<audio'));
   const htmlImg = app.renderAttachmentHTML({ id: 'a1b', file_name: 'foto.jpg', mime_type: 'image/jpeg', file_size: 500, download_status: 'remote_only' });
   check('remote_only imagen: icono de imagen y sin <img>', htmlImg.includes('fa-image') && !htmlImg.includes('<img') && htmlImg.includes('500 B'));
@@ -40,7 +40,7 @@ async function run() {
 
   // 3. failed: reintento
   const html3 = app.renderAttachmentHTML({ id: 'a3', file_name: 'x.zip', mime_type: 'application/zip', file_size: 10, download_status: 'failed' });
-  check('failed: botón de reintento que llama al handler', html3.includes('attachment-retry-btn') && html3.includes("downloadAttachmentFromCard('a3')"));
+  check('failed: botón de reintento que llama al handler', html3.includes('attachment-retry-btn') && html3.includes('data-att-id="a3"') && html3.includes("downloadAttachmentFromCard(this.getAttribute('data-att-id'))"));
   check('failed: indica el error', html3.includes('Falló la descarga'));
   check('failed: sin spinner', !html3.includes('attachment-spinner'));
 
@@ -49,13 +49,15 @@ async function run() {
   const html4 = app.renderAttachmentHTML(cachedImg);
   check('cached imagen: render actual', html4.includes('media-photo-img') && html4.includes('local-media://'));
   check('cached imagen: sin tarjeta de descarga', !html4.includes('attachment-download-btn') && !html4.includes('attachment-spinner'));
-  check('cached imagen: acción Guardar como', html4.includes('attachment-save-btn') && html4.includes("saveAttachmentFromUI('a4')") && html4.includes('Guardar como'));
+  check('cached imagen: acción Guardar como', html4.includes('attachment-save-btn') && html4.includes('data-att-id="a4"') && html4.includes("saveAttachmentFromUI(this.getAttribute('data-att-id'))") && html4.includes('Guardar como'));
   const htmlDoc = app.renderAttachmentHTML({ id: 'a5', file_name: 'a.pdf', mime_type: 'application/pdf', local_path: '/m/a.pdf', download_status: 'cached' });
-  check('cached documento: render actual + Guardar como', htmlDoc.includes('media-document-card') && htmlDoc.includes("saveAttachmentFromUI('a5')"));
+  check('cached documento: render actual + Guardar como', htmlDoc.includes('media-document-card') && htmlDoc.includes('data-att-id="a5"') && htmlDoc.includes("saveAttachmentFromUI(this.getAttribute('data-att-id'))"));
+  const htmlDocQuote = app.renderAttachmentHTML({ id: 'a5q', file_name: "O'Reilly.pdf", mime_type: 'application/pdf', local_path: "/tmp/O'Reilly.pdf", download_status: 'cached' });
+  check('cached documento con apóstrofe usa data-media-path sin interpolación inline', htmlDocQuote.includes('data-media-path=') && htmlDocQuote.includes("onclick=\"openMediaDocument(this.getAttribute('data-media-path'))\""));
   const htmlAud = app.renderAttachmentHTML({ id: 'a6', file_name: 'a.ogg', mime_type: 'audio/ogg', local_path: '/m/a.ogg', download_status: 'cached' });
   const htmlVid = app.renderAttachmentHTML({ id: 'a7', file_name: 'a.mp4', mime_type: 'video/mp4', local_path: '/m/a.mp4', download_status: 'cached' });
-  check('cached audio y video: Guardar como', htmlAud.includes("saveAttachmentFromUI('a6')") && htmlVid.includes("saveAttachmentFromUI('a7')"));
-  check('remote_only también ofrece Guardar como', html1.includes("saveAttachmentFromUI('a1')"));
+  check('cached audio y video: Guardar como', htmlAud.includes('data-att-id="a6"') && htmlAud.includes("saveAttachmentFromUI(this.getAttribute('data-att-id'))") && htmlVid.includes('data-att-id="a7"') && htmlVid.includes("saveAttachmentFromUI(this.getAttribute('data-att-id'))"));
+  check('remote_only también ofrece Guardar como', html1.includes('data-att-id="a1"') && html1.includes("saveAttachmentFromUI(this.getAttribute('data-att-id'))"));
   const legacy = app.renderAttachmentHTML({ id: 'a8', file_name: 'old.png', mime_type: 'image/png', local_path: '/m/old.png' });
   check('sin estado pero con ruta: se ve como cached', legacy.includes('media-photo-img'));
 
@@ -71,7 +73,7 @@ async function run() {
   const after = rowHTML(app);
   check('message_updated cached: muestra el medio', after.includes('media-photo-img') && after.includes('local-media://'));
   check('message_updated cached: ya no hay spinner ni descarga', !after.includes('attachment-spinner') && !after.includes('attachment-download-btn'));
-  check('message_updated cached: se ofrece Guardar como', after.includes("saveAttachmentFromUI('att-x')"));
+  check('message_updated cached: se ofrece Guardar como', after.includes('data-att-id="att-x"') && after.includes("saveAttachmentFromUI(this.getAttribute('data-att-id'))"));
 
   // 7. message_updated failed muestra reintento
   app.emitEvent({ message_updated: msgWith([{ id: 'att-x', message_id: 'msg-1', file_name: 'foto.jpg', mime_type: 'image/jpeg', file_size: 2048, download_status: 'failed' }]) });

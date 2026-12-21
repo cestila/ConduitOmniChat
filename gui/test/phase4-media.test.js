@@ -61,7 +61,7 @@ const { createHarness, createChecker } = require('./dom-harness');
 
   // Tarjeta de contacto recibida con acción de copiar.
   const contactCardHtml = render([{ id: 'cc1', conversation_id: 'c1', sender_type: 'contact', sent_at_unix: 60, body: '', shared_contact: { display_name: 'Beto', phone_number: '+5491100000002' } }]);
-  check('tarjeta de contacto recibida ofrece copiar número', contactCardHtml.includes('btn-copy-contact') && contactCardHtml.includes("copySharedContactPhone('+5491100000002')"), contactCardHtml.slice(0, 400));
+  check('tarjeta de contacto recibida ofrece copiar número', contactCardHtml.includes('btn-copy-contact') && contactCardHtml.includes('data-phone="+5491100000002"') && contactCardHtml.includes('copySharedContactPhone('), contactCardHtml.slice(0, 400));
   check('copySharedContactPhone copia y devuelve true', app.sandbox.copySharedContactPhone('+5491100000002') === true);
 
   // Ubicación y contacto salientes por el contrato.

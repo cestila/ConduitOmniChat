@@ -151,6 +151,95 @@ const conversations = [
   check2('crear encuesta envía explicación, anonimato y temporizador', sendPollCall && sendPollCall[7] === 'porque sí' && sendPollCall[4] === true && Number(sendPollCall[8]) > 0);
   check2('el modal se cierra tras crear', app.state.createPoll.open === false);
 
+  // Oleada 2: selección completa en opción múltiple, límite de opciones y retractación.
+  const sameArr = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]);
+  const setPollCache = (id, poll) => {
+    app.state.messageCache.set('contact-polls', { messages: [{ id, conversation_id: 'contact-polls', poll }], lastFetch: Date.now() });
+  };
+  const lastVoteArgs = () => app.calls.sendVote[app.calls.sendVote.length - 1];
+
+  // 1. Múltiple: '0' elegida + clic en '1' -> ['0', '1']
+  setPollCache('poll-o2-1', {
+    question: '¿Múltiple?', selectable_count: 3, allow_multiple: true, total_votes: 1, is_closed: false,
+    options: [
+      { id: '0', text: 'A', vote_count: 1, chosen: true },
+      { id: '1', text: 'B', vote_count: 0, chosen: false },
+      { id: '2', text: 'C', vote_count: 0, chosen: false },
+    ],
+  });
+  await app.sandbox.handleVotePoll('poll-o2-1', '1');
+  check2('múltiple agrega opción enviando selección completa', lastVoteArgs()[0] === 'poll-o2-1' && sameArr(lastVoteArgs()[1], ['0', '1']));
+
+  // 2. Múltiple: '0' y '1' elegidas + clic en '0' -> ['1']
+  setPollCache('poll-o2-2', {
+    question: '¿Múltiple?', selectable_count: 3, allow_multiple: true, total_votes: 2, is_closed: false,
+    options: [
+      { id: '0', text: 'A', vote_count: 1, chosen: true },
+      { id: '1', text: 'B', vote_count: 1, chosen: true },
+      { id: '2', text: 'C', vote_count: 0, chosen: false },
+    ],
+  });
+  await app.sandbox.handleVotePoll('poll-o2-2', '0');
+  check2('múltiple quita opción enviando el resto', lastVoteArgs()[0] === 'poll-o2-2' && sameArr(lastVoteArgs()[1], ['1']));
+
+  // 3. Múltiple: solo '1' elegida + clic en '1' -> []
+  setPollCache('poll-o2-3', {
+    question: '¿Múltiple?', selectable_count: 3, allow_multiple: true, total_votes: 1, is_closed: false,
+    options: [
+      { id: '0', text: 'A', vote_count: 0, chosen: false },
+      { id: '1', text: 'B', vote_count: 1, chosen: true },
+    ],
+  });
+  await app.sandbox.handleVotePoll('poll-o2-3', '1');
+  check2('múltiple retracta última opción enviando []', lastVoteArgs()[0] === 'poll-o2-3' && sameArr(lastVoteArgs()[1], []));
+
+  // 4. Múltiple en límite (selectable_count: 2): clic en '2' no envía sendVote
+  setPollCache('poll-o2-4', {
+    question: '¿Límite?', selectable_count: 2, allow_multiple: true, total_votes: 2, is_closed: false,
+    options: [
+      { id: '0', text: 'A', vote_count: 1, chosen: true },
+      { id: '1', text: 'B', vote_count: 1, chosen: true },
+      { id: '2', text: 'C', vote_count: 0, chosen: false },
+    ],
+  });
+  const countBeforeLimit = app.calls.sendVote.length;
+  await app.sandbox.handleVotePoll('poll-o2-4', '2');
+  check2('múltiple en el límite no llama a sendVote', app.calls.sendVote.length === countBeforeLimit);
+
+  // 5. Simple con allow_retract: true -> clic en '0' envía []
+  setPollCache('poll-o2-5', {
+    question: '¿Simple retract?', selectable_count: 1, allow_retract: true, is_quiz: false, total_votes: 1, is_closed: false,
+    options: [
+      { id: '0', text: 'Sí', vote_count: 1, chosen: true },
+      { id: '1', text: 'No', vote_count: 0, chosen: false },
+    ],
+  });
+  await app.sandbox.handleVotePoll('poll-o2-5', '0');
+  check2('simple con allow_retract retracta enviando []', lastVoteArgs()[0] === 'poll-o2-5' && sameArr(lastVoteArgs()[1], []));
+
+  // 6. Simple con allow_retract: false o is_quiz: true -> no llama a sendVote
+  setPollCache('poll-o2-6', {
+    question: '¿No retract?', selectable_count: 1, allow_retract: false, is_quiz: false, total_votes: 1, is_closed: false,
+    options: [
+      { id: '0', text: 'Sí', vote_count: 1, chosen: true },
+      { id: '1', text: 'No', vote_count: 0, chosen: false },
+    ],
+  });
+  const countBeforeNoRetract = app.calls.sendVote.length;
+  await app.sandbox.handleVotePoll('poll-o2-6', '0');
+  check2('simple sin allow_retract no llama a sendVote al repetir opción', app.calls.sendVote.length === countBeforeNoRetract);
+
+  setPollCache('poll-o2-7', {
+    question: '¿Quiz?', selectable_count: 1, allow_retract: true, is_quiz: true, total_votes: 1, is_closed: false,
+    options: [
+      { id: '0', text: 'Sí', vote_count: 1, chosen: true },
+      { id: '1', text: 'No', vote_count: 0, chosen: false },
+    ],
+  });
+  const countBeforeQuiz = app.calls.sendVote.length;
+  await app.sandbox.handleVotePoll('poll-o2-7', '0');
+  check2('quiz no permite retirar el voto', app.calls.sendVote.length === countBeforeQuiz);
+
   finish2('polls 2.0');
 
   finish();

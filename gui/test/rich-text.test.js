@@ -75,5 +75,12 @@ const { createHarness, createChecker } = require('./dom-harness');
   input.selectionEnd = 1;
   check('applyComposerFormat code con selección vacía inserta marcadores', app.sandbox.applyComposerFormat('code') === 'x``');
 
+  const jsTextLink = rich.renderEntities('clic', [{ kind: 'text_link', offset: 0, length: 4, url: 'javascript:alert(1)' }]);
+  check('text_link rechaza esquema javascript:', !jsTextLink.includes('<a ') && jsTextLink === 'clic', jsTextLink);
+  const jsUrlEntity = rich.renderEntities('clic', [{ kind: 'url', offset: 0, length: 4, url: 'javascript:alert(1)' }]);
+  check('url rechaza esquema javascript:', !jsUrlEntity.includes('<a ') && jsUrlEntity === 'clic', jsUrlEntity);
+  const quoteUrl = rich.linkify('https://example.com/a?x=1&y=2');
+  check('linkify no usa onclick inline con string literal', quoteUrl.includes('data-external-url=') && !quoteUrl.includes('onclick='), quoteUrl);
+
   finish();
 })();

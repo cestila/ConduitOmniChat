@@ -44,6 +44,8 @@ async function run() {
 
   const imgStatuses = harness.renderStatusesHTML([{ id: 's2', provider: 'telegram', sender_name: 'Beto', text: '', content_type: 'image', background_color: '#112233' }]);
   check('estado con imagen muestra badge y color de fondo', imgStatuses.includes('story-media-badge') && imgStatuses.includes('background:#112233'));
+  const badBgStatuses = harness.renderStatusesHTML([{ id: 's3', provider: 'whatsapp', sender_name: 'Eva', text: 'hola', content_type: 'text', background_color: 'red; background-image: url(javascript:alert(1))' }]);
+  check('estado rechaza background_color con inyección CSS', !badBgStatuses.includes('style=') && !badBgStatuses.includes('javascript:'));
   check('estados vacíos', harness.renderStatusesHTML([]).includes('No hay estados'));
 
   const convNews = { id: 'n', channel_type: 'newsletter', is_newsletter: true };
