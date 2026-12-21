@@ -46,6 +46,8 @@
         tauriPkgConfigPath = pkgs.lib.makeSearchPathOutput "dev" "lib/pkgconfig" tauriNativeLibs;
         tauriLibraryPath = pkgs.lib.makeLibraryPath (tauriNativeLibs ++ tauriGstPlugins);
         tauriGstPluginPath = pkgs.lib.makeSearchPath "lib/gstreamer-1.0" tauriGstAll;
+        # Esquemas GSettings de GTK3 y del escritorio (evita abort en FileChooser).
+        tauriGsettingsSchemas = "${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}";
 
         # -------------------------------------------------------------
         # 1. Official Precompiled Binary Release
@@ -151,7 +153,7 @@
             makeWrapper
           ];
 
-          buildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux (tauriNativeLibs ++ tauriGstPlugins);
+          buildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux (tauriNativeLibs ++ tauriGstPlugins ++ [ pkgs.gsettings-desktop-schemas ]);
 
           env = pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
             PKG_CONFIG_PATH = tauriPkgConfigPath;
@@ -181,7 +183,8 @@ DESKTOP
             wrapProgram $out/bin/conduit-gui-tauri \
               --prefix LD_LIBRARY_PATH : ${tauriLibraryPath} \
               --prefix GST_PLUGIN_SYSTEM_PATH_1_0 : ${tauriGstPluginPath} \
-              --prefix GIO_EXTRA_MODULES : ${pkgs.glib-networking}/lib/gio/modules
+              --prefix GIO_EXTRA_MODULES : ${pkgs.glib-networking}/lib/gio/modules \
+              --prefix XDG_DATA_DIRS : ${tauriGsettingsSchemas}
           '';
 
           meta = with pkgs.lib; {
@@ -206,7 +209,7 @@ DESKTOP
             hash = binaries.tauriAppImageHash;
           };
 
-          extraPkgs = _: pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux (tauriNativeLibs ++ tauriGstPlugins);
+          extraPkgs = _: pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux (tauriNativeLibs ++ tauriGstPlugins ++ [ pkgs.gsettings-desktop-schemas ]);
 
           extraInstallCommands = ''
             mkdir -p $out/share/applications
@@ -246,7 +249,7 @@ DESKTOP
             protobuf
           ];
 
-          buildInputs = tauriNativeLibs ++ tauriGstPlugins ++ [ pkgs.glib-networking ];
+          buildInputs = tauriNativeLibs ++ tauriGstPlugins ++ [ pkgs.glib-networking pkgs.gsettings-desktop-schemas ];
 
           PKG_CONFIG_PATH = tauriPkgConfigPath;
           LD_LIBRARY_PATH = tauriLibraryPath;
@@ -255,6 +258,7 @@ DESKTOP
           GIO_EXTRA_MODULES = "${pkgs.glib-networking}/lib/gio/modules";
 
           shellHook = ''
+            export XDG_DATA_DIRS="${tauriGsettingsSchemas}''${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
             echo "conduit-tauri-shell listo: $(cargo --version 2>/dev/null || echo 'cargo no disponible')"
           '';
         };

@@ -112,7 +112,11 @@ function toggleSilentSend() {
   const btn = typeof document !== 'undefined' ? document.getElementById('btn-silent-message') : null;
   if (btn) {
     btn.classList.toggle('active', phase5State.silentSend);
+    btn.setAttribute('aria-checked', phase5State.silentSend ? 'true' : 'false');
     btn.setAttribute('title', phase5State.silentSend ? 'Envío silencioso activado' : 'Enviar sin notificación');
+  }
+  if (typeof updateComposerToolsIndicator === 'function') {
+    updateComposerToolsIndicator();
   }
   return phase5State.silentSend;
 }

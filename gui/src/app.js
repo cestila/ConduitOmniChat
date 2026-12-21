@@ -97,9 +97,16 @@ const el = {
   composerEditPreview: document.getElementById('composer-edit-preview'),
   editPreviewText: document.getElementById('edit-preview-text'),
   btnCancelEdit: document.getElementById('btn-cancel-edit'),
+  btnComposerTools: document.getElementById('btn-composer-tools'),
+  composerToolsMenu: document.getElementById('composer-tools-menu'),
+  composerToolsDot: document.getElementById('composer-tools-dot'),
   btnAttachFile: document.getElementById('btn-attach-file'),
   btnEmojiPicker: document.getElementById('btn-emoji-picker'),
   btnCreatePoll: document.getElementById('btn-create-poll'),
+  btnShareLocation: document.getElementById('btn-share-location'),
+  btnShareContact: document.getElementById('btn-share-contact'),
+  btnToggleFormatBar: document.getElementById('btn-toggle-format-bar'),
+  composerFormatBar: document.getElementById('composer-format-bar'),
   emojiPanel: document.getElementById('emoji-panel'),
   chatSearchInput: document.getElementById('chat-search-input'),
   searchClearBtn: document.getElementById('search-clear-btn'),
@@ -4515,6 +4522,12 @@ function updateComposerLeftState() {
     el.btnSend.classList.toggle('disabled', left);
     el.btnSend.title = left ? 'Saliste de este grupo: no podés enviar mensajes' : 'Enviar Mensaje';
   }
+  if (el.btnComposerTools) {
+    el.btnComposerTools.disabled = left;
+  }
+  if (left && el.composerToolsMenu && !el.composerToolsMenu.classList.contains('hidden')) {
+    toggleComposerToolsMenu(false);
+  }
   if (el.composer) el.composer.classList.toggle('composer-left', left);
   return left;
 }
@@ -6207,7 +6220,69 @@ function toggleEmojiPanel(force) {
   buildEmojiPanel();
   const isOpen = !panel.classList.contains('hidden');
   const shouldOpen = force === undefined ? !isOpen : Boolean(force);
+  if (shouldOpen) {
+    toggleComposerToolsMenu(false);
+  }
   panel.classList.toggle('hidden', !shouldOpen);
+}
+
+function updateComposerToolsIndicator() {
+  const dot = el.composerToolsDot;
+  if (!dot) return;
+  const silentActive = typeof phase5State !== 'undefined' && Boolean(phase5State && phase5State.silentSend);
+  const formatVisible = Boolean(el.composerFormatBar && !el.composerFormatBar.classList.contains('hidden'));
+  dot.classList.toggle('hidden', !(silentActive || formatVisible));
+}
+
+function toggleComposerFormatBar(force) {
+  const bar = el.composerFormatBar;
+  if (!bar) return false;
+  const isVisible = !bar.classList.contains('hidden');
+  const shouldShow = force === undefined ? !isVisible : Boolean(force);
+  bar.classList.toggle('hidden', !shouldShow);
+  if (el.btnToggleFormatBar) {
+    if (typeof el.btnToggleFormatBar.setAttribute === 'function') {
+      el.btnToggleFormatBar.setAttribute('aria-checked', shouldShow ? 'true' : 'false');
+    }
+    el.btnToggleFormatBar.classList.toggle('active', shouldShow);
+  }
+  updateComposerToolsIndicator();
+  return shouldShow;
+}
+
+function getVisibleComposerToolItems() {
+  const menu = el.composerToolsMenu;
+  if (!menu || typeof menu.querySelectorAll !== 'function') return [];
+  return Array.from(menu.querySelectorAll('button')).filter(item => {
+    if (!item || item.disabled) return false;
+    if (item.getAttribute && item.getAttribute('aria-disabled') === 'true') return false;
+    if (item.classList && item.classList.contains('hidden')) return false;
+    return true;
+  });
+}
+
+function toggleComposerToolsMenu(force, opts) {
+  const menu = el.composerToolsMenu;
+  const trigger = el.btnComposerTools;
+  if (!menu) return false;
+  const isOpen = !menu.classList.contains('hidden');
+  const shouldOpen = force === undefined ? !isOpen : Boolean(force);
+  if (shouldOpen && el.emojiPanel && !el.emojiPanel.classList.contains('hidden')) {
+    el.emojiPanel.classList.add('hidden');
+  }
+  menu.classList.toggle('hidden', !shouldOpen);
+  if (trigger && typeof trigger.setAttribute === 'function') {
+    trigger.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
+  }
+  if (shouldOpen && opts && opts.focusFirst) {
+    const items = getVisibleComposerToolItems();
+    if (items.length > 0 && typeof items[0].focus === 'function') {
+      items[0].focus();
+    }
+  } else if (!shouldOpen && opts && opts.restoreFocus && trigger && typeof trigger.focus === 'function') {
+    trigger.focus();
+  }
+  return shouldOpen;
 }
 
 // Inserta el emoji en la posición del cursor (o reemplazando la selección activa).
@@ -6230,12 +6305,124 @@ function insertEmojiAtCursor(emoji) {
 }
 
 function setupComposerMediaListeners() {
+  if (el.composerToolsMenu) el.composerToolsMenu.classList.add('hidden');
+  if (el.composerFormatBar) el.composerFormatBar.classList.add('hidden');
+  updateComposerToolsIndicator();
+
+  if (el.btnComposerTools) {
+    el.btnComposerTools.addEventListener('click', (e) => {
+      if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+      toggleComposerToolsMenu();
+    });
+    el.btnComposerTools.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') {
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        toggleComposerToolsMenu(true, { focusFirst: true });
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        toggleComposerToolsMenu(undefined, { focusFirst: true });
+      }
+    });
+  }
+
+  if (el.composerToolsMenu) {
+    const group = el.composerToolsMenu.querySelector ? el.composerToolsMenu.querySelector('.composer-tools-list') : null;
+    const hasFocusGroup = typeof HTMLElement !== 'undefined' && HTMLElement.prototype && 'focusGroup' in HTMLElement.prototype;
+    if (group && !hasFocusGroup) {
+      if (typeof group.setAttribute === 'function') group.setAttribute('role', 'menu');
+      if (typeof group.querySelectorAll === 'function') {
+        group.querySelectorAll('button').forEach(item => {
+          if (item && (!item.getAttribute || !item.getAttribute('role')) && typeof item.setAttribute === 'function') {
+            item.setAttribute('role', 'menuitem');
+          }
+        });
+      }
+      group.addEventListener('keydown', (e) => {
+        if (e.key === 'Tab') {
+          toggleComposerToolsMenu(false);
+          return;
+        }
+        if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+        const items = getVisibleComposerToolItems();
+        if (items.length === 0) return;
+        const current = items.indexOf(document.activeElement);
+        let nextIdx = 0;
+        if (e.key === 'Home') {
+          nextIdx = 0;
+        } else if (e.key === 'End') {
+          nextIdx = items.length - 1;
+        } else if (current < 0) {
+          nextIdx = e.key === 'ArrowUp' ? items.length - 1 : 0;
+        } else {
+          nextIdx = (current + (e.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length;
+        }
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        if (typeof e.stopPropagation === 'function') e.stopPropagation();
+        if (typeof items[nextIdx].focus === 'function') items[nextIdx].focus({ preventScroll: true });
+      });
+    }
+  }
+
   if (el.btnAttachFile) {
-    el.btnAttachFile.addEventListener('click', pickAttachmentsWithDialog);
+    el.btnAttachFile.addEventListener('click', () => {
+      toggleComposerToolsMenu(false);
+      pickAttachmentsWithDialog();
+    });
   }
 
   if (el.btnCreatePoll) {
-    el.btnCreatePoll.addEventListener('click', () => { window.openCreatePollModal(); });
+    el.btnCreatePoll.addEventListener('click', () => {
+      toggleComposerToolsMenu(false);
+      window.openCreatePollModal();
+    });
+  }
+
+  if (el.btnShareLocation) {
+    el.btnShareLocation.addEventListener('click', () => {
+      toggleComposerToolsMenu(false);
+      shareCurrentLocation();
+    });
+  }
+
+  if (el.btnShareContact) {
+    el.btnShareContact.addEventListener('click', () => {
+      toggleComposerToolsMenu(false);
+      shareActiveContact();
+    });
+  }
+
+  if (el.btnToggleFormatBar) {
+    el.btnToggleFormatBar.addEventListener('click', () => {
+      toggleComposerFormatBar();
+    });
+    el.btnToggleFormatBar.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        toggleComposerFormatBar();
+        toggleComposerToolsMenu(false, { restoreFocus: true });
+      }
+    });
+  }
+
+  const scheduleBtn = document.getElementById('btn-schedule-message');
+  if (scheduleBtn) {
+    scheduleBtn.addEventListener('click', () => toggleComposerToolsMenu(false));
+  }
+
+  const interactiveBtn = document.getElementById('btn-interactive-message');
+  if (interactiveBtn) {
+    interactiveBtn.addEventListener('click', () => toggleComposerToolsMenu(false));
+  }
+
+  const silentBtn = document.getElementById('btn-silent-message');
+  if (silentBtn) {
+    silentBtn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        if (typeof toggleSilentSend === 'function') toggleSilentSend();
+        toggleComposerToolsMenu(false, { restoreFocus: true });
+      }
+    });
   }
 
   if (el.btnEmojiPicker) {
@@ -6545,6 +6732,13 @@ function setupEmojiPicker() {
   if (el.emojiPanel) el.emojiPanel.classList.add('hidden');
 
   document.addEventListener('click', (e) => {
+    if (el.composerToolsMenu && !el.composerToolsMenu.classList.contains('hidden')) {
+      const insideMenu = el.composerToolsMenu.contains && el.composerToolsMenu.contains(e.target);
+      const onTrigger = el.btnComposerTools && (e.target === el.btnComposerTools || (el.btnComposerTools.contains && el.btnComposerTools.contains(e.target)));
+      if (!insideMenu && !onTrigger) {
+        toggleComposerToolsMenu(false);
+      }
+    }
     if (el.emojiPanel && !el.emojiPanel.classList.contains('hidden')) {
       if (!el.emojiPanel.contains || (!el.emojiPanel.contains(e.target) && (!el.btnEmojiPicker || e.target !== el.btnEmojiPicker))) {
         toggleEmojiPanel(false);
@@ -6586,6 +6780,10 @@ function setupEmojiPicker() {
       return;
     }
     if (e.key === 'Escape') {
+      if (el.composerToolsMenu && !el.composerToolsMenu.classList.contains('hidden')) {
+        toggleComposerToolsMenu(false, { restoreFocus: true });
+        return;
+      }
       if (state.conversationMenu.open) {
         closeConversationMenu();
         return;
