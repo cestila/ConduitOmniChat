@@ -18,12 +18,12 @@ import (
 
 type fakePhase2Client struct {
 	conduitv1.PluginServiceClient
-	mu             sync.Mutex
-	deleteCalls    []*conduitv1.PluginDeleteMessageRequest
-	actionCalls    []*conduitv1.PluginChatActionRequest
-	forwardCalls   []*conduitv1.PluginForwardMessageRequest
-	forwardResp    *conduitv1.PluginForwardMessageResponse
-	forwardErr     error
+	mu              sync.Mutex
+	deleteCalls     []*conduitv1.PluginDeleteMessageRequest
+	actionCalls     []*conduitv1.PluginChatActionRequest
+	forwardCalls    []*conduitv1.PluginForwardMessageRequest
+	forwardResp     *conduitv1.PluginForwardMessageResponse
+	forwardErr      error
 	saveDraftCalls  []*conduitv1.PluginSaveDraftRequest
 	clearDraftCalls []*conduitv1.PluginClearDraftRequest
 	clearDraftHits  int
