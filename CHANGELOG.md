@@ -16,6 +16,7 @@ listed under an **SDK** heading inside each version.
 
 ### Fixed
 
+- Cap the SQLite connection pool to 1 connection for in-memory databases (`:memory:`) so concurrent queries share the same migrated schema and foreign-key pragma instead of opening empty connections.
 - Storage safety and poll integrity: limit attachment file deletion to the
   managed `mediaDir` (`SetMediaDir`), clear `reply_to_message_id` references
   before `ClearConversationMessages`/`DeleteConversation` to satisfy foreign

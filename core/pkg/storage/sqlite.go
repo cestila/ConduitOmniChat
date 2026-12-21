@@ -91,10 +91,18 @@ func NewDB(dbPath string) (*DB, error) {
 		return nil, fmt.Errorf("error al abrir base de datos sqlite: %w", err)
 	}
 
-	// En modernc.org/sqlite los pragmas por Exec solo aplican a una conexión del pool;
-	// configurarlos en el DSN garantiza busy_timeout y WAL en todas las conexiones.
-	conn.SetMaxOpenConns(10)
-	conn.SetMaxIdleConns(5)
+	if isInMemorySQLitePath(dbPath) {
+		// En SQLite cada conexión a :memory: crea una base distinta; limitar el pool
+		// a 1 conexión evita que goroutines concurrentes caigan en una DB sin migrar
+		// y asegura que PRAGMA foreign_keys = ON aplique siempre.
+		conn.SetMaxOpenConns(1)
+		conn.SetMaxIdleConns(1)
+	} else {
+		// En modernc.org/sqlite los pragmas por Exec solo aplican a una conexión del pool;
+		// configurarlos en el DSN garantiza busy_timeout y WAL en todas las conexiones.
+		conn.SetMaxOpenConns(10)
+		conn.SetMaxIdleConns(5)
+	}
 
 	// Fallback explícito para :memory: o DSNs especiales
 	_, _ = conn.Exec("PRAGMA journal_mode = WAL;")
@@ -109,6 +117,16 @@ func NewDB(dbPath string) (*DB, error) {
 	}
 
 	return db, nil
+}
+
+func isInMemorySQLitePath(dbPath string) bool {
+	if dbPath == "" || dbPath == ":memory:" {
+		return true
+	}
+	if strings.Contains(dbPath, "cache=shared") {
+		return false
+	}
+	return strings.HasPrefix(dbPath, "file::memory:") || strings.Contains(dbPath, "mode=memory")
 }
 
 func sqliteDSN(dbPath string) string {

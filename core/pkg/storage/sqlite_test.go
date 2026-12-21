@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -326,5 +327,82 @@ func TestPurgeTopicContacts(t *testing.T) {
 	}
 	if fixedServer != "c4308592267" || fixedParent != "c4308592267" || fixedTitle != "MuniJK-Despliegues" {
 		t.Errorf("tema con server_id contaminado mal reparado: server_id=%q parent=%q title=%q", fixedServer, fixedParent, fixedTitle)
+	}
+}
+
+func TestNewDBInMemoryConcurrentAccess(t *testing.T) {
+	db, err := NewDB(":memory:")
+	if err != nil {
+		t.Fatalf("failed to init in-memory db: %v", err)
+	}
+	defer db.Close()
+
+	if got := db.conn.Stats().MaxOpenConnections; got != 1 {
+		t.Fatalf("expected MaxOpenConnections=1 for :memory:, got %d", got)
+	}
+
+	ctx := context.Background()
+	contactID := uuid.New().String()
+	if _, err := db.conn.Exec("INSERT INTO contacts (id, display_name) VALUES (?, ?)", contactID, "Concurrent User"); err != nil {
+		t.Fatalf("insert contact failed: %v", err)
+	}
+	channelID := uuid.New().String()
+	if _, err := db.conn.Exec("INSERT INTO contact_channels (id, contact_id, provider, remote_id) VALUES (?, ?, 'whatsapp', '+100000')", channelID, contactID); err != nil {
+		t.Fatalf("insert channel failed: %v", err)
+	}
+	convID := uuid.New().String()
+	if err := db.EnsureConversation(ctx, &domain.Conversation{
+		ID:        convID,
+		ContactID: &contactID,
+		Title:     "Concurrent Chat",
+	}); err != nil {
+		t.Fatalf("EnsureConversation failed: %v", err)
+	}
+	if err := db.SaveMessage(ctx, &domain.Message{
+		ID:              uuid.New().String(),
+		ConversationID:  convID,
+		ChannelID:       channelID,
+		RemoteMessageID: "concurrent-msg-1",
+		SenderType:      domain.SenderContact,
+		Body:            "hola",
+		ContentType:     domain.ContentTypeText,
+		Status:          domain.StatusDelivered,
+		SentAt:          time.Now(),
+	}); err != nil {
+		t.Fatalf("SaveMessage failed: %v", err)
+	}
+
+	errCh := make(chan error, 16*10*2)
+	var wg sync.WaitGroup
+	for g := 0; g < 16; g++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 10; i++ {
+				var count int
+				if err := db.conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM messages").Scan(&count); err != nil {
+					errCh <- err
+					return
+				}
+				if count != 1 {
+					t.Errorf("expected 1 message, got %d", count)
+					return
+				}
+				var fk int
+				if err := db.conn.QueryRowContext(ctx, "PRAGMA foreign_keys;").Scan(&fk); err != nil {
+					errCh <- err
+					return
+				}
+				if fk != 1 {
+					t.Errorf("expected foreign_keys=1, got %d", fk)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Fatalf("concurrent in-memory query failed: %v", err)
 	}
 }
