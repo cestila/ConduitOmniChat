@@ -761,6 +761,7 @@ function createHarness(fixtures = {}) {
     'visibleConversationsForShortcuts', 'cycleConversationShortcut',
     'applyLanguageAndTimezone', 'notifyShellSettings', 'formatClockTime', 'updateUnreadBadge', 'chatOrgModule', 'cssEscapeId',
     'renderMessageBodyHTML', 'applyComposerFormat', 'wireComposerFormatBar',
+    'toggleComposerToolsMenu', 'toggleComposerFormatBar', 'updateComposerToolsIndicator',
     'renderGuardedAttachmentHTML', 'revealGuardedMedia', 'copySharedContactPhone',
     'sendLocationMessage', 'sendSharedContactMessage', 'shareCurrentLocation', 'shareActiveContact',
     'formatDurationSeconds', 'buildAudioWaveformBarsHTML',

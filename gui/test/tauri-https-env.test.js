@@ -15,6 +15,20 @@ const { check, finish } = createChecker();
 
 check('shell.nix agrega glib-networking', shellNix.includes('glib-networking'));
 check('shell.nix exporta GIO_EXTRA_MODULES al webview', /GIO_EXTRA_MODULES\s*=/.test(shellNix) && shellNix.includes('glib-networking'));
+check('shell.nix agrega gsettings-desktop-schemas', shellNix.includes('gsettings-desktop-schemas'));
+check(
+  'shell.nix exporta XDG_DATA_DIRS con esquemas gtk3 y gsettings-desktop-schemas',
+  /export\s+XDG_DATA_DIRS=/.test(shellNix) &&
+    shellNix.includes('${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}') &&
+    shellNix.includes('${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}')
+);
+
+check(
+  'flake.nix define tauriGsettingsSchemas con gtk3 y gsettings-desktop-schemas',
+  /tauriGsettingsSchemas\s*=/.test(flakeNix) &&
+    flakeNix.includes('${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}') &&
+    flakeNix.includes('${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}')
+);
 
 const devShellMatch = flakeNix.match(/tauriDevShell\s*=\s*pkgs\.mkShell\s*\{[\s\S]*?\n\s*\};/);
 check('flake.nix tiene el devShell tauriDevShell', Boolean(devShellMatch));
@@ -22,12 +36,15 @@ if (devShellMatch) {
   const block = devShellMatch[0];
   check('tauriDevShell incluye glib-networking', block.includes('glib-networking'));
   check('tauriDevShell setea GIO_EXTRA_MODULES', /GIO_EXTRA_MODULES\s*=/.test(block));
+  check('tauriDevShell incluye gsettings-desktop-schemas', block.includes('gsettings-desktop-schemas'));
+  check('tauriDevShell exporta XDG_DATA_DIRS con tauriGsettingsSchemas', /export\s+XDG_DATA_DIRS=/.test(block) && block.includes('tauriGsettingsSchemas'));
 }
 
 const wrapMatch = flakeNix.match(/wrapProgram\s+\$out\/bin\/conduit-gui-tauri[\s\S]*?''/);
 check('el paquete Tauri wrapea el binario', Boolean(wrapMatch));
 if (wrapMatch) {
   check('el wrapper agrega GIO_EXTRA_MODULES con glib-networking', /--prefix\s+GIO_EXTRA_MODULES[\s\S]*glib-networking/.test(wrapMatch[0]));
+  check('el wrapper agrega XDG_DATA_DIRS con tauriGsettingsSchemas', /--prefix\s+XDG_DATA_DIRS\s*:\s*\$\{tauriGsettingsSchemas\}/.test(wrapMatch[0]));
 }
 
 finish();

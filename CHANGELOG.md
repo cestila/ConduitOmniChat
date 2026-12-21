@@ -14,8 +14,19 @@ listed under an **SDK** heading inside each version.
 
 ## [Unreleased]
 
+### Changed
+
+- Collapse composer sending tools (attachments, poll, location, contact,
+  interactive buttons, formatting bar toggle, schedule, and silent send) into
+  a contextual `+` menu (`#composer-tools-menu`) with keyboard/ARIA menu
+  support and hide the formatting bar by default to give more room to the
+  message box.
+
 ### Fixed
 
+- Expose `gtk3` and `gsettings-desktop-schemas` `gsettings-schemas` directories
+  in `XDG_DATA_DIRS` (`gui/src-tauri/shell.nix` and `flake.nix`) so GTK3
+  `FileChooser` dialogs do not abort on NixOS.
 - Cap the SQLite connection pool to 1 connection for in-memory databases (`:memory:`) so concurrent queries share the same migrated schema and foreign-key pragma instead of opening empty connections.
 - Storage safety and poll integrity: limit attachment file deletion to the
   managed `mediaDir` (`SetMediaDir`), clear `reply_to_message_id` references
