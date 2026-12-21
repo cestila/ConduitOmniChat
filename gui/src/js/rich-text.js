@@ -12,6 +12,10 @@
 
   var URL_REGEX = /https?:\/\/[^\s<>"']+/g;
 
+  function isSafeHttpUrl(value) {
+    return /^https?:\/\/[^\s<>"']+$/i.test(String(value || '').trim());
+  }
+
   function stripTrailingUrlPunctuation(url) {
     var cleaned = url;
     while (/[.,;:!?)\]]$/.test(cleaned)) {
@@ -37,7 +41,7 @@
       var trailing = raw.slice(clean.length);
       var safe = escapeHTML(clean);
       out += '<a href="' + safe + '" class="msg-link" target="_blank" rel="noopener"' +
-        ' onclick="openExternalLink(event, \'' + safe.replace(/'/g, '&#39;') + '\')">' + safe + '</a>' + escapeHTML(trailing);
+        ' data-external-url="' + safe + '">' + safe + '</a>' + escapeHTML(trailing);
       last = match.index + raw.length;
     }
     if (last < text.length) out += escapeHTML(text.slice(last));
@@ -67,12 +71,15 @@
         return '<details class="msg-quote"><summary>Cita</summary><blockquote>' + inner + '</blockquote></details>';
       case 'spoiler':
         return '<span class="msg-spoiler" title="Clic para revelar" onclick="this.classList.toggle(\'revealed\')">' + inner + '</span>';
-      case 'text_link':
-        var href = escapeHTML(entity.url || '');
-        return '<a href="' + href + '" class="msg-link" target="_blank" rel="noopener">' + inner + '</a>';
+      case 'text_link': {
+        if (!isSafeHttpUrl(entity.url)) return inner;
+        var href = escapeHTML(String(entity.url).trim());
+        return '<a href="' + href + '" class="msg-link" target="_blank" rel="noopener" data-external-url="' + href + '">' + inner + '</a>';
+      }
       case 'url': {
-        var url = escapeHTML(entity.url || '');
-        return '<a href="' + url + '" class="msg-link" target="_blank" rel="noopener">' + inner + '</a>';
+        if (!isSafeHttpUrl(entity.url)) return inner;
+        var url = escapeHTML(String(entity.url).trim());
+        return '<a href="' + url + '" class="msg-link" target="_blank" rel="noopener" data-external-url="' + url + '">' + inner + '</a>';
       }
       case 'mention':
       case 'text_mention':
@@ -135,7 +142,11 @@
       { re: /\|\|([^|\n]+)\|\|/, render: function (m) { return '<span class="msg-spoiler" title="Clic para revelar" onclick="this.classList.toggle(\'revealed\')">' + renderInline(m[1]) + '</span>'; } },
       { re: /\*([^*\n]+)\*/, render: function (m) { return '<em>' + renderInline(m[1]) + '</em>'; } },
       { re: /_([^_\n]+)_/, render: function (m) { return '<em>' + renderInline(m[1]) + '</em>'; } },
-      { re: /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/, render: function (m) { return '<a href="' + escapeHTML(m[2]) + '" class="msg-link" target="_blank" rel="noopener">' + escapeHTML(m[1]) + '</a>'; } },
+      { re: /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/, render: function (m) {
+        if (!isSafeHttpUrl(m[2])) return escapeHTML(m[1]);
+        var mdHref = escapeHTML(m[2].trim());
+        return '<a href="' + mdHref + '" class="msg-link" target="_blank" rel="noopener" data-external-url="' + mdHref + '">' + escapeHTML(m[1]) + '</a>';
+      } },
     ];
     while (index < text.length) {
       var best = null;
@@ -176,7 +187,7 @@
         var clean = stripTrailingUrlPunctuation(raw);
         var trailing = raw.slice(clean.length);
         var safe = escapeHTML(clean);
-        out += '<a href="' + safe + '" class="msg-link" target="_blank" rel="noopener">' + safe + '</a>' + escapeHTML(trailing);
+        out += '<a href="' + safe + '" class="msg-link" target="_blank" rel="noopener" data-external-url="' + safe + '">' + safe + '</a>' + escapeHTML(trailing);
       } else if (best.mention) {
         var token = best.mention[0];
         var lead = token.match(/^[\s(]/) ? token[0] : '';
@@ -239,6 +250,7 @@
 
   root.ConduitRichText = {
     escapeHTML: escapeHTML,
+    isSafeHttpUrl: isSafeHttpUrl,
     linkify: linkifyEscaped,
     renderEntities: renderEntities,
     renderMarkdown: renderMarkdown,

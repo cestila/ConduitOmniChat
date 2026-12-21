@@ -97,13 +97,21 @@ function handleEventRsvpClick(button) {
   return sendEventRsvpFlow(convId, messageId, response);
 }
 
+function sanitizeCssColor(value) {
+  const raw = String(value || '').trim();
+  if (/^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(raw)) return raw;
+  if (/^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)$/i.test(raw)) return raw;
+  return '';
+}
+
 function renderStatusesHTML(statuses) {
   const list = Array.isArray(statuses) ? statuses : [];
   if (list.length === 0) return '<div class="stories-empty">No hay estados recientes</div>';
   return list.map(st => {
     const media = st.content_type === 'image' ? '<span class="story-media-badge">Foto</span>'
       : st.content_type === 'video' ? '<span class="story-media-badge">Video</span>' : '';
-    const bg = st.background_color ? ` style="background:${phase6EscapeHTML(st.background_color)}"` : '';
+    const safeBg = sanitizeCssColor(st.background_color);
+    const bg = safeBg ? ` style="background:${safeBg}"` : '';
     return `<div class="story-card" data-status-id="${phase6EscapeHTML(st.id || '')}" data-provider="${phase6EscapeHTML(st.provider || '')}"${bg}>` +
       `<div class="story-header"><span class="story-sender">${phase6EscapeHTML(st.sender_name || '')}</span>${media}</div>` +
       `<div class="story-text">${phase6EscapeHTML(st.text || '')}</div>` +

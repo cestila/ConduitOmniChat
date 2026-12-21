@@ -2,6 +2,7 @@ package pluginmgr
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	conduitv1 "github.com/cestila/ConduitOmniChat/sdk/conduitv1"
@@ -62,5 +63,29 @@ func TestManagerStopPluginKillsRunningClient(t *testing.T) {
 	}
 	if _, ok := mgr.GetInstance("stub"); ok {
 		t.Fatal("stub still registered after StopPlugin")
+	}
+}
+
+func TestManagerDisablePluginKeepsDiscoveredAndAllowsHotEnable(t *testing.T) {
+	path := stubPluginBinary(t)
+	mgr := NewManager()
+	defer mgr.StopAll()
+
+	if _, err := mgr.LaunchDiscovered(context.Background(), path, func(string) bool { return false }); !errors.Is(err, ErrPluginDisabled) {
+		t.Fatalf("expected ErrPluginDisabled, got %v", err)
+	}
+	inst, err := mgr.LaunchDiscovered(context.Background(), path, func(string) bool { return true })
+	if err != nil {
+		t.Fatalf("hot enable LaunchDiscovered failed: %v", err)
+	}
+	if err := mgr.DisablePlugin("stub"); err != nil {
+		t.Fatalf("DisablePlugin: %v", err)
+	}
+	if !inst.Client.Exited() {
+		t.Fatal("expected plugin process to exit after DisablePlugin")
+	}
+	found := mgr.Discovered()
+	if len(found) != 1 || found[0].Running || found[0].Path != path {
+		t.Fatalf("expected disabled plugin to remain in Discovered, got %+v", found)
 	}
 }

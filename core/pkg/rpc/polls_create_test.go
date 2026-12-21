@@ -2,6 +2,7 @@ package rpc
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 
 type fakePollClient struct {
 	conduitv1.PluginServiceClient
+	mu          sync.Mutex
 	sendResp    *conduitv1.PluginSendPollResponse
 	sendErr     error
 	lastSend    *conduitv1.PluginSendPollRequest
@@ -25,6 +27,8 @@ type fakePollClient struct {
 	votersResp  *conduitv1.PluginGetPollVotersResponse
 	votersCalls int
 	votedCalls  int
+	voteReqs    []*conduitv1.PluginVoteRequest
+	voteCh      chan *conduitv1.PluginVoteRequest
 }
 
 func (f *fakePollClient) SendPoll(_ context.Context, in *conduitv1.PluginSendPollRequest, _ ...grpc.CallOption) (*conduitv1.PluginSendPollResponse, error) {
@@ -62,8 +66,15 @@ func (f *fakePollClient) GetPollVoters(_ context.Context, _ *conduitv1.PluginGet
 	return &conduitv1.PluginGetPollVotersResponse{Success: false, ErrorMessage: "no soportado"}, nil
 }
 
-func (f *fakePollClient) SendVote(_ context.Context, _ *conduitv1.PluginVoteRequest, _ ...grpc.CallOption) (*conduitv1.PluginVoteResponse, error) {
+func (f *fakePollClient) SendVote(_ context.Context, req *conduitv1.PluginVoteRequest, _ ...grpc.CallOption) (*conduitv1.PluginVoteResponse, error) {
+	f.mu.Lock()
 	f.votedCalls++
+	f.voteReqs = append(f.voteReqs, req)
+	ch := f.voteCh
+	f.mu.Unlock()
+	if ch != nil {
+		ch <- req
+	}
 	return &conduitv1.PluginVoteResponse{Success: true}, nil
 }
 
@@ -72,12 +83,12 @@ func newPollServerFixture(t *testing.T) (*Server, *storage.DB, *fakePollClient) 
 	srv, db := newMediaTestServer(t)
 	ctx := context.Background()
 	mgr := pluginmgr.NewManager()
-	client := &fakePollClient{}
+	client := &fakePollClient{voteCh: make(chan *conduitv1.PluginVoteRequest, 10)}
 	registerGroupPlugin(t, mgr, "telegram", client, pluginsdk.CapabilityPollCreate)
 	srv.plugins = mgr
 	now := time.Now()
 	_ = db.SaveContact(ctx, &domain.Contact{ID: "ct1", DisplayName: "Grupo", CreatedAt: now, UpdatedAt: now})
-	_ = db.SaveChannel(ctx, &domain.ContactChannel{ID: "ch1", ContactID: "ct1", Provider: domain.ProviderTelegram, RemoteID: "tg-group"})
+	_ = db.SaveChannel(ctx, &domain.ContactChannel{ID: "ch1", ContactID: "ct1", Provider: domain.ProviderTelegram, AccountID: "acc-tg-1", RemoteID: "tg-group"})
 	_ = db.EnsureConversation(ctx, &domain.Conversation{ID: "ct1", ContactID: strPtrP("ct1"), Title: "Grupo", ActiveChannelID: strPtrP("ch1")})
 	return srv, db, client
 }
@@ -106,7 +117,7 @@ func TestSendPollCreatesMessageAndDispatches(t *testing.T) {
 	if !resp.GetSuccess() || resp.GetMessage() == nil {
 		t.Fatalf("respuesta inesperada: %+v", resp)
 	}
-	if client.lastSend == nil || client.lastSend.GetRemoteChatId() != "tg-group" || !client.lastSend.GetIsQuiz() || client.lastSend.GetTitle() != "Trivia" {
+	if client.lastSend == nil || client.lastSend.GetAccountId() != "acc-tg-1" || client.lastSend.GetRemoteChatId() != "tg-group" || !client.lastSend.GetIsQuiz() || client.lastSend.GetTitle() != "Trivia" {
 		t.Fatalf("pedido al plugin inesperado: %+v", client.lastSend)
 	}
 	if resp.GetMessage().GetPoll() == nil || resp.GetMessage().GetPoll().GetQuestion() != "¿Plan?" {
@@ -221,5 +232,79 @@ func TestSendVoteMultipleChoiceKeepsPinnedMetadata(t *testing.T) {
 	poll, _ := db.GetPoll(ctx, msgID)
 	if poll == nil || !poll.Options[0].Chosen || !poll.Options[1].Chosen {
 		t.Fatalf("voto múltiple no registrado: %+v", poll)
+	}
+}
+
+// Oleada 2: opción múltiple envía la selección completa, retractar envía [] y se propaga AccountId.
+func TestSendVoteFullSelectionRetractAndAccountID(t *testing.T) {
+	srv, db, client := newPollServerFixture(t)
+	ctx := context.Background()
+	created, err := srv.SendPoll(ctx, &conduitv1.SendPollRequest{
+		ConversationId:  "ct1",
+		Question:        "¿Cuáles?",
+		Options:         []string{"A", "B", "C"},
+		SelectableCount: 3,
+		AllowRetract:    true,
+	})
+	if err != nil {
+		t.Fatalf("SendPoll: %v", err)
+	}
+	msgID := created.GetMessage().GetId()
+
+	waitVote := func() *conduitv1.PluginVoteRequest {
+		t.Helper()
+		select {
+		case r := <-client.voteCh:
+			return r
+		case <-time.After(2 * time.Second):
+			t.Fatal("timeout esperando dispatch de SendVote al plugin")
+			return nil
+		}
+	}
+
+	// 1. Seleccionar ["0"]
+	if _, err := srv.SendVote(ctx, &conduitv1.SendVoteRequest{MessageId: msgID, SelectedOptions: []string{"0"}}); err != nil {
+		t.Fatalf("SendVote [0]: %v", err)
+	}
+	r1 := waitVote()
+	if r1.GetAccountId() != "acc-tg-1" || len(r1.GetSelectedOptions()) != 1 || r1.GetSelectedOptions()[0] != "0" {
+		t.Fatalf("vote1 inesperado: acc=%q opts=%v", r1.GetAccountId(), r1.GetSelectedOptions())
+	}
+
+	// 2. Selección completa ["0", "1"]
+	if _, err := srv.SendVote(ctx, &conduitv1.SendVoteRequest{MessageId: msgID, SelectedOptions: []string{"0", "1"}}); err != nil {
+		t.Fatalf("SendVote [0,1]: %v", err)
+	}
+	r2 := waitVote()
+	if len(r2.GetSelectedOptions()) != 2 || r2.GetSelectedOptions()[0] != "0" || r2.GetSelectedOptions()[1] != "1" {
+		t.Fatalf("vote2 debía enviar selección completa [0 1]: %v", r2.GetSelectedOptions())
+	}
+
+	// 3. Quitar "0" dejando ["1"]
+	if _, err := srv.SendVote(ctx, &conduitv1.SendVoteRequest{MessageId: msgID, SelectedOptions: []string{"1"}}); err != nil {
+		t.Fatalf("SendVote [1]: %v", err)
+	}
+	r3 := waitVote()
+	if len(r3.GetSelectedOptions()) != 1 || r3.GetSelectedOptions()[0] != "1" {
+		t.Fatalf("vote3 debía enviar [1]: %v", r3.GetSelectedOptions())
+	}
+
+	// 4. Retirar todos los votos con []
+	retractResp, err := srv.SendVote(ctx, &conduitv1.SendVoteRequest{MessageId: msgID, SelectedOptions: []string{}})
+	if err != nil {
+		t.Fatalf("SendVote retract: %v", err)
+	}
+	r4 := waitVote()
+	if len(r4.GetSelectedOptions()) != 0 {
+		t.Fatalf("vote4 (retract) debía enviar vacío: %v", r4.GetSelectedOptions())
+	}
+	for _, opt := range retractResp.GetPoll().GetOptions() {
+		if opt.GetChosen() {
+			t.Fatalf("ninguna opción debía seguir chosen tras retractar: %+v", retractResp.GetPoll())
+		}
+	}
+	stored, _ := db.GetPoll(ctx, msgID)
+	if stored == nil || stored.TotalVotes != 0 {
+		t.Fatalf("total_votes debía volver a 0 tras retractar: %+v", stored)
 	}
 }

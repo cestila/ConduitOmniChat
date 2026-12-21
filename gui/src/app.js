@@ -1782,7 +1782,7 @@ function appendMessageBubble(msg) {
         <div class="location-header"><i class="fa-solid fa-location-dot"></i> ${escapeHTML(msg.location.title || 'Ubicación')}</div>
         ${msg.location.address ? `<div class="location-address">${escapeHTML(msg.location.address)}</div>` : ''}
         <div class="location-coords">${lat.toFixed(6)}, ${lon.toFixed(6)}</div>
-        <a class="btn-open-map" href="${escapeHTML(mapURL)}" onclick="openExternalLink(event, '${escapeHTML(mapURL)}')" data-url="${escapeHTML(mapURL)}">
+        <a class="btn-open-map" href="${escapeHTML(mapURL)}" data-external-url="${escapeHTML(mapURL)}" data-url="${escapeHTML(mapURL)}">
           <span>Ver en mapa</span> <i class="fa-solid fa-arrow-up-right-from-square"></i>
         </a>
       </div>
@@ -1800,7 +1800,7 @@ function appendMessageBubble(msg) {
           <span class="contact-card-phone">${escapeHTML(msg.shared_contact.phone_number || '')}</span>
         </div>
         <div class="contact-card-actions">
-          <button type="button" class="btn-copy-contact" onclick="copySharedContactPhone('${escapeHTML(msg.shared_contact.phone_number || '')}')" title="Copiar número">Copiar número</button>
+          <button type="button" class="btn-copy-contact" data-phone="${escapeHTML(msg.shared_contact.phone_number || '')}" onclick="copySharedContactPhone(this.getAttribute('data-phone'))" title="Copiar número">Copiar número</button>
         </div>
       </div>
     `;
@@ -2505,14 +2505,55 @@ async function handleVotePoll(messageId, optionId) {
   if (!messageId || optionId === undefined) return;
   const currentPoll = getCachedPoll(messageId);
   if (currentPoll && currentPoll.is_closed) return; // B6: encuestas cerradas no votan
+  const targetId = String(optionId);
+  let nextSelected;
+  if (currentPoll) {
+    const chosenIds = (currentPoll.options || [])
+      .filter(opt => Boolean(opt && opt.chosen))
+      .map(opt => (opt.id !== undefined && opt.id !== null ? String(opt.id) : String(opt.text || '')))
+      .filter(Boolean);
+    const selectableCount = Math.max(1, Number(currentPoll.selectable_count) || 1);
+    const isMultiple = selectableCount > 1 || Boolean(currentPoll.allow_multiple);
+    const isQuiz = Boolean(currentPoll.is_quiz);
+    const allowRetract = Boolean(currentPoll.allow_retract);
+    const isChosen = chosenIds.includes(targetId);
+
+    if (isMultiple) {
+      if (isChosen) {
+        nextSelected = chosenIds.filter(id => id !== targetId);
+        if (nextSelected.length === 0 && isQuiz) return;
+      } else {
+        if (chosenIds.length >= selectableCount) {
+          showNotice(`Solo puedes seleccionar hasta ${selectableCount} opciones`, true);
+          return;
+        }
+        nextSelected = [...chosenIds, targetId];
+      }
+    } else if (isChosen) {
+      if (!isQuiz && allowRetract) {
+        nextSelected = [];
+      } else {
+        return;
+      }
+    } else {
+      nextSelected = [targetId];
+    }
+  } else {
+    nextSelected = [targetId];
+  }
   try {
-    const res = await window.conduitAPI.sendVote(messageId, [String(optionId)]);
+    const res = await window.conduitAPI.sendVote(messageId, nextSelected);
     if (res && res.poll) {
       applyPollUpdateLocally(messageId, res.poll);
     }
   } catch (err) {
     console.error('Error votando en encuesta:', err);
-    if (err && /cerrada/i.test(String(err.message || err))) showNotice('La encuesta está cerrada', true);
+    const errText = String((err && err.message) || err || '');
+    if (/cerrada/i.test(errText)) {
+      showNotice('La encuesta está cerrada', true);
+    } else if (/retirar|seleccionar hasta/i.test(errText)) {
+      showNotice(errText, true);
+    }
   }
 }
 
@@ -3742,10 +3783,10 @@ function renderAccountsGrid() {
         </div>` : '')}
       <div style="display:flex;gap:8px;margin-top:auto;padding-top:10px;">
         ${isConn || isPairing || isDemo
-          ? `<button class="btn-card btn-danger" onclick="disconnectAccount('${acc.id}')">Desconectar</button>`
-          : `<button class="btn-card btn-primary" onclick="connectAccount('${acc.id}')">Conectar Ahora</button>`
+          ? `<button class="btn-card btn-danger" data-account-id="${escapeHTML(acc.id)}" onclick="disconnectAccount(this.getAttribute('data-account-id'))">Desconectar</button>`
+          : `<button class="btn-card btn-primary" data-account-id="${escapeHTML(acc.id)}" onclick="connectAccount(this.getAttribute('data-account-id'))">Conectar Ahora</button>`
         }
-        <button class="btn-card" style="background:#3f4147;color:white;" onclick="removeAccount('${acc.id}')" title="Eliminar Cuenta"><i class="fa-solid fa-trash"></i></button>
+        <button class="btn-card" style="background:#3f4147;color:white;" data-account-id="${escapeHTML(acc.id)}" onclick="removeAccount(this.getAttribute('data-account-id'))" title="Eliminar Cuenta"><i class="fa-solid fa-trash"></i></button>
       </div>
     `;
     el.accountsGrid.appendChild(card);
@@ -3881,7 +3922,7 @@ function renderContactsList(filterQuery) {
         : '';
       const titleAttr = escapeHTML(ch.handle || ch.remote_id || chInfo.name);
       return `
-        <button class="provider-chip" data-contact-id="${escapeHTML(c.id)}" data-channel-id="${escapeHTML(ch.id)}" onclick="startChatWithChannel('${escapeHTML(c.id)}', '${escapeHTML(ch.id)}')" title="${titleAttr}">
+        <button class="provider-chip" data-contact-id="${escapeHTML(c.id)}" data-channel-id="${escapeHTML(ch.id)}" onclick="startChatWithChannel(this.getAttribute('data-contact-id'), this.getAttribute('data-channel-id'))" title="${titleAttr}">
           <i class="${chInfo.icon}" style="color:${chColor}"></i>
           <span>${escapeHTML(chInfo.name)}</span>
           ${accountBadge}
@@ -4030,7 +4071,7 @@ function renderContactInfoPanel(contact) {
       const secondary = [remote, accountLabel].filter(Boolean).map(v => escapeHTML(v)).join(' · ');
       const preferredBadge = preferred ? '<span class="info-preferred-badge">Preferido</span>' : '';
       const startAction = ch.id
-        ? `<button type="button" class="btn-card btn-secondary info-start-chat-btn" onclick="startChatFromInfo('${escapeHTML(contact.id)}', '${escapeHTML(ch.id)}')" title="Iniciar chat desde ${escapeHTML(chInfo.name)}"><i class="fa-solid fa-comment-dots"></i> Iniciar chat</button>`
+        ? `<button type="button" class="btn-card btn-secondary info-start-chat-btn" data-contact-id="${escapeHTML(contact.id)}" data-channel-id="${escapeHTML(ch.id)}" onclick="startChatFromInfo(this.getAttribute('data-contact-id'), this.getAttribute('data-channel-id'))" title="Iniciar chat desde ${escapeHTML(chInfo.name)}"><i class="fa-solid fa-comment-dots"></i> Iniciar chat</button>`
         : `<button type="button" class="btn-card btn-secondary info-start-chat-btn" disabled title="Esta cuenta no tiene un canal para iniciar el chat"><i class="fa-solid fa-comment-dots"></i> Iniciar chat</button>
            <span class="info-start-chat-reason">Esta cuenta no tiene un canal para iniciar el chat</span>`;
       return `
@@ -4075,7 +4116,7 @@ function renderGroupMemberRow(participant, adminActions) {
   // Sin contacto o sin canal resuelto no se puede iniciar el chat: se explica el motivo.
   const canStartChat = Boolean(p.contact_id && p.channel_id);
   const startAction = canStartChat
-    ? `<button type="button" class="icon-btn info-start-chat" title="Iniciar chat con ${escapeHTML(name)}" onclick="startChatFromInfo('${escapeHTML(p.contact_id)}', '${escapeHTML(p.channel_id)}')"><i class="fa-solid fa-comment-dots"></i></button>`
+    ? `<button type="button" class="icon-btn info-start-chat" title="Iniciar chat con ${escapeHTML(name)}" data-contact-id="${escapeHTML(p.contact_id)}" data-channel-id="${escapeHTML(p.channel_id)}" onclick="startChatFromInfo(this.getAttribute('data-contact-id'), this.getAttribute('data-channel-id'))"><i class="fa-solid fa-comment-dots"></i></button>`
     : `<button type="button" class="icon-btn info-start-chat" disabled title="Este miembro todavía no está en tus contactos"><i class="fa-solid fa-comment-dots"></i></button>
        <span class="info-start-chat-reason">No está en tus contactos</span>`;
   const remoteId = String(p.remote_id || '');
@@ -4102,11 +4143,11 @@ function renderGroupMemberActions(participant, remoteId, adminActions) {
   const escapedRemote = escapeHTML(remoteId);
   const buttons = [];
   if (role === 'admin') {
-    buttons.push(`<button type="button" class="icon-btn info-member-action" data-member-action="demote" data-remote-id="${escapedRemote}" title="Degradar a miembro" onclick="demoteGroupMember('${escapedRemote}')"><i class="fa-solid fa-user-minus"></i></button>`);
+    buttons.push(`<button type="button" class="icon-btn info-member-action" data-member-action="demote" data-remote-id="${escapedRemote}" title="Degradar a miembro" onclick="demoteGroupMember(this.getAttribute('data-remote-id'))"><i class="fa-solid fa-user-minus"></i></button>`);
   } else {
-    buttons.push(`<button type="button" class="icon-btn info-member-action" data-member-action="promote" data-remote-id="${escapedRemote}" title="Promover a administrador" onclick="promoteGroupMember('${escapedRemote}')"><i class="fa-solid fa-user-shield"></i></button>`);
+    buttons.push(`<button type="button" class="icon-btn info-member-action" data-member-action="promote" data-remote-id="${escapedRemote}" title="Promover a administrador" onclick="promoteGroupMember(this.getAttribute('data-remote-id'))"><i class="fa-solid fa-user-shield"></i></button>`);
   }
-  buttons.push(`<button type="button" class="icon-btn info-member-action info-member-remove" data-member-action="remove" data-remote-id="${escapedRemote}" title="Quitar del grupo" onclick="requestRemoveGroupMember('${escapedRemote}')"><i class="fa-solid fa-user-xmark"></i></button>`);
+  buttons.push(`<button type="button" class="icon-btn info-member-action info-member-remove" data-member-action="remove" data-remote-id="${escapedRemote}" title="Quitar del grupo" onclick="requestRemoveGroupMember(this.getAttribute('data-remote-id'))"><i class="fa-solid fa-user-xmark"></i></button>`);
   return `<span class="info-member-actions">${buttons.join('')}</span>`;
 }
 
@@ -4281,7 +4322,7 @@ function renderAddMemberCandidateRow(candidate) {
         <span class="info-member-name">${escapeHTML(name)}</span>
         ${meta ? `<span class="info-member-meta">${meta}</span>` : ''}
       </div>
-      <button type="button" class="btn-card btn-secondary info-add-candidate" data-candidate-add="${escapeHTML(remoteId)}" title="Agregar ${escapeHTML(name)} al grupo" onclick="addGroupMemberCandidate('${escapeHTML(remoteId)}')"><i class="fa-solid fa-plus"></i> Agregar</button>
+      <button type="button" class="btn-card btn-secondary info-add-candidate" data-candidate-add="${escapeHTML(remoteId)}" title="Agregar ${escapeHTML(name)} al grupo" onclick="addGroupMemberCandidate(this.getAttribute('data-candidate-add'))"><i class="fa-solid fa-plus"></i> Agregar</button>
     </li>`;
 }
 
@@ -4693,7 +4734,7 @@ function senderLabelHTML(msg, conv, senderName) {
   if (!clickable) {
     return `<div class="msg-sender">${label}</div>`;
   }
-  return `<button type="button" class="msg-sender msg-sender-link" data-sender-remote-id="${escapeHTML(remoteId)}" title="Ver la información de ${label}" onclick="openMessageSenderInfo('${escapeHTML(conv.id)}', '${escapeHTML(remoteId)}')">${label}</button>`;
+  return `<button type="button" class="msg-sender msg-sender-link" data-conv-id="${escapeHTML(conv.id)}" data-sender-remote-id="${escapeHTML(remoteId)}" title="Ver la información de ${label}" onclick="openMessageSenderInfo(this.getAttribute('data-conv-id'), this.getAttribute('data-sender-remote-id'))">${label}</button>`;
 }
 
 // Resuelve el contacto detrás de un miembro del grupo y abre SU panel. Sin contacto
@@ -7073,7 +7114,7 @@ function attachmentTypeIcon(att) {
 }
 
 function saveButtonHTML(att) {
-  return `<button class="attachment-save-btn" title="Guardar como…" onclick="event.stopPropagation(); saveAttachmentFromUI('${escapeHTML(att.id || '')}')"><i class="fa-solid fa-floppy-disk"></i> Guardar como…</button>`;
+  return `<button class="attachment-save-btn" title="Guardar como…" data-att-id="${escapeHTML(att.id || '')}" onclick="event.stopPropagation(); saveAttachmentFromUI(this.getAttribute('data-att-id'))"><i class="fa-solid fa-floppy-disk"></i> Guardar como…</button>`;
 }
 
 // Punto de entrada: elige la representación según el estado de descarga del adjunto.
@@ -7120,9 +7161,9 @@ function renderAttachmentHTML(att) {
   if (status === 'downloading') {
     stateHTML = `<div class="attachment-spinner" role="progressbar" aria-label="Descargando"><i class="fa-solid fa-circle-notch fa-spin"></i></div>`;
   } else if (status === 'failed') {
-    stateHTML = `<button class="attachment-retry-btn" title="Reintentar descarga" onclick="event.stopPropagation(); downloadAttachmentFromCard('${id}')"><i class="fa-solid fa-rotate-right"></i></button>`;
+    stateHTML = `<button class="attachment-retry-btn" title="Reintentar descarga" data-att-id="${id}" onclick="event.stopPropagation(); downloadAttachmentFromCard(this.getAttribute('data-att-id'))"><i class="fa-solid fa-rotate-right"></i></button>`;
   } else {
-    stateHTML = `<button class="attachment-download-btn" title="Descargar" onclick="event.stopPropagation(); downloadAttachmentFromCard('${id}')"><i class="fa-solid fa-download"></i></button>`;
+    stateHTML = `<button class="attachment-download-btn" title="Descargar" data-att-id="${id}" onclick="event.stopPropagation(); downloadAttachmentFromCard(this.getAttribute('data-att-id'))"><i class="fa-solid fa-download"></i></button>`;
   }
   const meta = status === 'failed'
     ? `Falló la descarga${sizeStr ? ` • ${sizeStr}` : ''}`
@@ -7214,7 +7255,7 @@ function renderCachedAttachmentHTML(att) {
     const isSticker = mime.includes('webp') || name.toLowerCase().startsWith('stk_');
     const wrapperClass = isSticker ? 'media-sticker-wrapper' : 'media-photo-wrapper';
     return `
-      <div class="${wrapperClass}" onclick="openMediaLightbox('${escapeHTML(src)}', 'image', '${escapeHTML(name)}', '${safePath}', '${escapeHTML(att.id || '')}')">
+      <div class="${wrapperClass}" data-media-src="${escapeHTML(src)}" data-media-type="image" data-media-name="${escapeHTML(name)}" data-media-path="${safePath}" data-media-att-id="${escapeHTML(att.id || '')}" onclick="openMediaLightbox(this.getAttribute('data-media-src'), this.getAttribute('data-media-type'), this.getAttribute('data-media-name'), this.getAttribute('data-media-path'), this.getAttribute('data-media-att-id'))">
         <img class="media-photo-img${isSticker ? ' media-sticker-img' : ''}" src="${escapeHTML(src)}" alt="${escapeHTML(name)}" loading="lazy" />
         ${isGif ? `<div class="media-photo-overlay"><i class="fa-solid fa-play"></i> GIF</div>` : ''}
         ${isSticker ? `<div class="media-photo-overlay"><i class="fa-solid fa-note-sticky"></i> Sticker</div>` : ''}
@@ -7241,7 +7282,7 @@ function renderCachedAttachmentHTML(att) {
     const isRound = !!att.is_voice;
     return `
       <div class="media-video-wrapper${isRound ? ' video-note-round' : ''}">
-        <button class="video-open-lightbox-btn" onclick="openMediaLightbox('${escapeHTML(src)}', 'video', '${escapeHTML(name)}', '${safePath}', '${escapeHTML(att.id || '')}')" title="Ver en ventana grande">
+        <button class="video-open-lightbox-btn" data-media-src="${escapeHTML(src)}" data-media-type="video" data-media-name="${escapeHTML(name)}" data-media-path="${safePath}" data-media-att-id="${escapeHTML(att.id || '')}" onclick="openMediaLightbox(this.getAttribute('data-media-src'), this.getAttribute('data-media-type'), this.getAttribute('data-media-name'), this.getAttribute('data-media-path'), this.getAttribute('data-media-att-id'))" title="Ver en ventana grande">
           <i class="fa-solid fa-expand"></i> Pantalla completa
         </button>
         <video class="media-video-el" controls preload="metadata">
@@ -7272,7 +7313,7 @@ function renderCachedAttachmentHTML(att) {
   }
 
   return `
-    <div class="media-document-card" onclick="openMediaDocument('${safePath}')" title="Clic para abrir con la aplicación del sistema">
+    <div class="media-document-card" data-media-path="${safePath}" onclick="openMediaDocument(this.getAttribute('data-media-path'))" title="Clic para abrir con la aplicación del sistema">
       <div class="media-document-icon"><i class="${docIcon}"></i></div>
       <div class="media-document-info">
         <div class="media-document-name">${escapeHTML(name)}</div>
@@ -7496,7 +7537,7 @@ function linkifyMessageBody(text) {
     const cleanUrl = stripTrailingUrlPunctuation(raw);
     const trailing = raw.slice(cleanUrl.length);
     const safeUrl = escapeHTML(cleanUrl);
-    result += `<a href="${safeUrl}" class="msg-link" onclick="openExternalLink(event, '${safeUrl}')">${safeUrl}</a>${escapeHTML(trailing)}`;
+    result += `<a href="${safeUrl}" class="msg-link" data-external-url="${safeUrl}">${safeUrl}</a>${escapeHTML(trailing)}`;
     lastIndex = match.index + raw.length;
   }
   if (lastIndex < text.length) {
@@ -7634,7 +7675,7 @@ function renderLinkPreviewCardHTML(preview) {
     ? `<div class="link-preview-thumb"><img src="${escapeHTML(preview.image)}" alt="" loading="lazy" onerror="this.parentElement.style.display='none'" /></div>`
     : '';
   return `
-    <div class="link-preview-card" onclick="openExternalLink(event, '${safeUrl}')" title="${safeUrl}">
+    <div class="link-preview-card" data-external-url="${safeUrl}" title="${safeUrl}">
       ${imgHTML}
       <div class="link-preview-body">
         <div class="link-preview-domain">${safeSite}</div>
@@ -7885,7 +7926,7 @@ function renderSocialVideoCardHTML(social) {
     : `<i class="${escapeHTML(social.iconClass)}" style="font-size:48px;opacity:0.85;"></i>`;
 
   return `
-    <div class="social-video-card" onclick="openSocialVideoLightbox('${escapeHTML(social.embedUrl)}', '${escapeHTML(social.title)}', '${escapeHTML(social.url)}')">
+    <div class="social-video-card" data-embed-url="${escapeHTML(social.embedUrl)}" data-social-title="${escapeHTML(social.title)}" data-source-url="${escapeHTML(social.url)}" onclick="openSocialVideoLightbox(this.getAttribute('data-embed-url'), this.getAttribute('data-social-title'), this.getAttribute('data-source-url'))">
       <div class="social-video-preview">
         ${thumb}
         <div class="social-video-play-overlay">
@@ -8170,6 +8211,14 @@ document.addEventListener('DOMContentLoaded', () => {
   if (btnDismissBanner) {
     btnDismissBanner.addEventListener('click', hideConnectionBanner);
   }
+  document.addEventListener('click', (event) => {
+    const target = event && event.target && typeof event.target.closest === 'function'
+      ? event.target.closest('[data-external-url]')
+      : null;
+    if (!target) return;
+    const url = target.getAttribute('data-external-url');
+    if (url) openExternalLink(event, url);
+  });
   const btnRenameContact = document.getElementById('btn-rename-contact');
   const renameForm = document.getElementById('rename-contact-form');
   const renameInput = document.getElementById('rename-contact-input');

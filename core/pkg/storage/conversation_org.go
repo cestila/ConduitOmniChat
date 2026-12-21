@@ -56,19 +56,72 @@ func (d *DB) UpdateConversationState(ctx context.Context, conversationID string,
 
 // ClearConversationMessages borra los mensajes de una conversación (y sus
 // adjuntos, reacciones y encuestas por FK en cascada) conservando opcionalmente
-// los destacados, y recalcula la actividad.
+// los destacados, limpia las referencias reply_to_message_id antes de borrar,
+// recalcula la actividad y elimina sólo archivos gestionados dentro de mediaDir.
 func (d *DB) ClearConversationMessages(ctx context.Context, conversationID string, keepStarred bool) (int64, error) {
-	query := "DELETE FROM messages WHERE conversation_id = ?"
-	if keepStarred {
-		query += " AND coalesce(is_starred, 0) = 0"
+	tx, err := d.conn.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
 	}
-	res, err := d.conn.ExecContext(ctx, query, conversationID)
+	defer func() { _ = tx.Rollback() }()
+
+	filter := "conversation_id = ?"
+	if keepStarred {
+		filter += " AND coalesce(is_starred, 0) = 0"
+	}
+
+	rows, err := tx.QueryContext(ctx, `
+		SELECT coalesce(a.local_path, ''), coalesce(a.thumbnail_path, '')
+		FROM attachments a
+		JOIN messages m ON m.id = a.message_id
+		WHERE m.`+filter, conversationID)
+	if err != nil {
+		return 0, fmt.Errorf("no se pudieron consultar adjuntos: %w", err)
+	}
+	var paths []string
+	for rows.Next() {
+		var p, thumb string
+		if err := rows.Scan(&p, &thumb); err == nil {
+			if p != "" {
+				paths = append(paths, p)
+			}
+			if thumb != "" {
+				paths = append(paths, thumb)
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return 0, err
+	}
+	rows.Close()
+
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE messages
+		SET reply_to_message_id = NULL
+		WHERE reply_to_message_id IN (SELECT id FROM messages WHERE `+filter+`)`, conversationID); err != nil {
+		return 0, fmt.Errorf("no se pudieron limpiar citas previas: %w", err)
+	}
+
+	res, err := tx.ExecContext(ctx, "DELETE FROM messages WHERE "+filter, conversationID)
 	if err != nil {
 		return 0, fmt.Errorf("no se pudieron borrar los mensajes: %w", err)
 	}
-	if err := d.RecomputeConversationActivity(ctx, conversationID); err != nil {
+
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE conversations
+		SET last_message_at = coalesce(
+			(SELECT max(sent_at) FROM messages WHERE conversation_id = ?),
+			'1970-01-01 00:00:00'
+		)
+		WHERE id = ?`, conversationID, conversationID); err != nil {
 		return 0, err
 	}
+
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	d.removeManagedAttachmentFiles(ctx, paths)
 	n, _ := res.RowsAffected()
 	return n, nil
 }

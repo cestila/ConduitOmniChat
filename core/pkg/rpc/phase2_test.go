@@ -3,6 +3,7 @@ package rpc
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,13 +18,15 @@ import (
 
 type fakePhase2Client struct {
 	conduitv1.PluginServiceClient
-	deleteCalls    []*conduitv1.PluginDeleteMessageRequest
-	actionCalls    []*conduitv1.PluginChatActionRequest
-	forwardCalls   []*conduitv1.PluginForwardMessageRequest
-	forwardResp    *conduitv1.PluginForwardMessageResponse
-	forwardErr     error
-	saveDraftCalls []*conduitv1.PluginSaveDraftRequest
-	clearDraftHits int
+	mu              sync.Mutex
+	deleteCalls     []*conduitv1.PluginDeleteMessageRequest
+	actionCalls     []*conduitv1.PluginChatActionRequest
+	forwardCalls    []*conduitv1.PluginForwardMessageRequest
+	forwardResp     *conduitv1.PluginForwardMessageResponse
+	forwardErr      error
+	saveDraftCalls  []*conduitv1.PluginSaveDraftRequest
+	clearDraftCalls []*conduitv1.PluginClearDraftRequest
+	clearDraftHits  int
 }
 
 func (f *fakePhase2Client) SendOutgoingMessage(_ context.Context, _ *conduitv1.OutgoingMessageRequest, _ ...grpc.CallOption) (*conduitv1.OutgoingMessageResponse, error) {
@@ -31,34 +34,71 @@ func (f *fakePhase2Client) SendOutgoingMessage(_ context.Context, _ *conduitv1.O
 }
 
 func (f *fakePhase2Client) DeleteMessage(_ context.Context, in *conduitv1.PluginDeleteMessageRequest, _ ...grpc.CallOption) (*conduitv1.PluginDeleteMessageResponse, error) {
+	f.mu.Lock()
 	f.deleteCalls = append(f.deleteCalls, in)
+	f.mu.Unlock()
 	return &conduitv1.PluginDeleteMessageResponse{Success: true}, nil
 }
 
+func (f *fakePhase2Client) getDeleteCalls() []*conduitv1.PluginDeleteMessageRequest {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]*conduitv1.PluginDeleteMessageRequest, len(f.deleteCalls))
+	copy(out, f.deleteCalls)
+	return out
+}
+
 func (f *fakePhase2Client) SendChatAction(_ context.Context, in *conduitv1.PluginChatActionRequest, _ ...grpc.CallOption) (*conduitv1.PluginChatActionResponse, error) {
+	f.mu.Lock()
 	f.actionCalls = append(f.actionCalls, in)
+	f.mu.Unlock()
 	return &conduitv1.PluginChatActionResponse{Success: true}, nil
 }
 
 func (f *fakePhase2Client) ForwardMessage(_ context.Context, in *conduitv1.PluginForwardMessageRequest, _ ...grpc.CallOption) (*conduitv1.PluginForwardMessageResponse, error) {
+	f.mu.Lock()
 	f.forwardCalls = append(f.forwardCalls, in)
-	if f.forwardErr != nil {
-		return nil, f.forwardErr
+	ferr := f.forwardErr
+	fresp := f.forwardResp
+	f.mu.Unlock()
+	if ferr != nil {
+		return nil, ferr
 	}
-	if f.forwardResp != nil {
-		return f.forwardResp, nil
+	if fresp != nil {
+		return fresp, nil
 	}
 	return &conduitv1.PluginForwardMessageResponse{Success: false, ErrorMessage: "no soportado"}, nil
 }
 
 func (f *fakePhase2Client) SaveDraft(_ context.Context, in *conduitv1.PluginSaveDraftRequest, _ ...grpc.CallOption) (*conduitv1.PluginSaveDraftResponse, error) {
+	f.mu.Lock()
 	f.saveDraftCalls = append(f.saveDraftCalls, in)
+	f.mu.Unlock()
 	return &conduitv1.PluginSaveDraftResponse{Success: true}, nil
 }
 
-func (f *fakePhase2Client) ClearDraft(_ context.Context, _ *conduitv1.PluginClearDraftRequest, _ ...grpc.CallOption) (*conduitv1.PluginClearDraftResponse, error) {
+func (f *fakePhase2Client) getSaveDraftCalls() []*conduitv1.PluginSaveDraftRequest {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]*conduitv1.PluginSaveDraftRequest, len(f.saveDraftCalls))
+	copy(out, f.saveDraftCalls)
+	return out
+}
+
+func (f *fakePhase2Client) ClearDraft(_ context.Context, in *conduitv1.PluginClearDraftRequest, _ ...grpc.CallOption) (*conduitv1.PluginClearDraftResponse, error) {
+	f.mu.Lock()
+	f.clearDraftCalls = append(f.clearDraftCalls, in)
 	f.clearDraftHits++
+	f.mu.Unlock()
 	return &conduitv1.PluginClearDraftResponse{Success: true}, nil
+}
+
+func (f *fakePhase2Client) getClearDraftCalls() []*conduitv1.PluginClearDraftRequest {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]*conduitv1.PluginClearDraftRequest, len(f.clearDraftCalls))
+	copy(out, f.clearDraftCalls)
+	return out
 }
 
 func newPhase2Fixture(t *testing.T) (*Server, *fakePhase2Client, func(id, remote, body string) string) {
@@ -71,7 +111,7 @@ func newPhase2Fixture(t *testing.T) (*Server, *fakePhase2Client, func(id, remote
 	srv.plugins = mgr
 	now := time.Now()
 	_ = db.SaveContact(ctx, &domain.Contact{ID: "ct1", DisplayName: "Chat", CreatedAt: now, UpdatedAt: now})
-	_ = db.SaveChannel(ctx, &domain.ContactChannel{ID: "ch1", ContactID: "ct1", Provider: domain.ProviderTelegram, RemoteID: "tg-chat"})
+	_ = db.SaveChannel(ctx, &domain.ContactChannel{ID: "ch1", ContactID: "ct1", Provider: domain.ProviderTelegram, AccountID: "acc-tg-p2", RemoteID: "tg-chat"})
 	_ = db.EnsureConversation(ctx, &domain.Conversation{ID: "ct1", ContactID: strPtrP("ct1"), Title: "Chat", ActiveChannelID: strPtrP("ch1")})
 	seed := func(id, remote, body string) string {
 		_ = db.SaveMessage(ctx, &domain.Message{
@@ -101,11 +141,12 @@ func TestDraftsRoundTripAndPluginSync(t *testing.T) {
 	}
 	// El plugin recibe el borrador (best-effort asíncrono).
 	deadline := time.Now().Add(time.Second)
-	for len(client.saveDraftCalls) == 0 && time.Now().Before(deadline) {
+	for len(client.getSaveDraftCalls()) == 0 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
-	if len(client.saveDraftCalls) != 1 || client.saveDraftCalls[0].GetBody() != "hola mundo" {
-		t.Fatalf("el plugin no recibió el borrador: %+v", client.saveDraftCalls)
+	saveCalls := client.getSaveDraftCalls()
+	if len(saveCalls) != 1 || saveCalls[0].GetBody() != "hola mundo" || saveCalls[0].GetAccountId() != "acc-tg-p2" {
+		t.Fatalf("el plugin no recibió el borrador: %+v", saveCalls)
 	}
 
 	// Borrador vacío = borrar.
@@ -119,6 +160,14 @@ func TestDraftsRoundTripAndPluginSync(t *testing.T) {
 	if _, err := srv.ClearDraft(ctx, &conduitv1.ClearDraftRequest{ConversationId: "ct1"}); err != nil {
 		t.Fatalf("ClearDraft: %v", err)
 	}
+	deadline = time.Now().Add(time.Second)
+	for len(client.getClearDraftCalls()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	clearCalls := client.getClearDraftCalls()
+	if len(clearCalls) == 0 || clearCalls[0].GetAccountId() != "acc-tg-p2" {
+		t.Fatalf("el plugin no recibió AccountId en ClearDraft: %+v", clearCalls)
+	}
 }
 
 // S7: SendChatAction delega el typing al plugin dueño del canal.
@@ -129,7 +178,7 @@ func TestSendChatActionDispatches(t *testing.T) {
 	if err != nil || !resp.GetSuccess() {
 		t.Fatalf("SendChatAction: %+v err=%v", resp, err)
 	}
-	if len(client.actionCalls) != 1 || client.actionCalls[0].GetAction() != "typing" || client.actionCalls[0].GetRemoteChatId() != "tg-chat" {
+	if len(client.actionCalls) != 1 || client.actionCalls[0].GetAccountId() != "acc-tg-p2" || client.actionCalls[0].GetAction() != "typing" || client.actionCalls[0].GetRemoteChatId() != "tg-chat" {
 		t.Fatalf("acción al plugin inesperada: %+v", client.actionCalls)
 	}
 }
@@ -143,8 +192,8 @@ func TestDeleteMessageForMeVsForEveryone(t *testing.T) {
 		t.Fatalf("DeleteMessage para mí: %v", err)
 	}
 	time.Sleep(80 * time.Millisecond)
-	if len(client.deleteCalls) != 0 {
-		t.Fatalf("borrar para mí no debía llamar al proveedor: %+v", client.deleteCalls)
+	if calls := client.getDeleteCalls(); len(calls) != 0 {
+		t.Fatalf("borrar para mí no debía llamar al proveedor: %+v", calls)
 	}
 
 	everyone := seed("m-all", "r-all", "todos")
@@ -152,11 +201,12 @@ func TestDeleteMessageForMeVsForEveryone(t *testing.T) {
 		t.Fatalf("DeleteMessage para todos: %v", err)
 	}
 	deadline := time.Now().Add(time.Second)
-	for len(client.deleteCalls) == 0 && time.Now().Before(deadline) {
+	for len(client.getDeleteCalls()) == 0 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
-	if len(client.deleteCalls) != 1 || !client.deleteCalls[0].GetForEveryone() || client.deleteCalls[0].GetParticipantId() != "u9" {
-		t.Fatalf("revocación inesperada: %+v", client.deleteCalls)
+	calls := client.getDeleteCalls()
+	if len(calls) != 1 || calls[0].GetAccountId() != "acc-tg-p2" || !calls[0].GetForEveryone() || calls[0].GetParticipantId() != "u9" {
+		t.Fatalf("revocación inesperada: %+v", calls)
 	}
 }
 
@@ -173,7 +223,7 @@ func TestForwardMessageNative(t *testing.T) {
 	if err != nil || !resp.GetSuccess() {
 		t.Fatalf("ForwardMessage: %+v err=%v", resp, err)
 	}
-	if len(client.forwardCalls) != 1 || client.forwardCalls[0].GetRemoteMessageIds()[0] != "r-src" || !client.forwardCalls[0].GetDropAuthor() {
+	if len(client.forwardCalls) != 1 || client.forwardCalls[0].GetAccountId() != "acc-tg-p2" || client.forwardCalls[0].GetRemoteMessageIds()[0] != "r-src" || !client.forwardCalls[0].GetDropAuthor() {
 		t.Fatalf("reenvío al plugin inesperado: %+v", client.forwardCalls)
 	}
 	if len(resp.GetMessages()) != 1 || resp.GetMessages()[0].GetBody() != "hola reenviado" || resp.GetMessages()[0].GetRemoteMessageId() != "r-new" {

@@ -144,8 +144,12 @@ func (m *Manager) LaunchDiscovered(ctx context.Context, binaryPath string, enabl
 		return nil, fmt.Errorf("%w: %s (%s ya cargado desde %s)", ErrDuplicatePlugin, id, binaryPath, existing.Path)
 	}
 	if existing, exists := m.disabled[id]; exists {
-		client.Kill()
-		return nil, fmt.Errorf("%w: %s (%s ya encontrado en %s)", ErrDuplicatePlugin, id, binaryPath, existing.Path)
+		if enabled != nil && enabled(id) && existing.Path == binaryPath {
+			delete(m.disabled, id)
+		} else {
+			client.Kill()
+			return nil, fmt.Errorf("%w: %s (%s ya encontrado en %s)", ErrDuplicatePlugin, id, binaryPath, existing.Path)
+		}
 	}
 	if enabled != nil && !enabled(id) {
 		client.Kill()
@@ -156,6 +160,24 @@ func (m *Manager) LaunchDiscovered(ctx context.Context, binaryPath string, enabl
 	instance := &Instance{Name: id, Client: client, RPC: rpc, Manifest: manifest, Path: binaryPath}
 	m.plugins[id] = instance
 	return instance, nil
+}
+
+// DisablePlugin detiene un plugin en ejecución y lo conserva en m.disabled
+// para que siga visible en ListPlugins (Running=false) y pueda reactivarse en caliente.
+func (m *Manager) DisablePlugin(id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if inst, exists := m.plugins[id]; exists {
+		if inst.Client != nil {
+			inst.Client.Kill()
+		}
+		if inst.Manifest != nil {
+			m.disabled[id] = Discovered{Manifest: inst.Manifest, Path: inst.Path, Running: false}
+		}
+		delete(m.plugins, id)
+	}
+	return nil
 }
 
 // Discovered lista los plugins con manifiesto, en ejecución o deshabilitados, ordenados por id.

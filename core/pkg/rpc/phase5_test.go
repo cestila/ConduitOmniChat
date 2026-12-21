@@ -3,6 +3,7 @@ package rpc
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 
 type mockPhase5Client struct {
 	conduitv1.PluginServiceClient
+	mu sync.Mutex
 
 	createGroupResp *conduitv1.PluginCreateGroupResponse
 	lastInviteReq   *conduitv1.PluginManageInviteLinkRequest
@@ -94,9 +96,23 @@ func (m *mockPhase5Client) SubmitAuthStep(ctx context.Context, in *conduitv1.Plu
 }
 
 func (m *mockPhase5Client) SendOutgoingMessage(ctx context.Context, in *conduitv1.OutgoingMessageRequest, opts ...grpc.CallOption) (*conduitv1.OutgoingMessageResponse, error) {
+	m.mu.Lock()
 	m.outgoingCalls++
 	m.lastOutgoingReq = in
+	m.mu.Unlock()
 	return &conduitv1.OutgoingMessageResponse{Success: true, RemoteMessageId: "out-1"}, nil
+}
+
+func (m *mockPhase5Client) getLastOutgoingReq() *conduitv1.OutgoingMessageRequest {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.lastOutgoingReq
+}
+
+func (m *mockPhase5Client) getOutgoingSnapshot() (int, *conduitv1.OutgoingMessageRequest) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.outgoingCalls, m.lastOutgoingReq
 }
 
 func newPhase5Fixture(t *testing.T, selfRole string) (*Server, *storage.DB, *mockPhase5Client, string, string) {
@@ -279,8 +295,15 @@ func TestBotCommandsInteractiveAndScheduled(t *testing.T) {
 	if processed, err := srv.ProcessDueScheduledMessages(ctx, time.Now().Add(3*time.Minute)); err != nil || processed != 1 {
 		t.Fatalf("procesar programados: %v %d", err, processed)
 	}
-	if client.outgoingCalls != 1 || client.lastOutgoingReq.GetBody() != "hola futuro" {
-		t.Fatalf("no se despachó al plugin: %d %+v", client.outgoingCalls, client.lastOutgoingReq)
+	schedDeadline := time.Now().Add(time.Second)
+	for time.Now().Before(schedDeadline) {
+		if calls, last := client.getOutgoingSnapshot(); calls == 1 && last.GetBody() == "hola futuro" {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if calls, last := client.getOutgoingSnapshot(); calls != 1 || last.GetBody() != "hola futuro" {
+		t.Fatalf("no se despachó al plugin: %d %+v", calls, last)
 	}
 	rest, _ := srv.ListScheduledMessages(ctx, &conduitv1.ListScheduledMessagesRequest{ConversationId: convID})
 	if len(rest.GetMessages()) != 0 {
@@ -302,9 +325,15 @@ func TestBotCommandsInteractiveAndScheduled(t *testing.T) {
 	if _, err := srv.SendMessage(ctx, &conduitv1.SendMessageRequest{ConversationId: convID, Body: "shh", Silent: true}); err != nil {
 		t.Fatalf("envío silencioso: %v", err)
 	}
-	time.Sleep(100 * time.Millisecond)
-	if !client.lastOutgoingReq.GetSilent() {
-		t.Fatalf("silent no llegó al plugin: %+v", client.lastOutgoingReq)
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		if last := client.getLastOutgoingReq(); last != nil && last.GetBody() == "shh" {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if last := client.getLastOutgoingReq(); last == nil || last.GetBody() != "shh" || !last.GetSilent() {
+		t.Fatalf("silent no llegó al plugin: %+v", last)
 	}
 }
 

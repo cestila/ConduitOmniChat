@@ -150,22 +150,22 @@ func (d *DB) UpsertPollSnapshot(ctx context.Context, messageID, pollID string, c
 			correct_option_ids, explanation, close_at_unix, creator_is_me, total_votes, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
 		ON CONFLICT(message_id) DO UPDATE SET
-			poll_id=excluded.poll_id,
-			question=excluded.question,
-			selectable_count=excluded.selectable_count,
-			is_closed=excluded.is_closed,
-			is_quiz=excluded.is_quiz,
-			is_anonymous=excluded.is_anonymous,
-			allow_multiple=excluded.allow_multiple,
-			allow_retract=excluded.allow_retract,
-			hide_results_until_close=excluded.hide_results_until_close,
-			shuffle_options=excluded.shuffle_options,
-			correct_option_ids=excluded.correct_option_ids,
-			explanation=excluded.explanation,
-			close_at_unix=excluded.close_at_unix,
-			creator_is_me=excluded.creator_is_me,
-			total_votes=excluded.total_votes,
-			updated_at=CURRENT_TIMESTAMP;`,
+			poll_id = CASE WHEN excluded.poll_id != '' THEN excluded.poll_id ELSE polls.poll_id END,
+			question = CASE WHEN excluded.question != '' THEN excluded.question ELSE polls.question END,
+			selectable_count = CASE WHEN excluded.selectable_count > 0 THEN excluded.selectable_count ELSE polls.selectable_count END,
+			is_closed = MAX(polls.is_closed, excluded.is_closed),
+			is_quiz = MAX(polls.is_quiz, excluded.is_quiz),
+			is_anonymous = MAX(polls.is_anonymous, excluded.is_anonymous),
+			allow_multiple = MAX(polls.allow_multiple, excluded.allow_multiple),
+			allow_retract = MAX(polls.allow_retract, excluded.allow_retract),
+			hide_results_until_close = MAX(polls.hide_results_until_close, excluded.hide_results_until_close),
+			shuffle_options = MAX(polls.shuffle_options, excluded.shuffle_options),
+			correct_option_ids = CASE WHEN excluded.correct_option_ids != '[]' AND excluded.correct_option_ids != '' THEN excluded.correct_option_ids ELSE polls.correct_option_ids END,
+			explanation = CASE WHEN excluded.explanation != '' THEN excluded.explanation ELSE polls.explanation END,
+			close_at_unix = CASE WHEN excluded.close_at_unix > 0 THEN excluded.close_at_unix ELSE polls.close_at_unix END,
+			creator_is_me = MAX(polls.creator_is_me, excluded.creator_is_me),
+			total_votes = excluded.total_votes,
+			updated_at = CURRENT_TIMESTAMP;`,
 		messageID, pollID, p.Question, p.SelectableCount, boolInt(p.IsClosed), boolInt(p.IsQuiz),
 		boolInt(p.IsAnonymous), boolInt(p.AllowMultiple), boolInt(p.AllowRetract),
 		boolInt(p.HideResultsUntilClose), boolInt(p.ShuffleOptions), string(correctJSON),
@@ -173,6 +173,32 @@ func (d *DB) UpsertPollSnapshot(ctx context.Context, messageID, pollID string, c
 	if err != nil {
 		return err
 	}
+
+	if len(p.Options) == 0 {
+		return tx.Commit()
+	}
+
+	existingRawIDs := map[string][]byte{}
+	rawRows, err := tx.QueryContext(ctx, `SELECT option_id, raw_id FROM poll_options WHERE message_id = ?`, messageID)
+	if err != nil {
+		return err
+	}
+	for rawRows.Next() {
+		var optID string
+		var rawID []byte
+		if err := rawRows.Scan(&optID, &rawID); err != nil {
+			rawRows.Close()
+			return err
+		}
+		if len(rawID) > 0 {
+			existingRawIDs[optID] = rawID
+		}
+	}
+	if err := rawRows.Err(); err != nil {
+		rawRows.Close()
+		return err
+	}
+	rawRows.Close()
 
 	if _, err := tx.ExecContext(ctx, `DELETE FROM poll_options WHERE message_id = ?`, messageID); err != nil {
 		return err
@@ -183,13 +209,17 @@ func (d *DB) UpsertPollSnapshot(ctx context.Context, messageID, pollID string, c
 	sumVotes := 0
 	for i, opt := range p.Options {
 		optID := optionKey(opt, i)
+		rawID := opt.RawID
+		if len(rawID) == 0 {
+			rawID = existingRawIDs[optID]
+		}
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO poll_options (message_id, option_id, position, text, vote_count, raw_id, media_ref)
 			VALUES (?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(message_id, option_id) DO UPDATE SET
 				position=excluded.position, text=excluded.text, vote_count=excluded.vote_count,
 				raw_id=excluded.raw_id, media_ref=excluded.media_ref;`,
-			messageID, optID, i, opt.Text, opt.VoteCount, nullableBytes(opt.RawID), opt.MediaRef); err != nil {
+			messageID, optID, i, opt.Text, opt.VoteCount, nullableBytes(rawID), opt.MediaRef); err != nil {
 			return err
 		}
 		sumVotes += opt.VoteCount

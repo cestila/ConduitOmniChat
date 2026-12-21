@@ -55,19 +55,27 @@ func (s *Server) dispatchDraftToPlugin(ctx context.Context, conversationID, repl
 	if !ok {
 		return
 	}
+	accountID := channel.AccountID
+	remoteChatID := channel.RemoteID
+	bodyText := ""
+	if len(body) > 0 {
+		bodyText = body[0]
+	}
 	go func() {
 		outCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if clear {
-			_, _ = client.ClearDraft(outCtx, &conduitv1.PluginClearDraftRequest{RemoteChatId: channel.RemoteID})
+			_, _ = client.ClearDraft(outCtx, &conduitv1.PluginClearDraftRequest{
+				AccountId:    accountID,
+				RemoteChatId: remoteChatID,
+			})
 			return
 		}
-		bodyText := ""
-		if len(body) > 0 {
-			bodyText = body[0]
-		}
 		_, _ = client.SaveDraft(outCtx, &conduitv1.PluginSaveDraftRequest{
-			RemoteChatId: channel.RemoteID, Body: bodyText, ReplyToMessageId: replyTo,
+			AccountId:        accountID,
+			RemoteChatId:     remoteChatID,
+			Body:             bodyText,
+			ReplyToMessageId: replyTo,
 		})
 	}()
 }
@@ -108,6 +116,7 @@ func (s *Server) SendChatAction(ctx context.Context, req *conduitv1.SendChatActi
 	outCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	resp, callErr := client.SendChatAction(outCtx, &conduitv1.PluginChatActionRequest{
+		AccountId:    channel.AccountID,
 		RemoteChatId: channel.RemoteID,
 		Action:       action,
 	})
@@ -164,6 +173,7 @@ func (s *Server) ForwardMessage(ctx context.Context, req *conduitv1.ForwardMessa
 	if client, ok := s.pluginClientForChannel(targetChannel); ok && len(remoteIDs) > 0 {
 		outCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		resp, callErr := client.ForwardMessage(outCtx, &conduitv1.PluginForwardMessageRequest{
+			AccountId:          targetChannel.AccountID,
 			RemoteChatId:       targetChannel.RemoteID,
 			RemoteMessageIds:   remoteIDs,
 			DropAuthor:         req.GetDropAuthor(),

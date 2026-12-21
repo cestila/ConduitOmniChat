@@ -128,6 +128,7 @@ func (d *Downloader) fetch(ctx context.Context, att domain.Attachment) (string, 
 	callCtx, cancel := context.WithTimeout(ctx, downloadTimeout)
 	defer cancel()
 	resp, err := inst.RPC.DownloadMedia(callCtx, &conduitv1.PluginDownloadMediaRequest{
+		AccountId:    ch.AccountID,
 		RemoteRef:    att.RemoteRef,
 		FileName:     att.FileName,
 		MimeType:     att.MimeType,

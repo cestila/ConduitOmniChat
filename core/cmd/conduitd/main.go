@@ -77,6 +77,7 @@ func main() {
 		log.Fatalf("Error inicializando base de datos: %v", err)
 	}
 	defer db.Close()
+	db.SetMediaDir(filepath.Join(dataDir, "media"))
 	fmt.Printf("📦 Base de datos SQLite activa en: %s\n", dbPath)
 
 	// Credenciales de cuentas en el keyring del SO. El almacén se instala siempre
@@ -251,8 +252,12 @@ func main() {
 					}
 
 				case "messages.read_outbox":
-					if maxID, convErr := strconv.Atoi(strings.TrimSpace(ev.RemoteMessageId)); convErr == nil && maxID > 0 {
-						if updates, upErr := db.MarkOutgoingReadUpTo(context.Background(), string(plugCfg.Provider), maxID); upErr == nil {
+					remoteChat := strings.TrimSpace(ev.ChatJid)
+					if remoteChat == "" {
+						remoteChat = strings.TrimSpace(ev.RemoteSenderId)
+					}
+					if maxID, convErr := strconv.Atoi(strings.TrimSpace(ev.RemoteMessageId)); convErr == nil && maxID > 0 && remoteChat != "" {
+						if updates, upErr := db.MarkOutgoingReadUpTo(context.Background(), string(plugCfg.Provider), remoteChat, maxID); upErr == nil {
 							for _, u := range updates {
 								bus.Publish(eventbus.EventMessageStatus, &conduitv1.MessageStatusEvent{
 									MessageId:       u.MessageID,
@@ -841,6 +846,7 @@ func main() {
 	rpcService.SetDownloader(downloader)
 	rpcService.SetPluginInstaller(cliInstaller)
 	rpcService.SetPluginStopper(pluginManager.StopPlugin)
+	rpcService.SetPluginDisabler(pluginManager.DisablePlugin)
 	rpcService.SetRegistryClient(registryClient)
 	rpcService.SetManifestStore(manifestStore)
 	rpcService.SetTUIVersion(probeTUIVersion(baseDir))

@@ -28,7 +28,16 @@ func TestMarkOutgoingReadUpTo(t *testing.T) {
 		Status: domain.StatusDelivered, SentAt: now,
 	}))
 
-	updates, err := db.MarkOutgoingReadUpTo(ctx, "telegram", 20)
+	// Segundo chat de Telegram: su mensaje 10 NO debe marcarse al leer tg-1 hasta 20.
+	require.NoError(t, db.SaveChannel(ctx, &domain.ContactChannel{ID: "ch2", Provider: domain.ProviderTelegram, RemoteID: "tg-2"}))
+	require.NoError(t, db.EnsureConversation(ctx, &domain.Conversation{ID: "conv2", Title: "Otro chat", ActiveChannelID: strPtr("ch2")}))
+	require.NoError(t, db.SaveMessage(ctx, &domain.Message{
+		ID: "other-10", ConversationID: "conv2", ChannelID: "ch2", RemoteMessageID: "10",
+		SenderType: domain.SenderMe, Body: "otro", ContentType: domain.ContentTypeText,
+		Status: domain.StatusDelivered, SentAt: now,
+	}))
+
+	updates, err := db.MarkOutgoingReadUpTo(ctx, "telegram", "tg-1", 20)
 	require.NoError(t, err)
 	require.Len(t, updates, 2)
 	ids := map[string]bool{}
@@ -38,8 +47,18 @@ func TestMarkOutgoingReadUpTo(t *testing.T) {
 	assert.True(t, ids["out-10"] && ids["out-20"])
 	assert.False(t, ids["out-30"], "30 > max 20 no debe marcarse")
 	assert.False(t, ids["in-15"], "un mensaje entrante no se toca")
+	assert.False(t, ids["other-10"], "un mensaje de otro chat no se toca")
 
 	msg, err := db.FindMessageByID(ctx, "out-20")
 	require.NoError(t, err)
 	assert.Equal(t, domain.StatusRead, msg.Status)
+
+	other, err := db.FindMessageByID(ctx, "other-10")
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusDelivered, other.Status)
+
+	// Sin remoteChatID no debe tocar ningún mensaje.
+	empty, err := db.MarkOutgoingReadUpTo(ctx, "telegram", "", 100)
+	require.NoError(t, err)
+	assert.Empty(t, empty)
 }

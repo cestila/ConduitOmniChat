@@ -151,6 +151,7 @@ func (s *Server) SendPoll(ctx context.Context, req *conduitv1.SendPollRequest) (
 	outCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	resp, err := client.SendPoll(outCtx, &conduitv1.PluginSendPollRequest{
+		AccountId:             channel.AccountID,
 		RemoteChatId:          channel.RemoteID,
 		Question:              poll.Question,
 		Options:               req.GetOptions(),

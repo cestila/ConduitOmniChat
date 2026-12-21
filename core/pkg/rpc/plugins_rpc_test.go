@@ -319,3 +319,66 @@ func TestTogglePluginSerializesConcurrentToggles(t *testing.T) {
 		t.Fatalf("tras el disable, el enable debía recargar el plugin (loader=%q)", loadedPath)
 	}
 }
+
+func TestTogglePluginHotEnablesBootDisabledAndMarksAccountsDisconnected(t *testing.T) {
+	srv, db := newMediaTestServer(t)
+	ctx := context.Background()
+	binPath := filepath.Join(t.TempDir(), "conduit-plugin-stub")
+	build := exec.Command("go", "build", "-o", binPath, "./testdata/stubplugin")
+	build.Dir = filepath.Join("..", "pluginmgr")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build stub plugin: %v\n%s", err, out)
+	}
+
+	mgr := pluginmgr.NewManager()
+	defer mgr.StopAll()
+	if _, err := mgr.LaunchDiscovered(ctx, binPath, func(string) bool { return false }); !errors.Is(err, pluginmgr.ErrPluginDisabled) {
+		t.Fatalf("LaunchDiscovered deshabilitado: %v", err)
+	}
+
+	if err := db.SaveAccount(ctx, &conduitv1.ProtoAccount{
+		Id:       "acc-stub",
+		Provider: conduitv1.Provider_PROVIDER_WHATSAPP,
+		Label:    "Stub",
+		Status:   "connected",
+	}); err != nil {
+		t.Fatalf("SaveAccount: %v", err)
+	}
+
+	srv.plugins = mgr
+	srv.SetPluginDisabler(mgr.DisablePlugin)
+	srv.SetPluginLoader(func(lctx context.Context, path string) error {
+		_, err := mgr.LaunchDiscovered(lctx, path, func(id string) bool {
+			return db.GetSetting(context.Background(), "plugin_"+id+"_enabled", "true") == "true"
+		})
+		return err
+	})
+
+	if _, err := srv.TogglePlugin(ctx, &conduitv1.TogglePluginRequest{PluginId: "stub", Enable: true}); err != nil {
+		t.Fatalf("TogglePlugin(true) sobre deshabilitado al arranque falló: %v", err)
+	}
+	if _, ok := mgr.GetInstance("stub"); !ok {
+		t.Fatal("el plugin debía quedar activo tras TogglePlugin(true)")
+	}
+
+	if _, err := srv.TogglePlugin(ctx, &conduitv1.TogglePluginRequest{PluginId: "stub", Enable: false}); err != nil {
+		t.Fatalf("TogglePlugin(false): %v", err)
+	}
+	if _, ok := mgr.GetInstance("stub"); ok {
+		t.Fatal("el plugin debía detenerse tras TogglePlugin(false)")
+	}
+	found := mgr.Discovered()
+	if len(found) != 1 || found[0].Running {
+		t.Fatalf("el plugin deshabilitado debía seguir visible con Running=false, obtenido: %+v", found)
+	}
+	if err := db.UpdateAccountsStatusByProvider(ctx, "whatsapp", "connected", ""); err != nil {
+		t.Fatalf("UpdateAccountsStatusByProvider: %v", err)
+	}
+	if _, err := srv.TogglePlugin(ctx, &conduitv1.TogglePluginRequest{PluginId: "whatsapp", Enable: false}); err != nil {
+		t.Fatalf("TogglePlugin(whatsapp, false): %v", err)
+	}
+	accs, err := db.ListAccounts(ctx)
+	if err != nil || len(accs) != 1 || accs[0].GetStatus() != "disconnected" {
+		t.Fatalf("las cuentas del proveedor deshabilitado debían quedar disconnected: %+v err=%v", accs, err)
+	}
+}
