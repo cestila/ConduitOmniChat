@@ -8128,10 +8128,31 @@ function formatDurationSeconds(seconds) {
   return `${minutes}:${String(rest).padStart(2, '0')}`;
 }
 
+const AUDIO_WAVEFORM_MAX_BARS = 32;
+
+function downsampleWaveform(waveform, maxBars = AUDIO_WAVEFORM_MAX_BARS) {
+  if (!Array.isArray(waveform) || waveform.length === 0) return [];
+  if (waveform.length <= maxBars) return waveform;
+  const out = [];
+  const step = waveform.length / maxBars;
+  for (let i = 0; i < maxBars; i++) {
+    const start = Math.floor(i * step);
+    const end = Math.min(waveform.length, Math.max(start + 1, Math.floor((i + 1) * step)));
+    let peak = 0;
+    for (let j = start; j < end; j++) {
+      const v = Math.max(0, Math.min(100, Number(waveform[j]) || 0));
+      if (v > peak) peak = v;
+    }
+    out.push(peak);
+  }
+  return out;
+}
+
 function buildAudioWaveformBarsHTML(seedKey, waveform) {
-  // Si el proveedor mandó la forma de onda real (0..100), se dibuja esa.
+  // Si el proveedor mandó la forma de onda real (0..100), se dibuja esa
+  // (re-muestreada a AUDIO_WAVEFORM_MAX_BARS para no desbordar la tarjeta).
   if (Array.isArray(waveform) && waveform.length > 0) {
-    return waveform.map(value => {
+    return downsampleWaveform(waveform).map(value => {
       const level = Math.max(0, Math.min(100, Number(value) || 0));
       const heightPct = 10 + Math.round((level / 100) * 90);
       return `<span class="audio-wave-bar" style="height:${heightPct}%"></span>`;
@@ -8157,13 +8178,17 @@ function renderAudioPlayerHTML(att, src, mime, name) {
   const barsHTML = buildAudioWaveformBarsHTML(seed, att && att.waveform);
   const durationLabel = att && Number(att.duration_seconds) > 0 ? formatDurationSeconds(att.duration_seconds) : '0:00';
   const voiceClass = att && att.is_voice ? ' is-voice' : '';
+  const sourceMime = String(mime || '').split(';')[0].trim();
+  const sourceTag = sourceMime
+    ? `<source src="${escapeHTML(src)}" type="${escapeHTML(sourceMime)}">`
+    : `<source src="${escapeHTML(src)}">`;
   return `
     <div class="media-audio-card${voiceClass}" data-audio-seed="${escapeHTML(seed)}" data-duration="${Number(att && att.duration_seconds) || 0}">
       <audio class="audio-native-el" preload="metadata"
         onloadedmetadata="initAudioPlayerMeta(this)"
         ontimeupdate="syncAudioPlayerProgress(this)"
         onended="resetAudioPlayerUI(this)">
-        <source src="${escapeHTML(src)}" type="${escapeHTML(mime)}">
+        ${sourceTag}
       </audio>
       <button type="button" class="audio-play-btn" onclick="toggleAudioPlay(this)" title="Reproducir / Pausar">
         <i class="fa-solid fa-play"></i>
@@ -8196,9 +8221,21 @@ function toggleAudioPlay(btn) {
         if (otherBtn) otherBtn.className = 'fa-solid fa-play';
       }
     });
-    audio.play().catch(() => {});
     const icon = btn.querySelector('i');
-    if (icon) icon.className = 'fa-solid fa-pause';
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise.then(() => {
+        if (icon) icon.className = 'fa-solid fa-pause';
+      }).catch((err) => {
+        if (icon) icon.className = 'fa-solid fa-play';
+        console.error('Error reproduciendo audio:', err);
+        if (typeof showNotice === 'function') {
+          showNotice('No se pudo reproducir el audio', true);
+        }
+      });
+    } else if (icon) {
+      icon.className = 'fa-solid fa-pause';
+    }
   } else {
     audio.pause();
     const icon = btn.querySelector('i');

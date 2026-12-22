@@ -47,4 +47,15 @@ if (wrapMatch) {
   check('el wrapper agrega XDG_DATA_DIRS con tauriGsettingsSchemas', /--prefix\s+XDG_DATA_DIRS\s*:\s*\$\{tauriGsettingsSchemas\}/.test(wrapMatch[0]));
 }
 
+const binMatch = flakeNix.match(/conduit-gui-tauri-bin\s*=\s*pkgs\.appimageTools\.wrapType2\s*\{[\s\S]*?\n        \};/);
+check('flake.nix define conduit-gui-tauri-bin', Boolean(binMatch));
+if (binMatch) {
+  check(
+    'conduit-gui-tauri-bin exporta GST_PLUGIN_SYSTEM_PATH_1_0 con tauriGstPluginPath',
+    binMatch[0].includes('GST_PLUGIN_SYSTEM_PATH_1_0') &&
+      binMatch[0].includes('tauriGstPluginPath') &&
+      binMatch[0].includes('/usr/lib64/gstreamer-1.0')
+  );
+}
+
 finish();

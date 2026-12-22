@@ -211,6 +211,11 @@ DESKTOP
 
           extraPkgs = _: pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux (tauriNativeLibs ++ tauriGstPlugins ++ [ pkgs.gsettings-desktop-schemas ]);
 
+          profile = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+            export GST_PLUGIN_SYSTEM_PATH_1_0="${tauriGstPluginPath}:/usr/lib64/gstreamer-1.0:/usr/lib/gstreamer-1.0''${GST_PLUGIN_SYSTEM_PATH_1_0:+:$GST_PLUGIN_SYSTEM_PATH_1_0}"
+            export XDG_DATA_DIRS="${tauriGsettingsSchemas}''${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
+          '';
+
           extraInstallCommands = ''
             mkdir -p $out/share/applications
             cat << 'DESKTOP' > $out/share/applications/conduit-gui-tauri.desktop
