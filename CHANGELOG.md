@@ -14,6 +14,53 @@ listed under an **SDK** heading inside each version.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-22
+
+### Added
+
+- Migrated the desktop shell from Electron to Tauri v2 (`conduit-shell`) with
+  signed updater backend support, system tray integration (degrading gracefully
+  when the Linux tray library is missing), HTTP Range streaming for local media
+  (>64 MiB), and sandboxed Mini Apps.
+- Account credentials (`api_hash`, 2FA passwords and other secrets) are stored
+  in the operating system's keyring instead of plaintext SQLite when a keyring
+  is available, with automatic startup migration and rollback compensation if
+  SQLite writes fail.
+- Polls 2.0: create polls and quizzes (multiple choice, anonymous, retract,
+  hide results until close, timer, quiz answer and explanation), close your own
+  polls, and see who voted each option. Polls are stored in normalized tables
+  (`polls`, `poll_options`, `poll_votes`) with legacy poll metadata migrated,
+  and voting/updates no longer overwrite the message's pins, edits or buttons.
+- Messaging and presence parity: native message forwarding (with fallback and a
+  "Reenviado" label), delete for me vs for everyone, chat actions (typing /
+  recording) for both directions, per-conversation drafts synced best-effort
+  with the provider, complete reaction picker with reactor popover and custom
+  emoji support, message copy and multi-select (copy / forward / delete), and
+  Telegram outbox read receipts.
+- Chat organization and search: per-conversation state (archive, mute, pin,
+  mark unread, disappearing TTL), delete/clear conversations, Telegram folders
+  (`ListFolders`/`UpdateFolder`/`DeleteFolder`), filtered global search
+  (`conversation_id`, `provider`, `sender`, `since`, `until`, `has_media`),
+  chat context menu, quick filters, folder bar, in-chat search (`Ctrl+F`),
+  keyboard shortcuts (`Ctrl+K`, `Ctrl+1..9`, `Alt+↑/↓`), tray with
+  `minimize_to_tray`/`start_minimized`, unread badge and shell settings
+  (`hardware_acceleration`, `language`, `timezone`), plus the first GUI module
+  extracted to `gui/src/js/chat-organization.js`.
+- Rich text and advanced media (Phase 4): formatted text entities (bold,
+  italic, underline, strike, code, pre, blockquote, spoiler, mentions), album
+  grids, real voice waveforms and duration, stickers/GIFs, view-once and spoiler
+  media guards, and outgoing location/contact sharing.
+- Groups, forums, bots, scheduling and interactive auth (Phase 5): group
+  create/edit/invite/moderation, forum topic CRUD, channel post comments, `/`
+  bot command autocomplete, interactive messages, local scheduled-message outbox
+  with a 15s scheduler, silent send, contact blocking, own profile edit, and
+  `SubmitAuthStep`.
+- Extended ecosystem (Phase 6): newsletter/community hierarchy fields, call log
+  messages (`content_type=call`), group events with RSVP contract, read-only
+  statuses/stories view (`ListStatuses`), and sandboxed Mini Apps.
+- GUI modals and controls for Polls 2.0 (create-poll/quiz, voters, close-poll,
+  poll timer and closed-poll guard).
+
 ### Changed
 
 - Collapse composer sending tools (attachments, poll, location, contact,
@@ -27,7 +74,9 @@ listed under an **SDK** heading inside each version.
 - Expose `gtk3` and `gsettings-desktop-schemas` `gsettings-schemas` directories
   in `XDG_DATA_DIRS` (`gui/src-tauri/shell.nix` and `flake.nix`) so GTK3
   `FileChooser` dialogs do not abort on NixOS.
-- Cap the SQLite connection pool to 1 connection for in-memory databases (`:memory:`) so concurrent queries share the same migrated schema and foreign-key pragma instead of opening empty connections.
+- Cap the SQLite connection pool to 1 connection for in-memory databases
+  (`:memory:`) so concurrent queries share the same migrated schema and
+  foreign-key pragma instead of opening empty connections.
 - Storage safety and poll integrity: limit attachment file deletion to the
   managed `mediaDir` (`SetMediaDir`), clear `reply_to_message_id` references
   before `ClearConversationMessages`/`DeleteConversation` to satisfy foreign
@@ -45,52 +94,6 @@ listed under an **SDK** heading inside each version.
   JS-string interpolations with `data-*` attributes; validate HTTP(S) URL
   schemes (`isSafeHttpUrl`) and sanitize story background CSS colors
   (`sanitizeCssColor`).
-
-### Added
-
-- Chat organization and search: per-conversation state (archive, mute, pin,
-  mark unread, disappearing TTL), delete/clear conversations, Telegram folders
-  (`ListFolders`/`UpdateFolder`/`DeleteFolder`), filtered global search
-  (`conversation_id`, `provider`, `sender`, `since`, `until`, `has_media`),
-  chat context menu, quick filters, folder bar, in-chat search (`Ctrl+F`),
-  keyboard shortcuts (`Ctrl+K`, `Ctrl+1..9`, `Alt+↑/↓`), tray with
-  `minimize_to_tray`/`start_minimized`, unread badge and shell settings
-  (`hardware_acceleration`, `language`, `timezone`), plus the first GUI module
-  extracted to `gui/src/js/chat-organization.js`.
-
-### Added
-
-- Messaging and presence parity: native message forwarding (with fallback and a
-  "Reenviado" label), delete for me vs for everyone, chat actions (typing /
-  recording) for both directions, per-conversation drafts synced best-effort
-  with the provider, complete reaction picker with reactor popover and custom
-  emoji support, message copy and multi-select (copy / forward / delete), and
-  Telegram outbox read receipts.
-- SDK: `ForwardMessage`, `SendChatAction`, draft RPCs, typing/presence events,
-  `account_id` propagation, `from_me`/`participant_id` reactions and
-  `ProtoMessage.{is_forwarded,forwarded_from}`.
-
-### Added
-
-- Polls 2.0: create polls and quizzes (multiple choice, anonymous, retract,
-  hide results until close, timer, quiz answer and explanation), close your own
-  polls, and see who voted each option. Polls are stored in normalized tables
-  (`polls`, `poll_options`, `poll_votes`) with legacy poll metadata migrated,
-  and voting/updates no longer overwrite the message's pins, edits or buttons.
-- SDK: `SendPoll`, `ClosePoll` and `GetPollVoters` RPCs, extended
-  `ProtoPoll`/`ProtoPollOption` fields and the `poll_create` capability.
-- GUI: create-poll/quiz modal, voters modal, close-poll button, poll timer and
-  closed-poll guard.
-
-### Added
-
-- Account credentials (`api_hash`, 2FA passwords and other secrets) are stored
-  in the operating system's keyring instead of plaintext SQLite when a keyring
-  is available. Existing databases are migrated on startup; without a keyring
-  the daemon keeps its previous SQLite fallback.
-
-### Fixed
-
 - Deleting a message now removes its attachment rows, reactions and local media
   files and recalculates the conversation's last activity; SQLite foreign keys
   are enforced and channels without a contact store `NULL` instead of an empty
@@ -110,12 +113,22 @@ listed under an **SDK** heading inside each version.
   the query; removing a reaction with an empty emoji clears all of that sender's
   reactions; pinned messages include attachments, reactions and quotes; pinned
   group messages carry the sender participant; toggling a plugin starts or stops
-  it without restarting the daemon.
+  it without restarting the daemon; bounded `SearchDirectory` limits and
+  transactional `ApplyGroupLeave`.
 - GUI: fixed the missing `renderAccountsSidebar` call when connecting an
   account, duplicate rename/banner listeners that sent a double rename request,
   search no longer gets overwritten by polling and jumps to the found message,
   map links open through the shell, the daemon indicator restarts `conduitd`
   when clicked, and outdated "Electron" wording is gone.
+
+### SDK
+
+- Released `sdk/v1.0.0` (`ProtocolVersion = 1`) consolidating all additive
+  contracts from Polls 2.0 and Phases 2–6: `SendPoll`/`ClosePoll`/
+  `GetPollVoters`, `ForwardMessage`/`SendChatAction`/drafts/typing/presence,
+  `account_id` propagation, chat organization and folders, rich text entities
+  and media metadata, groups/forums/comments/bots/scheduling/interactive auth,
+  and calls/events/statuses/newsletters/communities.
 
 ## [0.4.0] - 2026-12-02
 
@@ -264,7 +277,8 @@ First public release. SDK: `sdk/v0.1.0`.
   `sdk/conduitv1` and `sdk/pluginsdk` (`Serve`, `HandshakeConfig`,
   `ValidateManifest`). Plugin protocol version 1.
 
-[Unreleased]: https://github.com/cestila/ConduitOmniChat/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/cestila/ConduitOmniChat/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/cestila/ConduitOmniChat/compare/v0.4.0...v1.0.0
 [0.4.0]: https://github.com/cestila/ConduitOmniChat/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/cestila/ConduitOmniChat/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/cestila/ConduitOmniChat/compare/v0.2.0...v0.2.1
