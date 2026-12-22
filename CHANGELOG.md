@@ -14,6 +14,8 @@ listed under an **SDK** heading inside each version.
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-22
+
 ### Fixed
 
 - Poll voters modal: show a single "Ver votantes" button per poll in the footer
@@ -299,7 +301,8 @@ First public release. SDK: `sdk/v0.1.0`.
   `sdk/conduitv1` and `sdk/pluginsdk` (`Serve`, `HandshakeConfig`,
   `ValidateManifest`). Plugin protocol version 1.
 
-[Unreleased]: https://github.com/cestila/ConduitOmniChat/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/cestila/ConduitOmniChat/compare/v1.0.3...HEAD
+[1.0.3]: https://github.com/cestila/ConduitOmniChat/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/cestila/ConduitOmniChat/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/cestila/ConduitOmniChat/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/cestila/ConduitOmniChat/compare/v0.4.0...v1.0.0
