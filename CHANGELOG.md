@@ -14,6 +14,8 @@ listed under an **SDK** heading inside each version.
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-22
+
 ### Fixed
 
 - Desktop shell (`conduit-shell`): stop holding the global `stdout`/`stderr` locks in `daemon::spawn_log_reader` while waiting for `conduitd` output; holding those locks permanently deadlocked startup event-stream initialization (`println!`) and the `conduit-grpc` runtime (`eprintln!`), freezing conversation switching, poll creation, and all subsequent gRPC calls whenever `conduitd` ran as a sidecar.
@@ -288,7 +290,8 @@ First public release. SDK: `sdk/v0.1.0`.
   `sdk/conduitv1` and `sdk/pluginsdk` (`Serve`, `HandshakeConfig`,
   `ValidateManifest`). Plugin protocol version 1.
 
-[Unreleased]: https://github.com/cestila/ConduitOmniChat/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/cestila/ConduitOmniChat/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/cestila/ConduitOmniChat/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/cestila/ConduitOmniChat/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/cestila/ConduitOmniChat/compare/v0.4.0...v1.0.0
 [0.4.0]: https://github.com/cestila/ConduitOmniChat/compare/v0.3.0...v0.4.0

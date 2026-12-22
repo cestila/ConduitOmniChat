@@ -1,6 +1,6 @@
 [package]
 name = "conduit-shell"
-version = "1.0.1"
+version = "1.0.2"
 description = "ConduitOmniChat Tauri v2 desktop shell (coexists with the Electron shell until parity)"
 authors = ["Conduit contributors"]
 license = "Apache-2.0"
