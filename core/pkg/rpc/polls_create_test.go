@@ -308,3 +308,55 @@ func TestSendVoteFullSelectionRetractAndAccountID(t *testing.T) {
 		t.Fatalf("total_votes debía volver a 0 tras retractar: %+v", stored)
 	}
 }
+
+func TestGetPollVotersEnrichesContactNamesAndSelf(t *testing.T) {
+	srv, db, client := newPollServerFixture(t)
+	ctx := context.Background()
+
+	// Contacto WhatsApp con teléfono y canal.
+	if err := db.SaveContact(ctx, &domain.Contact{ID: "c-ximena", DisplayName: "Ximena Estilarte", Phone: "+5492664835815"}); err != nil {
+		t.Fatalf("SaveContact WA: %v", err)
+	}
+	if err := db.SaveChannel(ctx, &domain.ContactChannel{ID: "ch-ximena", ContactID: "c-ximena", Provider: "whatsapp", AccountID: "acc1", RemoteID: "5492664835815@s.whatsapp.net"}); err != nil {
+		t.Fatalf("SaveChannel WA: %v", err)
+	}
+	// Contacto Telegram renombrado en Conduit.
+	if err := db.SaveContact(ctx, &domain.Contact{ID: "c-tg", DisplayName: "Carlos Conduit"}); err != nil {
+		t.Fatalf("SaveContact TG: %v", err)
+	}
+	if err := db.SaveChannel(ctx, &domain.ContactChannel{ID: "ch-tg-user", ContactID: "c-tg", Provider: "telegram", AccountID: "acc-tg", RemoteID: "u987654"}); err != nil {
+		t.Fatalf("SaveChannel TG: %v", err)
+	}
+
+	created, err := srv.SendPoll(ctx, &conduitv1.SendPollRequest{ConversationId: "ct1", Question: "q", Options: []string{"Si", "No"}, SelectableCount: 1})
+	if err != nil {
+		t.Fatalf("SendPoll: %v", err)
+	}
+	msgID := created.GetMessage().GetId()
+
+	client.votersResp = &conduitv1.PluginGetPollVotersResponse{
+		Success: true,
+		Voters: []*conduitv1.PollVoter{
+			{UserId: "me", DisplayName: "me"},
+			{UserId: "5492664835815@s.whatsapp.net", DisplayName: "5492664835815"},
+			{UserId: "u987654", DisplayName: "Carlos Telegram"},
+		},
+	}
+	resp, err := srv.GetPollVoters(ctx, &conduitv1.GetPollVotersRequest{MessageId: msgID, OptionId: "0"})
+	if err != nil {
+		t.Fatalf("GetPollVoters: %v", err)
+	}
+	byID := map[string]string{}
+	for _, v := range resp.GetVoters() {
+		byID[v.GetUserId()] = v.GetDisplayName()
+	}
+	if byID["me"] != "Tú" {
+		t.Fatalf("se esperaba me -> Tú, obtuve %q", byID["me"])
+	}
+	if byID["5492664835815@s.whatsapp.net"] != "Ximena Estilarte" {
+		t.Fatalf("se esperaba WA -> Ximena Estilarte, obtuve %q", byID["5492664835815@s.whatsapp.net"])
+	}
+	if byID["u987654"] != "Carlos Conduit" {
+		t.Fatalf("se esperaba que el nombre en Conduit prevalezca -> Carlos Conduit, obtuve %q", byID["u987654"])
+	}
+}

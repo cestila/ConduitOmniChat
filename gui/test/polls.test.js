@@ -240,6 +240,64 @@ const conversations = [
   await app.sandbox.handleVotePoll('poll-o2-7', '0');
   check2('quiz no permite retirar el voto', app.calls.sendVote.length === countBeforeQuiz);
 
+  // Botón único en el footer y encuesta anónima sin botón.
+  const votersBtnMatches = multipleHTML.match(/poll-voters-btn/g) || [];
+  check2('muestra un solo botón Ver votantes en el footer', votersBtnMatches.length === 1 && multipleHTML.includes('data-voters-poll="poll-multi-1"'));
+  const anonHTML = app.sandbox.renderPollHTML({
+    question: '¿Anónima?', selectable_count: 1, total_votes: 2, is_anonymous: true,
+    options: [{ id: '0', text: 'Sí', vote_count: 2 }, { id: '1', text: 'No', vote_count: 0 }],
+  }, 'poll-anon-1');
+  check2('encuesta anónima no muestra botón Ver votantes', !anonHTML.includes('poll-voters-btn'));
+
+  // Modal agrupado por opción con resolución contra state.contacts y "me" -> "Tú".
+  app.state.contacts = [
+    {
+      id: 'c-ximena', display_name: 'Ximena Estilarte', phone: '+5492664835815',
+      channels: [{ id: 'ch-wa-x', provider: 'PROVIDER_WHATSAPP', remote_id: '5492664835815@s.whatsapp.net' }],
+    },
+    {
+      id: 'c-carlos', display_name: 'Carlos',
+      channels: [{ id: 'ch-tg-c', provider: 'PROVIDER_TELEGRAM', remote_id: 'u999' }],
+    },
+  ];
+  const groupedPoll = {
+    question: '¿Dónde vamos?', selectable_count: 1, total_votes: 3, is_closed: false,
+    options: [
+      { id: '0', text: 'Pizza', vote_count: 2, voters: ['5492664835815@s.whatsapp.net', 'me'] },
+      { id: '1', text: 'Asado', vote_count: 1, voters: ['u999'] },
+    ],
+  };
+  setPollCache('poll-grouped-1', groupedPoll);
+  const origGetPollVoters = app.sandbox.window.conduitAPI.getPollVoters;
+  app.sandbox.window.conduitAPI.getPollVoters = async (msgId, optId) => {
+    if (optId === '0') {
+      return {
+        success: true,
+        voters: [
+          { user_id: '5492664835815@s.whatsapp.net', display_name: '5492664835815' },
+          { user_id: 'me', display_name: 'me' },
+        ],
+      };
+    }
+    if (optId === '1') {
+      return {
+        success: true,
+        voters: [{ user_id: 'u999', display_name: 'u999' }],
+      };
+    }
+    return { success: true, voters: [] };
+  };
+  await app.sandbox.openPollVoters('poll-grouped-1');
+  app.sandbox.window.conduitAPI.getPollVoters = origGetPollVoters;
+  const groupedModal = app.documentStub.getElementById('poll-voters-modal');
+  const groupedHTML = groupedModal ? groupedModal.innerHTML : '';
+  check2('el modal agrupa votantes por cada opción', (groupedHTML.match(/poll-voters-group"/g) || []).length === 2);
+  check2('el modal muestra los títulos de las opciones y conteos', groupedHTML.includes('Pizza') && groupedHTML.includes('2 votos') && groupedHTML.includes('Asado') && groupedHTML.includes('1 voto'));
+  check2('resuelve WhatsApp LID/teléfono al nombre de contacto', groupedHTML.includes('Ximena Estilarte') && !groupedHTML.includes('5492664835815'));
+  check2('resuelve Telegram u999 al nombre de contacto', groupedHTML.includes('Carlos') && !groupedHTML.includes('u999'));
+  check2('muestra "Tú" para el voto propio', groupedHTML.includes('<li>Tú</li>'));
+  app.sandbox.closePollVotersModal();
+
   finish2('polls 2.0');
 
   finish();

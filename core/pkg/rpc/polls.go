@@ -325,9 +325,10 @@ func (s *Server) GetPollVoters(ctx context.Context, req *conduitv1.GetPollVoters
 			Offset:          int32(offset),
 		})
 		if callErr == nil && resp != nil && resp.GetSuccess() && len(resp.GetVoters()) > 0 {
+			voters := s.enrichPollVoters(ctx, msg.ConversationID, channel, resp.GetVoters())
 			return &conduitv1.GetPollVotersResponse{
 				Success: true,
-				Voters:  resp.GetVoters(),
+				Voters:  voters,
 				HasMore: resp.GetHasMore(),
 			}, nil
 		}
@@ -345,7 +346,208 @@ func (s *Server) GetPollVoters(ctx context.Context, req *conduitv1.GetPollVoters
 			VotedAtUnix: v.VotedAtUnix,
 		})
 	}
+	voters = s.enrichPollVoters(ctx, msg.ConversationID, channel, voters)
 	return &conduitv1.GetPollVotersResponse{Success: true, Voters: voters, HasMore: hasMore}, nil
+}
+
+// isRawVoterLabel indica si un texto parece un identificador crudo (JID, LID,
+// ID de Telegram tipo u12345, teléfono o "me") en vez de un nombre legible.
+func isRawVoterLabel(label, userID string) bool {
+	trimmed := strings.TrimSpace(label)
+	if trimmed == "" || trimmed == strings.TrimSpace(userID) || strings.EqualFold(trimmed, "me") {
+		return true
+	}
+	if strings.Contains(trimmed, "@") {
+		return true
+	}
+	if len(trimmed) > 1 && (trimmed[0] == 'u' || trimmed[0] == 'U') && isAllDigits(trimmed[1:]) {
+		return true
+	}
+	digits := 0
+	for _, r := range trimmed {
+		switch {
+		case r >= '0' && r <= '9':
+			digits++
+		case r == '+' || r == '-' || r == ' ' || r == '(' || r == ')':
+		default:
+			return false
+		}
+	}
+	return digits > 0
+}
+
+func isAllDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func voterDigits(raw string) string {
+	s := strings.TrimSpace(raw)
+	if idx := strings.IndexByte(s, '@'); idx > 0 {
+		s = s[:idx]
+	}
+	if idx := strings.IndexByte(s, ':'); idx > 0 {
+		s = s[:idx]
+	}
+	if len(s) > 1 && (s[0] == 'u' || s[0] == 'U') && isAllDigits(s[1:]) {
+		return s[1:]
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] >= '0' && s[i] <= '9' {
+			b.WriteByte(s[i])
+		} else if s[i] != '+' && s[i] != '-' && s[i] != ' ' && s[i] != '(' && s[i] != ')' {
+			return ""
+		}
+	}
+	return b.String()
+}
+
+func voterCandidates(raw string) (remoteIDs []string, phones []string) {
+	seenID := map[string]bool{}
+	seenPhone := map[string]bool{}
+	addID := func(v string) {
+		v = strings.TrimSpace(v)
+		if v != "" && !seenID[v] {
+			seenID[v] = true
+			remoteIDs = append(remoteIDs, v)
+		}
+	}
+	addPhone := func(v string) {
+		v = strings.TrimSpace(v)
+		if v != "" && !seenPhone[v] {
+			seenPhone[v] = true
+			phones = append(phones, v)
+		}
+	}
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, nil
+	}
+	addID(trimmed)
+	if idx := strings.IndexByte(trimmed, '@'); idx > 0 {
+		user := trimmed[:idx]
+		domainPart := trimmed[idx:]
+		if colon := strings.IndexByte(user, ':'); colon > 0 {
+			user = user[:colon]
+			addID(user + domainPart)
+		}
+		addID(user)
+		if isAllDigits(user) && len(user) >= 7 {
+			addPhone("+" + user)
+			addID(user + "@s.whatsapp.net")
+		}
+	} else if len(trimmed) > 1 && (trimmed[0] == 'u' || trimmed[0] == 'U') && isAllDigits(trimmed[1:]) {
+		addID("u" + trimmed[1:])
+		addID(trimmed[1:])
+	} else if d := voterDigits(trimmed); len(d) >= 7 {
+		addPhone("+" + d)
+		addID(d)
+		addID(d + "@s.whatsapp.net")
+		addID("u" + d)
+	}
+	return remoteIDs, phones
+}
+
+// enrichPollVoters reemplaza identificadores crudos (JID, LID, u<id>, "me") por
+// nombres de contacto de Conduit o de los participantes del grupo.
+func (s *Server) enrichPollVoters(ctx context.Context, conversationID string, channel *domain.ContactChannel, voters []*conduitv1.PollVoter) []*conduitv1.PollVoter {
+	if len(voters) == 0 {
+		return voters
+	}
+	provider := ""
+	if channel != nil {
+		provider = string(channel.Provider)
+	}
+	participantNames := map[string]string{}
+	if parts, err := s.db.ListParticipants(ctx, conversationID); err == nil {
+		for _, p := range parts {
+			name := strings.TrimSpace(p.DisplayName)
+			if isRawVoterLabel(name, p.RemoteID) {
+				continue
+			}
+			ids, _ := voterCandidates(p.RemoteID)
+			for _, key := range ids {
+				if participantNames[key] == "" {
+					participantNames[key] = name
+				}
+			}
+		}
+	}
+	lookupContactName := func(remoteIDs, phones []string) string {
+		for _, rid := range remoteIDs {
+			var ch *domain.ContactChannel
+			if provider != "" {
+				ch, _ = s.db.GetChannelByProviderAndRemoteID(ctx, provider, rid)
+			}
+			if ch == nil {
+				ch, _ = s.db.FindChannelByRemoteIDAcrossProviders(ctx, rid)
+			}
+			if ch != nil && ch.ContactID != "" {
+				if c, err := s.db.GetContactByID(ctx, ch.ContactID); err == nil && c != nil {
+					if name := strings.TrimSpace(c.DisplayName); !isRawVoterLabel(name, rid) {
+						return name
+					}
+				}
+			}
+		}
+		for _, phone := range phones {
+			if c, err := s.db.FindContactByPhone(ctx, phone); err == nil && c != nil {
+				if name := strings.TrimSpace(c.DisplayName); !isRawVoterLabel(name, phone) {
+					return name
+				}
+			}
+		}
+		return ""
+	}
+	out := make([]*conduitv1.PollVoter, 0, len(voters))
+	for _, v := range voters {
+		if v == nil {
+			continue
+		}
+		userID := strings.TrimSpace(v.GetUserId())
+		displayName := strings.TrimSpace(v.GetDisplayName())
+		if strings.EqualFold(userID, "me") || strings.EqualFold(displayName, "me") {
+			out = append(out, &conduitv1.PollVoter{
+				UserId:      userID,
+				DisplayName: "Tú",
+				VotedAtUnix: v.GetVotedAtUnix(),
+			})
+			continue
+		}
+		remoteIDs, phones := voterCandidates(userID)
+		if displayName != "" && displayName != userID {
+			extraIDs, extraPhones := voterCandidates(displayName)
+			remoteIDs = append(remoteIDs, extraIDs...)
+			phones = append(phones, extraPhones...)
+		}
+		if name := lookupContactName(remoteIDs, phones); name != "" {
+			displayName = name
+		} else if isRawVoterLabel(displayName, userID) {
+			for _, key := range remoteIDs {
+				if pName := participantNames[key]; pName != "" {
+					displayName = pName
+					break
+				}
+			}
+		}
+		if displayName == "" {
+			displayName = userID
+		}
+		out = append(out, &conduitv1.PollVoter{
+			UserId:      userID,
+			DisplayName: displayName,
+			VotedAtUnix: v.GetVotedAtUnix(),
+		})
+	}
+	return out
 }
 
 // findPollMessage resuelve un mensaje por id local o remoto.

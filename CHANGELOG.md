@@ -14,6 +14,15 @@ listed under an **SDK** heading inside each version.
 
 ## [Unreleased]
 
+### Fixed
+
+- Poll voters modal: show a single "Ver votantes" button per poll in the footer
+  (hidden on anonymous polls) that displays voters grouped by each option with
+  vote counts, closing cleanly on backdrop click or `Escape`.
+- Core `GetPollVoters` and GUI voter list now resolve raw provider IDs (WhatsApp
+  JIDs/LIDs/phone numbers, Telegram `u<id>`, and `"me"`) to saved Conduit
+  contact names (or group participant names) and `"Tú"` for own votes.
+
 ## [1.0.2] - 2026-12-22
 
 ### Fixed
