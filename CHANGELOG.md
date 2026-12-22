@@ -14,6 +14,10 @@ listed under an **SDK** heading inside each version.
 
 ## [Unreleased]
 
+### Fixed
+
+- Desktop shell (`conduit-shell`): stop holding the global `stdout`/`stderr` locks in `daemon::spawn_log_reader` while waiting for `conduitd` output; holding those locks permanently deadlocked startup event-stream initialization (`println!`) and the `conduit-grpc` runtime (`eprintln!`), freezing conversation switching, poll creation, and all subsequent gRPC calls whenever `conduitd` ran as a sidecar.
+
 ## [1.0.1] - 2026-12-22
 
 ### Fixed
