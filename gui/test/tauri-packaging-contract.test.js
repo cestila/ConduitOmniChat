@@ -206,6 +206,12 @@ function run() {
     )
   );
   check(
+    'release.yml instala protoc en Windows para compilar conduit.proto',
+    source.releaseYml.includes('install protoc (windows)') &&
+      source.releaseYml.includes("runner.os == 'Windows'") &&
+      source.releaseYml.includes('PROTOC=')
+  );
+  check(
     'release.yml compila bundles Tauri deb/appimage (linux) y nsis (windows)',
     source.releaseYml.includes('deb,appimage') && source.releaseYml.includes('nsis')
   );
@@ -274,6 +280,15 @@ function run() {
     /tauriAppImageHash/.test(source.releaseYml) &&
       /nix-hashes:/.test(source.releaseYml) &&
       !/Conduit-\$\{VERSION\}\.AppImage/.test(source.releaseYml)
+  );
+  const nixHashesJob = (
+    source.releaseYml.match(/\n  nix-hashes:\n([\s\S]*?)(?=\n  [a-z][a-z0-9-]*:\n|$)/) || [null, '']
+  )[1];
+  check(
+    'nix-hashes declara un if explícito sobre goreleaser y publish-desktop',
+    /needs:\s*\[[^\]]*goreleaser[^\]]*publish-desktop[^\]]*\]/.test(nixHashesJob) &&
+      /^\s+if:.*needs\.goreleaser\.result == 'success'.*needs\.publish-desktop\.result == 'success'/m.test(nixHashesJob),
+    nixHashesJob.slice(0, 200)
   );
 
   // 6. README: comandos exactos de build/release y variables de firma.
