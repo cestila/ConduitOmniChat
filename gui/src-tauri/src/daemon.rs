@@ -859,11 +859,14 @@ fn send_kill(state: &State, _pid: u32) {
 }
 
 fn spawn_log_reader<R: Read + Send + 'static>(reader: R, stream: LogStream) {
-    thread::spawn(move || {
-        let (out, err) = (std::io::stdout(), std::io::stderr());
-        match stream {
-            LogStream::Stdout => forward_log_lines(reader, stream, &mut out.lock()),
-            LogStream::Stderr => forward_log_lines(reader, stream, &mut err.lock()),
+    thread::spawn(move || match stream {
+        LogStream::Stdout => {
+            let mut out = std::io::stdout();
+            forward_log_lines(reader, stream, &mut out);
+        }
+        LogStream::Stderr => {
+            let mut err = std::io::stderr();
+            forward_log_lines(reader, stream, &mut err);
         }
     });
 }
@@ -1911,5 +1914,68 @@ mod tests {
         std::fs::write(&ro_path, b"x").unwrap();
         let mut ro = std::fs::File::open(&ro_path).unwrap();
         forward_log_lines(&b"linea\ndos\n"[..], LogStream::Stderr, &mut ro);
+    }
+
+    #[test]
+    fn spawn_log_reader_does_not_hold_stdio_locks_while_waiting_for_child_output() {
+        struct BlockingPipeReader {
+            rx: std::sync::mpsc::Receiver<Vec<u8>>,
+            on_block: std::sync::mpsc::Sender<()>,
+        }
+
+        impl Read for BlockingPipeReader {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                let _ = self.on_block.send(());
+                match self.rx.recv() {
+                    Ok(chunk) => {
+                        let len = chunk.len().min(buf.len());
+                        buf[..len].copy_from_slice(&chunk[..len]);
+                        Ok(len)
+                    }
+                    Err(_) => Ok(0),
+                }
+            }
+        }
+
+        for stream in [LogStream::Stdout, LogStream::Stderr] {
+            let label = match stream {
+                LogStream::Stdout => "stdout",
+                LogStream::Stderr => "stderr",
+            };
+            let (feed_tx, feed_rx) = std::sync::mpsc::channel::<Vec<u8>>();
+            let (blocked_tx, blocked_rx) = std::sync::mpsc::channel::<()>();
+            spawn_log_reader(
+                BlockingPipeReader {
+                    rx: feed_rx,
+                    on_block: blocked_tx,
+                },
+                stream,
+            );
+            blocked_rx
+                .recv_timeout(Duration::from_secs(2))
+                .expect("log reader should block waiting for child output");
+
+            let (lock_tx, lock_rx) = std::sync::mpsc::channel::<()>();
+            let probe = thread::spawn(move || {
+                match stream {
+                    LogStream::Stdout => {
+                        let _guard = std::io::stdout().lock();
+                    }
+                    LogStream::Stderr => {
+                        let _guard = std::io::stderr().lock();
+                    }
+                }
+                let _ = lock_tx.send(());
+            });
+
+            let got_lock = lock_rx.recv_timeout(Duration::from_millis(500));
+            drop(feed_tx);
+            let _ = probe.join();
+            assert!(
+                got_lock.is_ok(),
+                "spawn_log_reader held global {} lock while blocked on pipe",
+                label
+            );
+        }
     }
 }
