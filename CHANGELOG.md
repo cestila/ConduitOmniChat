@@ -14,6 +14,11 @@ listed under an **SDK** heading inside each version.
 
 ## [Unreleased]
 
+### Fixed
+
+- Audio player: downsample provider waveforms longer than 32 bars (e.g., 64-sample WhatsApp/Telegram voice notes) and constrain `.media-audio-card` / `.audio-waveform-track` so bars never overflow outside the message bubble.
+- Audio playback: strip codec parameters from `<source type>` (e.g., `audio/ogg; codecs=opus` → `audio/ogg`) for WebKitGTK/GStreamer compatibility, keep the play icon (and show an error notice) if `audio.play()` rejects, and export `GST_PLUGIN_SYSTEM_PATH_1_0` (including `tauriGstPluginPath` and `/usr/lib64/gstreamer-1.0`) in Nix `conduit-gui-tauri-bin`'s `profile` so the precompiled AppImage finds Ogg/Opus/PipeWire/PulseAudio GStreamer plugins.
+
 ## [1.0.3] - 2026-12-22
 
 ### Fixed

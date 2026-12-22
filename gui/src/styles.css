@@ -2458,8 +2458,11 @@ body.compact-mode .msg-avatar {
   background: rgba(15, 23, 42, 0.45);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 12px;
-  min-width: 260px;
-  max-width: 340px;
+  min-width: 240px;
+  width: min(320px, 100%);
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
 .audio-native-el {
@@ -2498,15 +2501,16 @@ body.compact-mode .msg-avatar {
 .audio-waveform-track {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   height: 26px;
   cursor: pointer;
   padding: 2px 0;
+  overflow: hidden;
 }
 
 .audio-wave-bar {
-  flex: 1;
-  min-width: 3px;
+  flex: 1 1 0;
+  min-width: 2px;
   background: rgba(255, 255, 255, 0.25);
   border-radius: 2px;
   transition: background 0.12s ease;

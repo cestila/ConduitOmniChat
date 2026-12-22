@@ -46,5 +46,31 @@ const { createHarness, createChecker } = require('./dom-harness');
   );
   check('muestra duración inicial formateada 0:00', feedHtml.includes('0:00'));
 
+  const longWaveform = Array.from({ length: 64 }, (_, i) => (i % 2 === 0 ? 20 : 80));
+  const audio64Html = app.sandbox.renderAudioPlayerHTML(
+    { id: 'att-64', duration_seconds: 12, waveform: longWaveform, is_voice: true },
+    'local-media://%2Ftmp%2Fvoice.ogg',
+    'audio/ogg; codecs=opus',
+    'voice.ogg'
+  );
+  const barCount = (audio64Html.match(/class="audio-wave-bar"/g) || []).length;
+  check('re-muestrea waveforms largos (64) para no desbordar la tarjeta', barCount === 32, `bars=${barCount}`);
+  check('quita parámetros de códec en <source type> para WebKitGTK/GStreamer', audio64Html.includes('type="audio/ogg"') && !audio64Html.includes('codecs=opus'));
+
+  // Si play() falla, no debe quedar el ícono en pausa.
+  const icon = { className: 'fa-solid fa-play' };
+  const fakeAudio = {
+    paused: true,
+    play: () => Promise.reject(new Error('not supported')),
+    pause: () => {},
+  };
+  const fakeBtn = {
+    closest: () => ({ querySelector: (sel) => (sel === '.audio-native-el' ? fakeAudio : null) }),
+    querySelector: () => icon,
+  };
+  app.sandbox.toggleAudioPlay(fakeBtn);
+  await new Promise(r => setTimeout(r, 10));
+  check('mantiene icono play cuando audio.play() rechaza', icon.className === 'fa-solid fa-play', icon.className);
+
   finish();
 })();
