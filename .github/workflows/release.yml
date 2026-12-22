@@ -73,6 +73,19 @@ jobs:
             gstreamer1.0-plugins-bad \
             gstreamer1.0-plugins-ugly \
             gstreamer1.0-libav
+      - name: install protoc (windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = "29.3"
+          $zip = Join-Path $env:RUNNER_TEMP "protoc.zip"
+          $dest = Join-Path $env:RUNNER_TEMP "protoc"
+          Invoke-WebRequest -Uri "https://github.com/protocolbuffers/protobuf/releases/download/v$version/protoc-$version-win64.zip" -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath $dest -Force
+          $bin = Join-Path $dest "bin"
+          Add-Content -Path $env:GITHUB_PATH -Value $bin
+          Add-Content -Path $env:GITHUB_ENV -Value ("PROTOC=" + (Join-Path $bin "protoc.exe"))
+          & (Join-Path $bin "protoc.exe") --version
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -229,6 +242,7 @@ jobs:
   # `nix-prefetch-url --type sha256 | nix hash convert --to sri`, sin instalar Nix.
   nix-hashes:
     needs: [goreleaser, publish-desktop]
+    if: ${{ !cancelled() && needs.goreleaser.result == 'success' && needs.publish-desktop.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

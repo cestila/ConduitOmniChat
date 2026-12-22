@@ -14,6 +14,13 @@ listed under an **SDK** heading inside each version.
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-22
+
+### Fixed
+
+- Release workflow (`release.yml`): install `protoc` (`v29.3`) on `windows-latest` so `conduit-shell`'s `build.rs` can compile `sdk/proto/conduit.proto` when building the Windows NSIS bundle.
+- Release workflow (`release.yml`): add an explicit `if:` condition on `nix-hashes` so it runs whenever `goreleaser` and `publish-desktop` succeed instead of being skipped if an upstream job failed.
+
 ## [1.0.0] - 2026-12-22
 
 ### Added
@@ -277,7 +284,8 @@ First public release. SDK: `sdk/v0.1.0`.
   `sdk/conduitv1` and `sdk/pluginsdk` (`Serve`, `HandshakeConfig`,
   `ValidateManifest`). Plugin protocol version 1.
 
-[Unreleased]: https://github.com/cestila/ConduitOmniChat/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/cestila/ConduitOmniChat/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/cestila/ConduitOmniChat/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/cestila/ConduitOmniChat/compare/v0.4.0...v1.0.0
 [0.4.0]: https://github.com/cestila/ConduitOmniChat/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/cestila/ConduitOmniChat/compare/v0.2.1...v0.3.0
