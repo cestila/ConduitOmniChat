@@ -11,7 +11,7 @@ const state = {
   plugins: [],
   contacts: [],
   isSearching: false,
-  pollVoters: { open: false, messageId: '', optionId: '', voters: [] },
+  pollVoters: { open: false, loading: false, messageId: '', optionId: '', question: '', groups: [], voters: [] },
   typingByConversation: {},
   presenceByUser: {},
   selection: { active: false, ids: [] },
@@ -2469,6 +2469,7 @@ function renderPollHTML(poll, messageId) {
   const hideResults = Boolean(poll.hide_results_until_close) && !isClosed;
   const closeAt = formatPollCloseTime(poll.close_at_unix);
   const canClose = !isClosed && Boolean(poll.creator_is_me);
+  const canViewVoters = !hideResults && !poll.is_anonymous && totalVotes > 0;
 
   const optionsHTML = (poll.options || []).map(opt => {
     const vCount = Number(opt.vote_count) || 0;
@@ -2476,9 +2477,6 @@ function renderPollHTML(poll, messageId) {
     const isChosen = Boolean(opt.chosen);
     const optId = opt.id !== undefined && opt.id !== null ? String(opt.id) : String(opt.text || '');
     const results = hideResults ? 'Resultados ocultos hasta el cierre' : `${percent}% (${vCount})`;
-    const votersBtn = (!hideResults && vCount > 0)
-      ? `<button type="button" class="poll-voters-btn" data-voters-opt="${escapeHTML(optId)}" title="Ver quién votó">Ver votantes</button>`
-      : '';
     return `
       <div class="poll-option-row ${isChosen ? 'chosen' : ''}" data-msg-id="${escapeHTML(messageId || '')}" data-opt-id="${escapeHTML(optId)}" data-opt-text="${escapeHTML(opt.text || '')}">
         <div class="poll-option-bar" style="width: ${isClosed || hideResults ? 0 : percent}%;"></div>
@@ -2489,7 +2487,6 @@ function renderPollHTML(poll, messageId) {
           </div>
           <span class="poll-option-percent">${escapeHTML(results)}</span>
         </div>
-        ${votersBtn}
       </div>
     `;
   }).join('');
@@ -2502,6 +2499,7 @@ function renderPollHTML(poll, messageId) {
         <span>${totalVotes} ${totalVotes === 1 ? 'voto' : 'votos'}${isMultiple ? ' • Opción múltiple' : ''}</span>
         ${closeAt ? `<span class="poll-timer" data-close-at="${Number(poll.close_at_unix) || 0}">Cierra: ${escapeHTML(closeAt)}</span>` : ''}
         ${isClosed ? `<span class="poll-closed-badge">Encuesta cerrada</span>` : ''}
+        ${canViewVoters ? `<button type="button" class="poll-voters-btn" data-voters-poll="${escapeHTML(messageId || '')}" title="Ver votantes por opción">Ver votantes</button>` : ''}
         ${canClose ? `<button type="button" class="poll-close-btn" data-close-poll="${escapeHTML(messageId || '')}">Cerrar encuesta</button>` : ''}
       </div>
     </div>
@@ -2618,6 +2616,13 @@ function attachPollListeners(card, messageId) {
       window.closePollFromUI(messageId);
     });
   }
+  const votersPollBtn = card.querySelector ? card.querySelector('.poll-voters-btn[data-voters-poll]') : null;
+  if (votersPollBtn) {
+    votersPollBtn.addEventListener('click', (e) => {
+      if (e && e.stopPropagation) e.stopPropagation();
+      window.openPollVoters(messageId);
+    });
+  }
 }
 
 // Cierra una encuesta propia en el proveedor y actualiza la tarjeta.
@@ -2634,16 +2639,184 @@ window.closePollFromUI = async (messageId) => {
   }
 };
 
-// Modal de votantes de una opción: consulta GetPollVoters y lista los nombres.
+function isRawVoterIdentifier(value, userId) {
+  const trimmed = String(value || '').trim();
+  if (!trimmed) return true;
+  if (userId !== undefined && trimmed === String(userId || '').trim()) return true;
+  if (trimmed.toLowerCase() === 'me') return true;
+  if (trimmed.includes('@')) return true;
+  if (/^u\d+$/i.test(trimmed)) return true;
+  return /^[\d+\-()\s]+$/.test(trimmed) && /\d/.test(trimmed);
+}
+
+function voterLookupKeys(raw) {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return { ids: new Set(), phones: new Set() };
+  const ids = new Set([trimmed]);
+  const phones = new Set();
+  if (trimmed.includes('@')) {
+    const at = trimmed.indexOf('@');
+    let user = trimmed.slice(0, at);
+    const domain = trimmed.slice(at);
+    const colon = user.indexOf(':');
+    if (colon > 0) {
+      user = user.slice(0, colon);
+      ids.add(user + domain);
+    }
+    ids.add(user);
+    if (/^\d{7,}$/.test(user)) {
+      phones.add(user);
+      ids.add(user + '@s.whatsapp.net');
+    }
+  } else if (/^u\d+$/i.test(trimmed)) {
+    const digits = trimmed.slice(1);
+    ids.add('u' + digits);
+    ids.add(digits);
+  } else {
+    const stripped = trimmed.replace(/[+\-()\s]/g, '');
+    if (/^\d{7,}$/.test(stripped)) {
+      phones.add(stripped);
+      ids.add(stripped);
+      ids.add(stripped + '@s.whatsapp.net');
+      ids.add('u' + stripped);
+    }
+  }
+  return { ids, phones };
+}
+
+function resolveVoterDisplayName(voter) {
+  const rawObj = typeof voter === 'string'
+    ? { user_id: voter, display_name: voter }
+    : (voter || {});
+  const userId = String(rawObj.user_id || '').trim();
+  const displayName = String(rawObj.display_name || '').trim();
+  if (userId.toLowerCase() === 'me' || displayName.toLowerCase() === 'me') {
+    return 'Tú';
+  }
+  const keyA = voterLookupKeys(userId);
+  const keyB = displayName && displayName !== userId ? voterLookupKeys(displayName) : { ids: new Set(), phones: new Set() };
+  const ids = new Set([...keyA.ids, ...keyB.ids]);
+  const phones = new Set([...keyA.phones, ...keyB.phones]);
+  const contacts = Array.isArray(state.contacts) ? state.contacts : [];
+  for (const contact of contacts) {
+    if (!contact) continue;
+    const cName = String(contact.display_name || '').trim();
+    if (isRawVoterIdentifier(cName, '')) continue;
+    const cPhone = String(contact.phone || '').replace(/\D+/g, '');
+    if (cPhone && phones.has(cPhone)) return cName;
+    const channels = Array.isArray(contact.channels) ? contact.channels : [];
+    for (const ch of channels) {
+      if (!ch) continue;
+      const chKeys = voterLookupKeys(ch.remote_id || '');
+      for (const k of chKeys.ids) {
+        if (ids.has(k)) return cName;
+      }
+      for (const p of chKeys.phones) {
+        if (phones.has(p)) return cName;
+      }
+    }
+  }
+  if (displayName) return displayName;
+  return userId || 'Votante';
+}
+
+function normalizeVoterList(rawList) {
+  const seen = new Set();
+  const out = [];
+  (Array.isArray(rawList) ? rawList : []).forEach(item => {
+    const raw = typeof item === 'string' ? { user_id: item, display_name: item } : (item || {});
+    const userId = String(raw.user_id || '').trim();
+    const displayName = resolveVoterDisplayName(raw);
+    const key = (userId || displayName).toLowerCase();
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    out.push({
+      user_id: userId,
+      display_name: displayName,
+      voted_at_unix: raw.voted_at_unix || 0
+    });
+  });
+  return out;
+}
+
+// Modal de votantes de una encuesta: agrupa los votantes por cada opción
+// usando nombres de contacto cuando están disponibles.
 window.openPollVoters = async (messageId, optionId) => {
   if (!messageId || !window.conduitAPI || typeof window.conduitAPI.getPollVoters !== 'function') return null;
+  const poll = getCachedPoll(messageId);
+  const question = (poll && poll.question) || '';
+  const hasExplicitOption = optionId !== undefined && optionId !== null && String(optionId) !== '';
+
+  if (hasExplicitOption) {
+    try {
+      const optKey = String(optionId);
+      const res = await window.conduitAPI.getPollVoters(messageId, optKey, 50);
+      const voters = normalizeVoterList((res && res.voters) || []);
+      const opt = poll && Array.isArray(poll.options)
+        ? poll.options.find(o => String(o.id !== undefined && o.id !== null ? o.id : (o.text || '')) === optKey)
+        : null;
+      const groups = [{
+        optionId: optKey,
+        text: opt ? String(opt.text || optKey) : 'Opción',
+        voteCount: opt ? (Number(opt.vote_count) || voters.length) : voters.length,
+        voters
+      }];
+      state.pollVoters = { messageId, optionId: optKey, question, groups, voters, loading: false, open: true };
+      renderPollVotersModal();
+      return voters;
+    } catch (err) {
+      showNotice('No se pudieron obtener los votantes: ' + (err.message || err), true);
+      return null;
+    }
+  }
+
+  state.pollVoters = { messageId, optionId: '', question, groups: [], voters: [], loading: true, open: true };
+  renderPollVotersModal();
+
   try {
-    const res = await window.conduitAPI.getPollVoters(messageId, String(optionId === undefined ? '' : optionId), 50);
-    const voters = (res && res.voters) || [];
-    state.pollVoters = { messageId, optionId: String(optionId === undefined ? '' : optionId), voters, open: true };
+    let groups = [];
+    if (poll && Array.isArray(poll.options) && poll.options.length > 0) {
+      const settled = await Promise.allSettled(poll.options.map(async (opt) => {
+        const optKey = String(opt.id !== undefined && opt.id !== null ? opt.id : (opt.text || ''));
+        const voteCount = Number(opt.vote_count) || 0;
+        let fetched = [];
+        if (voteCount > 0) {
+          const res = await window.conduitAPI.getPollVoters(messageId, optKey, 50);
+          fetched = (res && res.voters) || [];
+        }
+        if (fetched.length === 0 && Array.isArray(opt.voters) && opt.voters.length > 0) {
+          fetched = opt.voters.map(v => (typeof v === 'string' ? { user_id: v, display_name: v } : v));
+        }
+        return {
+          optionId: optKey,
+          text: String(opt.text || optKey),
+          voteCount: voteCount || fetched.length,
+          voters: normalizeVoterList(fetched)
+        };
+      }));
+      groups = settled.map((entry, idx) => {
+        if (entry.status === 'fulfilled') return entry.value;
+        const opt = poll.options[idx];
+        const fallback = opt && Array.isArray(opt.voters) ? opt.voters : [];
+        return {
+          optionId: String(opt.id !== undefined && opt.id !== null ? opt.id : (opt.text || '')),
+          text: String((opt && opt.text) || ''),
+          voteCount: Number((opt && opt.vote_count) || fallback.length),
+          voters: normalizeVoterList(fallback)
+        };
+      });
+    } else {
+      const res = await window.conduitAPI.getPollVoters(messageId, '', 50);
+      const voters = normalizeVoterList((res && res.voters) || []);
+      groups = [{ optionId: '', text: 'Votantes', voteCount: voters.length, voters }];
+    }
+    const flatVoters = groups.reduce((acc, g) => acc.concat(g.voters), []);
+    state.pollVoters = { messageId, optionId: '', question, groups, voters: flatVoters, loading: false, open: true };
     renderPollVotersModal();
-    return voters;
+    return flatVoters;
   } catch (err) {
+    state.pollVoters = { messageId, optionId: '', question, groups: [], voters: [], loading: false, open: false };
+    renderPollVotersModal();
     showNotice('No se pudieron obtener los votantes: ' + (err.message || err), true);
     return null;
   }
@@ -2663,18 +2836,51 @@ function renderPollVotersModal() {
     modal.innerHTML = '';
     return;
   }
-  const items = (info.voters || []).map(v => `<li>${escapeHTML(v.display_name || v.user_id || 'Votante')}</li>`).join('');
+  const subtitleHTML = info.question
+    ? `<p class="poll-modal-subtitle">${escapeHTML(info.question)}</p>`
+    : '';
+  let bodyHTML = '';
+  if (info.loading) {
+    bodyHTML = '<div class="poll-voters-empty">Cargando votantes...</div>';
+  } else {
+    const groups = Array.isArray(info.groups) && info.groups.length > 0
+      ? info.groups
+      : (Array.isArray(info.voters) && info.voters.length > 0
+        ? [{ optionId: info.optionId || '', text: 'Votantes', voteCount: info.voters.length, voters: info.voters }]
+        : []);
+    if (groups.length === 0) {
+      bodyHTML = '<ul class="poll-voters-list"><li class="poll-voters-empty">Todavía no hay votantes registrados.</li></ul>';
+    } else {
+      bodyHTML = `<div class="poll-voters-groups">${groups.map(group => {
+        const voters = Array.isArray(group.voters) ? group.voters : [];
+        const count = Number(group.voteCount) || voters.length;
+        const items = voters.map(v => `<li>${escapeHTML(v.display_name || v.user_id || 'Votante')}</li>`).join('');
+        return `
+          <section class="poll-voters-group" data-voters-group="${escapeHTML(group.optionId || '')}">
+            <div class="poll-voters-group-header">
+              <span class="poll-voters-group-title">${escapeHTML(group.text || 'Opción')}</span>
+              <span class="poll-voters-group-count">${count} ${count === 1 ? 'voto' : 'votos'}</span>
+            </div>
+            <ul class="poll-voters-list">${items || '<li class="poll-voters-empty">Sin votos</li>'}</ul>
+          </section>`;
+      }).join('')}</div>`;
+    }
+  }
   modal.innerHTML = `
     <div class="poll-modal" role="dialog" aria-label="Votantes de la encuesta">
       <div class="poll-modal-header">
         <h4>Votantes</h4>
         <button type="button" class="icon-btn" data-close-voters-modal="1"><i class="fa-solid fa-xmark"></i></button>
       </div>
-      <ul class="poll-voters-list">${items || '<li class="poll-voters-empty">Todavía no hay votantes registrados.</li>'}</ul>
+      ${subtitleHTML}
+      ${bodyHTML}
     </div>`;
   modal.classList.remove('hidden');
   const closeBtn = modal.querySelector('[data-close-voters-modal]');
   if (closeBtn) closeBtn.addEventListener('click', () => window.closePollVotersModal());
+  modal.onclick = (e) => {
+    if (e && e.target === modal) window.closePollVotersModal();
+  };
 }
 
 window.closePollVotersModal = () => {
@@ -6782,6 +6988,10 @@ function setupEmojiPicker() {
     if (e.key === 'Escape') {
       if (el.composerToolsMenu && !el.composerToolsMenu.classList.contains('hidden')) {
         toggleComposerToolsMenu(false, { restoreFocus: true });
+        return;
+      }
+      if (state.pollVoters && state.pollVoters.open) {
+        window.closePollVotersModal();
         return;
       }
       if (state.conversationMenu.open) {
