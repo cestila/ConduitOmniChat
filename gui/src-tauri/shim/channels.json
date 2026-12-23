@@ -263,6 +263,10 @@
       "channel": "conduit:saveTempAttachment",
       "arity": 2
     },
+    "readClipboardMedia": {
+      "channel": "conduit:readClipboardMedia",
+      "arity": 0
+    },
     "saveVoiceNote": {
       "channel": "conduit:saveVoiceNote",
       "arity": 2
@@ -450,6 +454,7 @@
     "conduit:saveAttachmentAs": "t4-io",
     "conduit:pickFiles": "t4-io",
     "conduit:saveTempAttachment": "t4-io",
+    "conduit:readClipboardMedia": "t4-io",
     "conduit:saveVoiceNote": "t4-io",
     "conduit:getAppInfo": "t4-io",
     "conduit:checkAppUpdate": "t4-io",

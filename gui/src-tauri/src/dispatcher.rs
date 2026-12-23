@@ -68,6 +68,8 @@ pub enum Action {
     IoPickFiles,
     /// T4 — `conduit:saveTempAttachment`.
     IoSaveTempAttachment,
+    /// Clipboard media fallback (`conduit:readClipboardMedia`).
+    IoReadClipboardMedia,
     /// Fase 3 — `conduit:applyShellSettings`.
     ShellApplySettings,
     /// Fase 3 — `conduit:setUnreadBadge`.
@@ -139,6 +141,7 @@ pub fn route(channel: &str) -> Action {
         Some(Owner::Io) => match channel {
             "conduit:pickFiles" => Action::IoPickFiles,
             "conduit:saveTempAttachment" => Action::IoSaveTempAttachment,
+            "conduit:readClipboardMedia" => Action::IoReadClipboardMedia,
             "conduit:getAppInfo" => Action::IoGetAppInfo,
             "conduit:checkAppUpdate" => Action::IoCheckAppUpdate,
             "conduit:downloadAppUpdate" => Action::IoDownloadAppUpdate,
@@ -287,6 +290,7 @@ pub fn dispatch(window: &WebviewWindow, channel: &str, args: &Value) -> Result<V
         Action::ShellUnreadBadge => tray::handle_set_unread_badge(window.app_handle(), args),
         Action::IoPickFiles => io::handle_pick_files(window.app_handle()),
         Action::IoSaveTempAttachment => io::handle_save_temp_attachment(args),
+        Action::IoReadClipboardMedia => io::handle_read_clipboard_media(window.app_handle()),
         Action::IoGetAppInfo => updater::handle_get_app_info(window.app_handle()),
         Action::IoCheckAppUpdate => updater::handle_check_app_update(window.app_handle()),
         Action::IoDownloadAppUpdate => updater::handle_download_app_update(window.app_handle()),
@@ -327,6 +331,10 @@ mod tests {
         assert_eq!(
             route("conduit:saveTempAttachment"),
             Action::IoSaveTempAttachment
+        );
+        assert_eq!(
+            route("conduit:readClipboardMedia"),
+            Action::IoReadClipboardMedia
         );
         assert_eq!(route("conduit:getAppInfo"), Action::IoGetAppInfo);
         assert_eq!(route("conduit:checkAppUpdate"), Action::IoCheckAppUpdate);
@@ -490,9 +498,10 @@ mod tests {
     #[test]
     fn owner_table_comes_from_the_versioned_channel_map() {
         let map = owners();
-        assert_eq!(map.len(), 95);
+        assert_eq!(map.len(), 96);
         assert_eq!(map.get("window:minimize"), Some(&Owner::ShellWindow));
         assert_eq!(map.get("conduit:getDaemonInfo"), Some(&Owner::Daemon));
         assert_eq!(map.get("conduit:getStatus"), Some(&Owner::Io));
+        assert_eq!(map.get("conduit:readClipboardMedia"), Some(&Owner::Io));
     }
 }

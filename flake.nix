@@ -42,7 +42,7 @@
           gst-plugins-ugly
           gst-libav
         ];
-        tauriGstAll = [ pkgs.gst_all_1.gstreamer ] ++ tauriGstPlugins;
+        tauriGstAll = [ pkgs.gst_all_1.gstreamer.out ] ++ tauriGstPlugins;
         tauriPkgConfigPath = pkgs.lib.makeSearchPathOutput "dev" "lib/pkgconfig" tauriNativeLibs;
         tauriLibraryPath = pkgs.lib.makeLibraryPath (tauriNativeLibs ++ tauriGstPlugins);
         tauriGstPluginPath = pkgs.lib.makeSearchPath "lib/gstreamer-1.0" tauriGstAll;
@@ -153,7 +153,7 @@
             makeWrapper
           ];
 
-          buildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux (tauriNativeLibs ++ tauriGstPlugins ++ [ pkgs.gsettings-desktop-schemas ]);
+          buildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux (tauriNativeLibs ++ [ pkgs.gst_all_1.gstreamer.out ] ++ tauriGstPlugins ++ [ pkgs.gsettings-desktop-schemas ]);
 
           env = pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
             PKG_CONFIG_PATH = tauriPkgConfigPath;
@@ -184,7 +184,8 @@ DESKTOP
               --prefix LD_LIBRARY_PATH : ${tauriLibraryPath} \
               --prefix GST_PLUGIN_SYSTEM_PATH_1_0 : ${tauriGstPluginPath} \
               --prefix GIO_EXTRA_MODULES : ${pkgs.glib-networking}/lib/gio/modules \
-              --prefix XDG_DATA_DIRS : ${tauriGsettingsSchemas}
+              --prefix XDG_DATA_DIRS : ${tauriGsettingsSchemas} \
+              --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.wl-clipboard pkgs.xclip pkgs.zenity ]}
           '';
 
           meta = with pkgs.lib; {
@@ -209,10 +210,12 @@ DESKTOP
             hash = binaries.tauriAppImageHash;
           };
 
-          extraPkgs = _: pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux (tauriNativeLibs ++ tauriGstPlugins ++ [ pkgs.gsettings-desktop-schemas ]);
+          extraPkgs = _: pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux (tauriNativeLibs ++ [ pkgs.gst_all_1.gstreamer.out ] ++ tauriGstPlugins ++ [ pkgs.gsettings-desktop-schemas pkgs.zenity pkgs.wl-clipboard pkgs.xclip ]);
 
           profile = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+            export GST_PLUGIN_PATH_1_0="${tauriGstPluginPath}''${GST_PLUGIN_PATH_1_0:+:$GST_PLUGIN_PATH_1_0}"
             export GST_PLUGIN_SYSTEM_PATH_1_0="${tauriGstPluginPath}:/usr/lib64/gstreamer-1.0:/usr/lib/gstreamer-1.0''${GST_PLUGIN_SYSTEM_PATH_1_0:+:$GST_PLUGIN_SYSTEM_PATH_1_0}"
+            export GST_REGISTRY_FORK=no
             export XDG_DATA_DIRS="${tauriGsettingsSchemas}''${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
           '';
 
@@ -254,7 +257,7 @@ DESKTOP
             protobuf
           ];
 
-          buildInputs = tauriNativeLibs ++ tauriGstPlugins ++ [ pkgs.glib-networking pkgs.gsettings-desktop-schemas ];
+          buildInputs = tauriNativeLibs ++ [ pkgs.gst_all_1.gstreamer.out ] ++ tauriGstPlugins ++ [ pkgs.glib-networking pkgs.gsettings-desktop-schemas pkgs.wl-clipboard pkgs.xclip pkgs.zenity ];
 
           PKG_CONFIG_PATH = tauriPkgConfigPath;
           LD_LIBRARY_PATH = tauriLibraryPath;

@@ -97,6 +97,66 @@ const { createHarness, createChecker } = require('./dom-harness');
   check('el archivo pegado queda adjunto con la ruta temporal', state.pendingAttachments.length === 1 && state.pendingAttachments[0].path.indexOf('/tmp/conduit-harness/') === 0, JSON.stringify(state.pendingAttachments));
   app.clearPendingAttachments();
 
+  // Paste desde clipboardData.items cuando clipboardData.files está vacío
+  const pasteListeners = el.messageInput._listeners && el.messageInput._listeners.paste ? el.messageInput._listeners.paste : [];
+  const firePaste = async (event) => {
+    for (const fn of pasteListeners) {
+      await fn(event);
+    }
+  };
+  const tempBeforeItems = app.calls.saveTemp.length;
+  let prevented = false;
+  await firePaste({
+    preventDefault: () => { prevented = true; },
+    clipboardData: {
+      files: [],
+      items: [{
+        kind: 'file',
+        getAsFile: () => ({ name: 'from-items.png', size: 8, type: 'image/png', arrayBuffer: async () => new ArrayBuffer(8) }),
+      }],
+      getData: () => '',
+    },
+  });
+  check(
+    'paste extrae archivos de clipboardData.items cuando files está vacío',
+    prevented && app.calls.saveTemp.length === tempBeforeItems + 1 && state.pendingAttachments.length === 1 && state.pendingAttachments[0].name === 'from-items.png',
+    JSON.stringify({ prevented, tempCalls: app.calls.saveTemp.length - tempBeforeItems, attachments: state.pendingAttachments })
+  );
+  app.clearPendingAttachments();
+
+  // Fallback nativo readClipboardMedia cuando WebKitGTK vacía files e items y no hay texto plano
+  const clipApp = createHarness({
+    clipboardMedia: [{ path: '/tmp/conduit-paste-native/pasted-1.png', name: 'pasted-1.png', size: 12, mime: 'image/png' }],
+  });
+  await clipApp.start();
+  const clipPaste = async (event) => {
+    const fns = (clipApp.el.messageInput._listeners && clipApp.el.messageInput._listeners.paste) || [];
+    for (const fn of fns) {
+      await fn(event);
+    }
+  };
+  await clipPaste({
+    preventDefault: () => {},
+    clipboardData: { files: [], items: [], getData: () => 'hola texto plano' },
+  });
+  check(
+    'paste de texto plano no llama a readClipboardMedia',
+    clipApp.calls.readClipboardMedia.length === 0 && clipApp.state.pendingAttachments.length === 0,
+    JSON.stringify({ calls: clipApp.calls.readClipboardMedia.length, atts: clipApp.state.pendingAttachments })
+  );
+
+  await clipPaste({
+    preventDefault: () => {},
+    clipboardData: { files: [], items: [], getData: () => '' },
+  });
+  check(
+    'paste sin archivos DOM ni texto plano usa el fallback nativo readClipboardMedia',
+    clipApp.calls.readClipboardMedia.length === 1 &&
+      clipApp.state.pendingAttachments.length === 1 &&
+      clipApp.state.pendingAttachments[0].path === '/tmp/conduit-paste-native/pasted-1.png',
+    JSON.stringify({ calls: clipApp.calls.readClipboardMedia.length, atts: clipApp.state.pendingAttachments })
+  );
+
   // 8. Emoji picker: inserta en la posición del cursor, no al final
   el.messageInput.value = 'hi there';
   el.messageInput.selectionStart = 3;

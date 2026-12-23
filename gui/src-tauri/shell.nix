@@ -35,7 +35,7 @@ let
     gst-plugins-ugly
     gst-libav
   ];
-  gstAll = [ pkgs.gst_all_1.gstreamer ] ++ gstPlugins;
+  gstAll = [ pkgs.gst_all_1.gstreamer.out ] ++ gstPlugins;
 
   # Esquemas GSettings de GTK3 y del escritorio: sin ellos el diálogo nativo
   # FileChooser (tauri-plugin-dialog) aborta con
@@ -53,7 +53,7 @@ pkgs.mkShell {
     protobuf
   ];
 
-  buildInputs = nativeLibs ++ gstPlugins ++ [ pkgs.glib-networking pkgs.gsettings-desktop-schemas ];
+  buildInputs = nativeLibs ++ [ pkgs.gst_all_1.gstreamer.out ] ++ gstPlugins ++ [ pkgs.glib-networking pkgs.gsettings-desktop-schemas ];
 
   # pkg-config de webkit2gtk/gtk3/libsoup vive en la salida `dev` de cada paquete.
   PKG_CONFIG_PATH = pkgs.lib.makeSearchPathOutput "dev" "lib/pkgconfig" nativeLibs;

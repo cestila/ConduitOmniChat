@@ -13,7 +13,7 @@ tonic-build = "0.13"
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon"] }
-tauri-plugin-dialog = "2"
+tauri-plugin-dialog = { version = "2", default-features = false, features = ["xdg-portal"] }
 # T4c: `conduit:openPath`/`conduit:openExternal` y `conduit:showNotification`.
 tauri-plugin-opener = "2"
 tauri-plugin-notification = "2"
