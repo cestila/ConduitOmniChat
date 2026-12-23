@@ -3479,6 +3479,23 @@ async function addFileWithoutPath(file) {
   });
 }
 
+function extractFilesFromDataTransfer(dataTransfer) {
+  if (!dataTransfer) return [];
+  if (dataTransfer.files && dataTransfer.files.length > 0) {
+    return Array.from(dataTransfer.files);
+  }
+  const files = [];
+  if (dataTransfer.items && dataTransfer.items.length > 0) {
+    for (const item of Array.from(dataTransfer.items)) {
+      if (item && item.kind === 'file' && typeof item.getAsFile === 'function') {
+        const file = item.getAsFile();
+        if (file) files.push(file);
+      }
+    }
+  }
+  return files;
+}
+
 async function addFilesFromFileList(fileList) {
   const files = Array.from(fileList || []);
   for (const file of files) {
@@ -6666,8 +6683,9 @@ function setupComposerMediaListeners() {
     });
     el.composer.addEventListener('drop', (e) => {
       e.preventDefault();
-      if (e.dataTransfer && e.dataTransfer.files) {
-        addFilesFromFileList(e.dataTransfer.files);
+      const files = extractFilesFromDataTransfer(e && e.dataTransfer);
+      if (files.length > 0) {
+        addFilesFromFileList(files);
       }
     });
   }
@@ -7046,12 +7064,28 @@ function setupEventListeners() {
     }
   });
   // Pegar: además de redimensionar, adjunta los archivos del portapapeles.
-  el.messageInput.addEventListener('paste', (e) => {
+  // Si el webview (WebKitGTK) limpia clipboardData.files/items al pegar una
+  // imagen en memoria y no hay texto plano, consulta el fallback nativo.
+  el.messageInput.addEventListener('paste', async (e) => {
     setTimeout(resizeMessageInput, 0);
-    const files = e && e.clipboardData ? e.clipboardData.files : null;
-    if (files && files.length > 0) {
-      e.preventDefault();
-      addFilesFromFileList(files);
+    const files = extractFilesFromDataTransfer(e && e.clipboardData);
+    if (files.length > 0) {
+      if (typeof e.preventDefault === 'function') e.preventDefault();
+      await addFilesFromFileList(files);
+      return;
+    }
+    const text = e && e.clipboardData && typeof e.clipboardData.getData === 'function'
+      ? e.clipboardData.getData('text/plain')
+      : '';
+    if (!text && window.conduitAPI && typeof window.conduitAPI.readClipboardMedia === 'function') {
+      try {
+        const nativeFiles = await window.conduitAPI.readClipboardMedia();
+        if (Array.isArray(nativeFiles) && nativeFiles.length > 0) {
+          nativeFiles.forEach(file => addPendingAttachment(file));
+        }
+      } catch (err) {
+        console.error('Could not read clipboard media:', err);
+      }
     }
   });
   el.messageInput.addEventListener('cut', () => setTimeout(resizeMessageInput, 0));
@@ -7680,8 +7714,8 @@ function renderCachedAttachmentHTML(att) {
     if (att.is_animated) {
       return `
         <div class="media-gif-wrapper">
-          <video class="media-gif-video" autoplay loop muted playsinline preload="metadata">
-            <source src="${escapeHTML(src)}" type="${escapeHTML(mime)}">
+          <video class="media-gif-video" autoplay loop muted playsinline preload="metadata" onerror="hydrateLocalVideoOnError(this)">
+            <source src="${escapeHTML(src)}" type="${escapeHTML(mime)}" onerror="hydrateLocalVideoOnError(this.parentElement)">
           </video>
           <div class="media-photo-overlay"><i class="fa-solid fa-play"></i> GIF</div>
         </div>
@@ -7693,8 +7727,8 @@ function renderCachedAttachmentHTML(att) {
         <button class="video-open-lightbox-btn" data-media-src="${escapeHTML(src)}" data-media-type="video" data-media-name="${escapeHTML(name)}" data-media-path="${safePath}" data-media-att-id="${escapeHTML(att.id || '')}" onclick="openMediaLightbox(this.getAttribute('data-media-src'), this.getAttribute('data-media-type'), this.getAttribute('data-media-name'), this.getAttribute('data-media-path'), this.getAttribute('data-media-att-id'))" title="Ver en ventana grande">
           <i class="fa-solid fa-expand"></i> Pantalla completa
         </button>
-        <video class="media-video-el" controls preload="metadata">
-          <source src="${escapeHTML(src)}" type="${escapeHTML(mime)}">
+        <video class="media-video-el" controls preload="metadata" onerror="hydrateLocalVideoOnError(this)">
+          <source src="${escapeHTML(src)}" type="${escapeHTML(mime)}" onerror="hydrateLocalVideoOnError(this.parentElement)">
           Tu sistema no soporta la reproducción directa de este video.
         </video>
       </div>
@@ -8207,7 +8241,99 @@ function renderAudioPlayerHTML(att, src, mime, name) {
   `;
 }
 
-function toggleAudioPlay(btn) {
+const LOCAL_MEDIA_BLOB_CACHE_MAX = 64;
+const localMediaBlobCache = new Map();
+
+function normalizeLocalMediaFetchUrl(rawSrc) {
+  if (!rawSrc || typeof rawSrc !== 'string') return '';
+  if (/^local-media:\/\/localhost\//i.test(rawSrc)) return rawSrc;
+  const rest = rawSrc.slice('local-media://'.length);
+  try {
+    const decoded = decodeURIComponent(rest);
+    const encoded = decoded
+      .split('/')
+      .map(seg => encodeURIComponent(seg).replace(/[!'()*]/g, ch => '%' + ch.charCodeAt(0).toString(16).toUpperCase()))
+      .join('/');
+    return `local-media://localhost${encoded.startsWith('/') ? encoded : `/${encoded}`}`;
+  } catch (_) {
+    return rawSrc;
+  }
+}
+
+async function resolveLocalMediaBlobUrl(rawSrc, fallbackMime) {
+  if (!rawSrc || !/^local-media:\/\//i.test(rawSrc)) return rawSrc;
+  if (typeof fetch !== 'function' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    return rawSrc;
+  }
+  const cacheKey = normalizeLocalMediaFetchUrl(rawSrc);
+  if (localMediaBlobCache.has(cacheKey)) {
+    const cached = localMediaBlobCache.get(cacheKey);
+    localMediaBlobCache.delete(cacheKey);
+    localMediaBlobCache.set(cacheKey, cached);
+    return cached;
+  }
+  const res = await fetch(cacheKey);
+  if (!res || !res.ok) {
+    throw new Error(`HTTP ${res ? res.status : 'failed'}`);
+  }
+  let blob = await res.blob();
+  const cleanFallbackMime = String(fallbackMime || '').split(';')[0].trim();
+  if ((!blob.type || blob.type === 'application/octet-stream') && cleanFallbackMime && typeof Blob === 'function') {
+    blob = new Blob([blob], { type: cleanFallbackMime });
+  }
+  const blobUrl = URL.createObjectURL(blob);
+  localMediaBlobCache.set(cacheKey, blobUrl);
+  while (localMediaBlobCache.size > LOCAL_MEDIA_BLOB_CACHE_MAX) {
+    const oldestKey = localMediaBlobCache.keys().next().value;
+    const oldestUrl = localMediaBlobCache.get(oldestKey);
+    localMediaBlobCache.delete(oldestKey);
+    if (typeof URL.revokeObjectURL === 'function') {
+      try { URL.revokeObjectURL(oldestUrl); } catch (_) {}
+    }
+  }
+  return blobUrl;
+}
+
+async function ensureMediaElementPlayable(mediaEl) {
+  if (!mediaEl || typeof mediaEl.getAttribute !== 'function') return;
+  const directSrc = mediaEl.getAttribute('src') || '';
+  const sourceEl = typeof mediaEl.querySelector === 'function' ? mediaEl.querySelector('source') : null;
+  const sourceSrc = sourceEl && typeof sourceEl.getAttribute === 'function' ? (sourceEl.getAttribute('src') || '') : '';
+  const sourceType = sourceEl && typeof sourceEl.getAttribute === 'function' ? (sourceEl.getAttribute('type') || '') : '';
+  const src = directSrc || sourceSrc;
+  if (!src || !/^local-media:\/\//i.test(src)) return;
+  if (mediaEl.dataset && mediaEl.dataset.blobHydrated === src) return;
+
+  const blobUrl = await resolveLocalMediaBlobUrl(src, sourceType);
+  if (blobUrl && blobUrl !== src) {
+    if (sourceEl) {
+      mediaEl.innerHTML = '';
+    }
+    mediaEl.src = blobUrl;
+    if (mediaEl.dataset) {
+      mediaEl.dataset.blobHydrated = src;
+    }
+    if (typeof mediaEl.load === 'function') {
+      mediaEl.load();
+    }
+  }
+}
+
+async function hydrateLocalVideoOnError(video) {
+  if (!video || (video.dataset && video.dataset.blobTried === '1')) return;
+  if (video.dataset) video.dataset.blobTried = '1';
+  try {
+    await ensureMediaElementPlayable(video);
+    if (video.autoplay && typeof video.play === 'function') {
+      const p = video.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    }
+  } catch (err) {
+    console.error('Error hidratando video local:', err);
+  }
+}
+
+async function toggleAudioPlay(btn) {
   const card = btn && btn.closest('.media-audio-card');
   if (!card) return;
   const audio = card.querySelector('.audio-native-el');
@@ -8222,6 +8348,16 @@ function toggleAudioPlay(btn) {
       }
     });
     const icon = btn.querySelector('i');
+    try {
+      await ensureMediaElementPlayable(audio);
+    } catch (err) {
+      if (icon) icon.className = 'fa-solid fa-play';
+      console.error('Error preparando audio local:', err);
+      if (typeof showNotice === 'function') {
+        showNotice('No se pudo reproducir el audio', true);
+      }
+      return;
+    }
     const playPromise = audio.play();
     if (playPromise && typeof playPromise.then === 'function') {
       playPromise.then(() => {
@@ -8511,7 +8647,7 @@ function renderLightboxCurrentItem() {
   if (item.type === 'image') {
     content.innerHTML = `<img src="${escapeHTML(item.src)}" alt="${escapeHTML(item.name)}" />`;
   } else if (item.type === 'video') {
-    content.innerHTML = `<video src="${escapeHTML(item.src)}" controls autoplay style="max-width:100%;max-height:80vh;border-radius:6px;outline:none;"></video>`;
+    content.innerHTML = `<video src="${escapeHTML(item.src)}" controls autoplay onerror="hydrateLocalVideoOnError(this)" style="max-width:100%;max-height:80vh;border-radius:6px;outline:none;"></video>`;
   } else if (item.type === 'embed') {
     content.innerHTML = `<iframe src="${escapeHTML(item.embedUrl)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
   }

@@ -230,9 +230,14 @@ fn main() {
             // funcione; el permiso en sí lo decide on_permission_request.
             #[cfg(target_os = "linux")]
             window.with_webview(|webview| {
-                use webkit2gtk::{SettingsExt, WebViewExt};
+                use webkit2gtk::{SecurityManagerExt, SettingsExt, WebContextExt, WebViewExt};
                 if let Some(settings) = webview.inner().settings() {
                     settings.set_enable_media_stream(true);
+                }
+                if let Some(context) = webview.inner().context() {
+                    if let Some(security_manager) = context.security_manager() {
+                        security_manager.register_uri_scheme_as_cors_enabled("local-media");
+                    }
                 }
             })?;
 

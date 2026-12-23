@@ -13,6 +13,10 @@ const flakeNix = fs.readFileSync(path.join(root, 'flake.nix'), 'utf8');
 
 const { check, finish } = createChecker();
 
+check(
+  'shell.nix usa gstreamer.out para incluir coreelements (appsink)',
+  shellNix.includes('pkgs.gst_all_1.gstreamer.out')
+);
 check('shell.nix agrega glib-networking', shellNix.includes('glib-networking'));
 check('shell.nix exporta GIO_EXTRA_MODULES al webview', /GIO_EXTRA_MODULES\s*=/.test(shellNix) && shellNix.includes('glib-networking'));
 check('shell.nix agrega gsettings-desktop-schemas', shellNix.includes('gsettings-desktop-schemas'));
@@ -51,10 +55,22 @@ const binMatch = flakeNix.match(/conduit-gui-tauri-bin\s*=\s*pkgs\.appimageTools
 check('flake.nix define conduit-gui-tauri-bin', Boolean(binMatch));
 if (binMatch) {
   check(
-    'conduit-gui-tauri-bin exporta GST_PLUGIN_SYSTEM_PATH_1_0 con tauriGstPluginPath',
-    binMatch[0].includes('GST_PLUGIN_SYSTEM_PATH_1_0') &&
+    'flake.nix usa gstreamer.out para incluir coreelements (appsink)',
+    flakeNix.includes('pkgs.gst_all_1.gstreamer.out')
+  );
+  check(
+    'conduit-gui-tauri-bin exporta GST_PLUGIN_PATH_1_0, GST_PLUGIN_SYSTEM_PATH_1_0 y GST_REGISTRY_FORK=no',
+    binMatch[0].includes('GST_PLUGIN_PATH_1_0') &&
+      binMatch[0].includes('GST_PLUGIN_SYSTEM_PATH_1_0') &&
+      binMatch[0].includes('GST_REGISTRY_FORK=no') &&
       binMatch[0].includes('tauriGstPluginPath') &&
       binMatch[0].includes('/usr/lib64/gstreamer-1.0')
+  );
+  check(
+    'conduit-gui-tauri-bin incluye wl-clipboard, xclip y zenity en extraPkgs',
+    binMatch[0].includes('wl-clipboard') &&
+      binMatch[0].includes('xclip') &&
+      binMatch[0].includes('zenity')
   );
 }
 

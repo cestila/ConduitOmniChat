@@ -32,7 +32,12 @@
     "active": true,
     "targets": ["deb", "appimage", "nsis"],
     "icon": ["icons/icon.png", "icons/icon.ico"],
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": true,
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": true
+      }
+    }
   },
   "plugins": {
     "updater": {

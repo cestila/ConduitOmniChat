@@ -71,6 +71,7 @@ function makeEl(id) {
       const idx = listeners[evt].indexOf(cb);
       if (idx >= 0) listeners[evt].splice(idx, 1);
     },
+    _listeners: listeners,
     // `extra` permite simular el target de un click delegado sin alterar el default histórico.
     click(extra) {
       const makeEvent = () => ({ stopPropagation() {}, preventDefault() {}, ...(extra || {}) });
@@ -182,7 +183,7 @@ function createHarness(fixtures = {}) {
     pinnedMessages = {},
   } = fixtures;
 
-  const calls = { merge: [], identity: [], syncContacts: [], startChat: [], getConversationDetails: [], alerts: [], sendMessage: [], sendReaction: [], sendVote: [], sendPoll: [], closePoll: [], getPollVoters: [], forwardMessage: [], sendChatAction: [], saveDraft: [], clearDraft: [], listDrafts: [], updateConversationState: [], deleteConversation: [], clearConversation: [], listFolders: [], updateFolder: [], deleteFolder: [], applyShellSettings: [], setUnreadBadge: [], sendLocation: [], sendSharedContact: [], clickButton: [], editMessage: [], deleteMessage: [], pinMessage: [], getPinnedMessages: [], installPlugin: [], uninstallPlugin: [], updatePlugin: [], togglePlugin: [], checkUpdates: [], markPluginsSeen: [], getAppInfo: [], checkAppUpdate: [], downloadAppUpdate: [], installAppUpdate: [], saveTemp: [], pickFiles: [], downloadAttachment: [], saveAttachmentAs: [], openExternal: [], openPath: [], fetchLinkPreview: [], addGroupMember: [], removeGroupMember: [], setGroupMemberRole: [], leaveGroup: [], searchDirectory: [], listStatuses: [], sendEventRsvp: [], createGroup: [], updateGroupInfo: [], manageInviteLink: [], manageGroupMember: [], listForumTopics: [], manageForumTopic: [], getPostComments: [], listBotCommands: [], sendInteractiveMessage: [], sendScheduledMessage: [], listScheduledMessages: [], cancelScheduledMessage: [], blockContact: [], updateOwnProfile: [], submitAuthStep: [] };
+  const calls = { merge: [], identity: [], syncContacts: [], startChat: [], getConversationDetails: [], alerts: [], sendMessage: [], sendReaction: [], sendVote: [], sendPoll: [], closePoll: [], getPollVoters: [], forwardMessage: [], sendChatAction: [], saveDraft: [], clearDraft: [], listDrafts: [], updateConversationState: [], deleteConversation: [], clearConversation: [], listFolders: [], updateFolder: [], deleteFolder: [], applyShellSettings: [], setUnreadBadge: [], sendLocation: [], sendSharedContact: [], clickButton: [], editMessage: [], deleteMessage: [], pinMessage: [], getPinnedMessages: [], installPlugin: [], uninstallPlugin: [], updatePlugin: [], togglePlugin: [], checkUpdates: [], markPluginsSeen: [], getAppInfo: [], checkAppUpdate: [], downloadAppUpdate: [], installAppUpdate: [], saveTemp: [], pickFiles: [], readClipboardMedia: [], downloadAttachment: [], saveAttachmentAs: [], openExternal: [], openPath: [], fetchLinkPreview: [], addGroupMember: [], removeGroupMember: [], setGroupMemberRole: [], leaveGroup: [], searchDirectory: [], listStatuses: [], sendEventRsvp: [], createGroup: [], updateGroupInfo: [], manageInviteLink: [], manageGroupMember: [], listForumTopics: [], manageForumTopic: [], getPostComments: [], listBotCommands: [], sendInteractiveMessage: [], sendScheduledMessage: [], listScheduledMessages: [], cancelScheduledMessage: [], blockContact: [], updateOwnProfile: [], submitAuthStep: [] };
   const appUpdateListeners = [];
 
   const registry = new Map();
@@ -685,6 +686,10 @@ function createHarness(fixtures = {}) {
       pickFiles: async () => {
         calls.pickFiles.push(true);
         return [];
+      },
+      readClipboardMedia: async () => {
+        calls.readClipboardMedia.push(true);
+        return fixtures.clipboardMedia || [];
       },
       // Electron 33: File.path no existe, el path se resuelve con webUtils.getPathForFile.
       getPathForFile: (file) => (file && file.path) || '',

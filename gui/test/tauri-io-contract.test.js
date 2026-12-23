@@ -135,6 +135,7 @@ async function run() {
   const expectedRoutes = {
     'conduit:pickFiles': 'IoPickFiles',
     'conduit:saveTempAttachment': 'IoSaveTempAttachment',
+    'conduit:readClipboardMedia': 'IoReadClipboardMedia',
     'conduit:getAppInfo': 'IoGetAppInfo',
     'conduit:checkAppUpdate': 'IoCheckAppUpdate',
     'conduit:downloadAppUpdate': 'IoDownloadAppUpdate',

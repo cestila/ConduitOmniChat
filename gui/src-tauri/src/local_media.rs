@@ -288,8 +288,28 @@ fn not_found() -> Response<Vec<u8>> {
     Response::builder()
         .status(StatusCode::NOT_FOUND)
         .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+        .header(header::ACCESS_CONTROL_ALLOW_HEADERS, "Range")
+        .header(
+            header::ACCESS_CONTROL_EXPOSE_HEADERS,
+            "Content-Length, Content-Range, Accept-Ranges, Content-Type",
+        )
         .body(b"FILE_NOT_FOUND".to_vec())
         .expect("static 404 response must build")
+}
+
+fn options_response() -> Response<Vec<u8>> {
+    Response::builder()
+        .status(StatusCode::NO_CONTENT)
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+        .header(header::ACCESS_CONTROL_ALLOW_METHODS, "GET, HEAD, OPTIONS")
+        .header(header::ACCESS_CONTROL_ALLOW_HEADERS, "Range")
+        .header(
+            header::ACCESS_CONTROL_EXPOSE_HEADERS,
+            "Content-Length, Content-Range, Accept-Ranges, Content-Type",
+        )
+        .body(Vec::new())
+        .expect("static OPTIONS response must build")
 }
 
 /// Responde un request del protocolo `local-media://`: mismo decode/rechazo que
@@ -381,6 +401,12 @@ fn range_not_satisfiable(file_len: u64) -> Response<Vec<u8>> {
         .status(StatusCode::RANGE_NOT_SATISFIABLE)
         .header(header::CONTENT_RANGE, format!("bytes */{}", file_len))
         .header(header::CONTENT_LENGTH, "0")
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+        .header(header::ACCESS_CONTROL_ALLOW_HEADERS, "Range")
+        .header(
+            header::ACCESS_CONTROL_EXPOSE_HEADERS,
+            "Content-Length, Content-Range, Accept-Ranges, Content-Type",
+        )
         .body(Vec::new())
         .unwrap_or_else(|_| not_found())
 }
@@ -410,6 +436,9 @@ pub fn local_media_response_for_request(
     request: &Request<Vec<u8>>,
     policy: &MediaPolicy,
 ) -> Response<Vec<u8>> {
+    if request.method() == tauri::http::Method::OPTIONS {
+        return options_response();
+    }
     let path = match local_media_url_to_path(&request.uri().to_string()) {
         Ok(path) => path,
         Err(_) => return not_found(),
@@ -459,6 +488,12 @@ fn serve_media_outcome(
                     header::CONTENT_RANGE,
                     format!("bytes {}-{}/{}", start, end, file_len),
                 )
+                .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+                .header(header::ACCESS_CONTROL_ALLOW_HEADERS, "Range")
+                .header(
+                    header::ACCESS_CONTROL_EXPOSE_HEADERS,
+                    "Content-Length, Content-Range, Accept-Ranges, Content-Type",
+                )
                 .body(data)
                 .unwrap_or_else(|_| not_found())
         }
@@ -484,6 +519,12 @@ fn serve_media_outcome(
                 .header(header::CONTENT_TYPE, content_type_for_path(canonical))
                 .header(header::ACCEPT_RANGES, "bytes")
                 .header(header::CONTENT_LENGTH, data.len().to_string())
+                .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+                .header(header::ACCESS_CONTROL_ALLOW_HEADERS, "Range")
+                .header(
+                    header::ACCESS_CONTROL_EXPOSE_HEADERS,
+                    "Content-Length, Content-Range, Accept-Ranges, Content-Type",
+                )
                 .body(data)
                 .unwrap_or_else(|_| not_found())
         }
@@ -1106,5 +1147,75 @@ mod tests {
             assert_eq!(state.grant(&link), Err(LocalMediaError::NotAllowed));
         }
         assert!(state.snapshot().is_empty());
+    }
+
+    #[test]
+    fn responses_include_cors_headers_for_webview_fetch() {
+        let media = TempDir::new("media-root-cors-");
+        let temp = TempDir::new("conduit-tmp-cors-");
+        let policy = policy_for(media.path(), temp.path());
+        let file = media.path().join("voice.ogg");
+        std::fs::write(&file, b"OggS0123456789").unwrap();
+        let uri = request_uri_for(&file);
+
+        let full_req = Request::builder().uri(&uri).body(Vec::new()).unwrap();
+        let full = local_media_response_for_request(&full_req, &policy);
+        assert_eq!(full.status(), StatusCode::OK);
+        assert_eq!(
+            full.headers()
+                .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+                .and_then(|v| v.to_str().ok()),
+            Some("*")
+        );
+        assert_eq!(
+            full.headers()
+                .get(header::ACCESS_CONTROL_EXPOSE_HEADERS)
+                .and_then(|v| v.to_str().ok()),
+            Some("Content-Length, Content-Range, Accept-Ranges, Content-Type")
+        );
+
+        let partial_req = Request::builder()
+            .uri(&uri)
+            .header(header::RANGE, "bytes=0-3")
+            .body(Vec::new())
+            .unwrap();
+        let partial = local_media_response_for_request(&partial_req, &policy);
+        assert_eq!(partial.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(
+            partial
+                .headers()
+                .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+                .and_then(|v| v.to_str().ok()),
+            Some("*")
+        );
+        assert_eq!(
+            partial
+                .headers()
+                .get(header::ACCESS_CONTROL_EXPOSE_HEADERS)
+                .and_then(|v| v.to_str().ok()),
+            Some("Content-Length, Content-Range, Accept-Ranges, Content-Type")
+        );
+
+        let options_req = Request::builder()
+            .method(tauri::http::Method::OPTIONS)
+            .uri(&uri)
+            .body(Vec::new())
+            .unwrap();
+        let options = local_media_response_for_request(&options_req, &policy);
+        assert_eq!(options.status(), StatusCode::NO_CONTENT);
+        assert_eq!(
+            options
+                .headers()
+                .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+                .and_then(|v| v.to_str().ok()),
+            Some("*")
+        );
+        assert_eq!(
+            options
+                .headers()
+                .get(header::ACCESS_CONTROL_ALLOW_METHODS)
+                .and_then(|v| v.to_str().ok()),
+            Some("GET, HEAD, OPTIONS")
+        );
     }
 }

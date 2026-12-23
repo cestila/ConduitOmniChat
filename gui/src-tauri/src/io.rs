@@ -168,6 +168,194 @@ pub fn handle_save_temp_attachment(args: &Value) -> Result<Value, String> {
     )))
 }
 
+/// Priority list of image MIME types accepted from native clipboard fallback.
+const CLIPBOARD_IMAGE_MIMES: [(&str, &str); 5] = [
+    ("image/png", ".png"),
+    ("image/jpeg", ".jpg"),
+    ("image/webp", ".webp"),
+    ("image/gif", ".gif"),
+    ("image/bmp", ".bmp"),
+];
+
+fn percent_decode_path(encoded: &str) -> Option<String> {
+    let bytes = encoded.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            if i + 2 >= bytes.len() {
+                return None;
+            }
+            let hi = (bytes[i + 1] as char).to_digit(16)?;
+            let lo = (bytes[i + 2] as char).to_digit(16)?;
+            out.push(((hi << 4) | lo) as u8);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// Parses a `text/uri-list` payload into local filesystem paths (`file://` only).
+pub fn parse_clipboard_uri_list(raw: &str) -> Vec<PathBuf> {
+    raw.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .filter_map(|line| {
+            let rest = line.strip_prefix("file://")?;
+            let path_part = match rest.strip_prefix("localhost/") {
+                Some(tail) => format!("/{}", tail),
+                None if rest.starts_with('/') => rest.to_string(),
+                None => return None,
+            };
+            let decoded = percent_decode_path(&path_part)?;
+            if decoded.contains('\0') {
+                return None;
+            }
+            let path = PathBuf::from(decoded);
+            if path.is_absolute() {
+                Some(path)
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+/// Selects the highest-priority supported media MIME advertised by the clipboard.
+pub fn preferred_clipboard_media_mime(types: &[&str]) -> Option<(&'static str, &'static str)> {
+    if types
+        .iter()
+        .any(|t| t.trim().eq_ignore_ascii_case("text/uri-list"))
+    {
+        return Some(("text/uri-list", ""));
+    }
+    for (mime, ext) in CLIPBOARD_IMAGE_MIMES {
+        if types.iter().any(|t| t.trim().eq_ignore_ascii_case(mime)) {
+            return Some((mime, ext));
+        }
+    }
+    None
+}
+
+/// Stages raw clipboard image bytes into `conduit-paste-*` and returns an attachment descriptor.
+pub fn stage_clipboard_image(
+    temp_root: &Path,
+    mime: &str,
+    ext: &str,
+    bytes: &[u8],
+) -> Result<Value, String> {
+    if bytes.is_empty() {
+        return Err("empty clipboard image".to_string());
+    }
+    let name = format!("pasted-{}{}", now_millis(), ext);
+    let path = stage_temp_attachment(temp_root, &name, bytes)?;
+    Ok(json!({
+        "path": path.to_string_lossy(),
+        "name": name,
+        "size": bytes.len(),
+        "mime": mime,
+    }))
+}
+
+#[cfg(target_os = "linux")]
+fn run_clipboard_cmd(program: &str, args: &[&str]) -> Option<Vec<u8>> {
+    let output = std::process::Command::new(program)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    if output.status.success() {
+        Some(output.stdout)
+    } else {
+        None
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn read_linux_clipboard_raw() -> Option<(&'static str, &'static str, Vec<u8>)> {
+    let has_wayland = std::env::var_os("WAYLAND_DISPLAY")
+        .map(|v| !v.is_empty())
+        .unwrap_or(false);
+    let has_x11 = std::env::var_os("DISPLAY")
+        .map(|v| !v.is_empty())
+        .unwrap_or(false);
+
+    if has_wayland {
+        if let Some(list_bytes) = run_clipboard_cmd("wl-paste", &["--list-types"]) {
+            let list_text = String::from_utf8_lossy(&list_bytes);
+            let types: Vec<&str> = list_text.lines().collect();
+            if let Some((mime, ext)) = preferred_clipboard_media_mime(&types) {
+                if let Some(data) =
+                    run_clipboard_cmd("wl-paste", &["--no-newline", "--type", mime])
+                {
+                    if !data.is_empty() {
+                        return Some((mime, ext, data));
+                    }
+                }
+            }
+        }
+    }
+
+    if has_x11 {
+        if let Some(list_bytes) =
+            run_clipboard_cmd("xclip", &["-selection", "clipboard", "-t", "TARGETS", "-o"])
+        {
+            let list_text = String::from_utf8_lossy(&list_bytes);
+            let types: Vec<&str> = list_text.lines().collect();
+            if let Some((mime, ext)) = preferred_clipboard_media_mime(&types) {
+                if let Some(data) =
+                    run_clipboard_cmd("xclip", &["-selection", "clipboard", "-t", mime, "-o"])
+                {
+                    if !data.is_empty() {
+                        return Some((mime, ext, data));
+                    }
+                }
+            }
+        }
+    }
+
+    None
+}
+
+/// `conduit:readClipboardMedia`: native clipboard fallback for WebKitGTK
+/// versions that strip images/files from DOM paste events.
+#[cfg(target_os = "linux")]
+pub fn handle_read_clipboard_media(app: &AppHandle) -> Result<Value, String> {
+    let Some((mime, ext, bytes)) = read_linux_clipboard_raw() else {
+        return Ok(Value::Array(Vec::new()));
+    };
+    if mime == "text/uri-list" {
+        let text = String::from_utf8_lossy(&bytes);
+        let paths: Vec<PathBuf> = parse_clipboard_uri_list(&text)
+            .into_iter()
+            .filter(|path| {
+                std::fs::symlink_metadata(path)
+                    .map(|meta| meta.is_file())
+                    .unwrap_or(false)
+            })
+            .collect();
+        if let Some(state) = app.try_state::<local_media::MediaGrantState>() {
+            for path in &paths {
+                let _ = state.grant(path);
+            }
+        }
+        return Ok(Value::Array(picked_files_payload(&paths)));
+    }
+    match stage_clipboard_image(&std::env::temp_dir(), mime, ext, &bytes) {
+        Ok(item) => Ok(Value::Array(vec![item])),
+        Err(_) => Ok(Value::Array(Vec::new())),
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn handle_read_clipboard_media(_app: &AppHandle) -> Result<Value, String> {
+    Ok(Value::Array(Vec::new()))
+}
+
 /// `Date.now()` en milisegundos.
 pub fn now_millis() -> u128 {
     std::time::SystemTime::now()
@@ -559,5 +747,61 @@ mod tests {
             ),
             Value::Null
         );
+    }
+
+    #[test]
+    fn parse_clipboard_uri_list_decodes_file_uris_and_skips_comments_and_remote_schemes() {
+        let raw = "\
+# copied files
+file:///home/user/My%20Photo.png
+file://localhost/tmp/report.pdf
+
+https://example.com/not-a-file.png
+file://relative/path.png
+file:///tmp/bad%00name.png
+";
+        assert_eq!(
+            parse_clipboard_uri_list(raw),
+            vec![
+                PathBuf::from("/home/user/My Photo.png"),
+                PathBuf::from("/tmp/report.pdf"),
+            ]
+        );
+    }
+
+    #[test]
+    fn preferred_clipboard_media_mime_respects_priority_order() {
+        assert_eq!(
+            preferred_clipboard_media_mime(&["image/png", "text/uri-list", "text/plain"]),
+            Some(("text/uri-list", ""))
+        );
+        assert_eq!(
+            preferred_clipboard_media_mime(&["image/jpeg", "image/png", "text/plain"]),
+            Some(("image/png", ".png"))
+        );
+        assert_eq!(
+            preferred_clipboard_media_mime(&["image/webp", "text/html"]),
+            Some(("image/webp", ".webp"))
+        );
+        assert_eq!(
+            preferred_clipboard_media_mime(&["text/plain", "text/html"]),
+            None
+        );
+    }
+
+    #[test]
+    fn stage_clipboard_image_writes_non_empty_bytes_into_paste_staging() {
+        let temp = TempDir::new("conduit-clip-img-");
+        assert!(stage_clipboard_image(temp.path(), "image/png", ".png", b"").is_err());
+
+        let item = stage_clipboard_image(temp.path(), "image/png", ".png", b"\x89PNGdata").unwrap();
+        let path = PathBuf::from(item["path"].as_str().unwrap());
+        assert!(path.exists());
+        let parent_name = path.parent().unwrap().file_name().unwrap().to_string_lossy();
+        assert!(parent_name.starts_with(PASTE_STAGING_PREFIX));
+        assert!(item["name"].as_str().unwrap().ends_with(".png"));
+        assert_eq!(item["size"], json!(8));
+        assert_eq!(item["mime"], json!("image/png"));
+        assert_eq!(std::fs::read(&path).unwrap(), b"\x89PNGdata");
     }
 }

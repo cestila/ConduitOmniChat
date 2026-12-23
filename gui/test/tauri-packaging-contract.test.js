@@ -64,6 +64,14 @@ function run() {
       conf.bundle.icon.includes('icons/icon.ico')
   );
   check(
+    'tauri.conf.json activa bundleMediaFramework para AppImage Linux',
+    conf.bundle &&
+      conf.bundle.linux &&
+      conf.bundle.linux.appimage &&
+      conf.bundle.linux.appimage.bundleMediaFramework === true,
+    JSON.stringify(conf.bundle && conf.bundle.linux)
+  );
+  check(
     'tauri.conf.json pide createUpdaterArtifacts',
     conf.bundle && conf.bundle.createUpdaterArtifacts === true,
     JSON.stringify(conf.bundle && conf.bundle.createUpdaterArtifacts)
@@ -97,6 +105,10 @@ function run() {
   );
 
   // 2. Plugin updater cableado en Cargo.toml, main.rs y capabilities.
+  check(
+    'Cargo.toml declara tauri-plugin-dialog con feature xdg-portal',
+    /tauri-plugin-dialog\s*=\s*\{[^}]*default-features\s*=\s*false[^}]*features\s*=\s*\[[^\]]*"xdg-portal"/.test(source.cargoToml)
+  );
   check(
     'Cargo.toml declara tauri-plugin-updater = "2"',
     /^tauri-plugin-updater\s*=\s*"2"/m.test(source.cargoToml)

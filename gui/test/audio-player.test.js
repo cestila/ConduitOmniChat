@@ -68,9 +68,88 @@ const { createHarness, createChecker } = require('./dom-harness');
     closest: () => ({ querySelector: (sel) => (sel === '.audio-native-el' ? fakeAudio : null) }),
     querySelector: () => icon,
   };
-  app.sandbox.toggleAudioPlay(fakeBtn);
+  await app.sandbox.toggleAudioPlay(fakeBtn);
   await new Promise(r => setTimeout(r, 10));
   check('mantiene icono play cuando audio.play() rechaza', icon.className === 'fa-solid fa-play', icon.className);
+
+  // Hidrata <source src="local-media://..."> a blob: vía fetch y reutiliza cache LRU.
+  const fetchedUrls = [];
+  let createdBlobCount = 0;
+  const origFetch = app.sandbox.fetch;
+  const origURL = app.sandbox.URL;
+  const origBlob = app.sandbox.Blob;
+  app.sandbox.fetch = async (url) => {
+    fetchedUrls.push(url);
+    return {
+      ok: true,
+      status: 200,
+      blob: async () => ({ type: 'audio/ogg', size: 16 }),
+    };
+  };
+  app.sandbox.Blob = function (parts, opts) {
+    return { parts, type: (opts && opts.type) || '' };
+  };
+  app.sandbox.URL = {
+    createObjectURL: () => `blob:conduit-test-${++createdBlobCount}`,
+    revokeObjectURL: () => {},
+  };
+
+  const makeHydratableAudio = (src) => {
+    const sourceEl = {
+      getAttribute: (attr) => (attr === 'src' ? src : attr === 'type' ? 'audio/ogg' : ''),
+    };
+    const audioObj = {
+      paused: true,
+      src: '',
+      innerHTML: '<source>',
+      dataset: {},
+      loaded: false,
+      playedWith: [],
+      getAttribute: () => '',
+      querySelector: (sel) => (sel === 'source' ? sourceEl : null),
+      load() { this.loaded = true; },
+      play() { this.playedWith.push(this.src); return Promise.resolve(); },
+      pause() {},
+    };
+    return audioObj;
+  };
+
+  const hydrateIcon1 = { className: 'fa-solid fa-play' };
+  const audio1 = makeHydratableAudio('local-media://%2Ftmp%2Fvoice%201.ogg');
+  const btn1 = {
+    closest: () => ({ querySelector: (sel) => (sel === '.audio-native-el' ? audio1 : null) }),
+    querySelector: () => hydrateIcon1,
+  };
+  await app.sandbox.toggleAudioPlay(btn1);
+  check(
+    'hidrata audio local-media:// a blob: URL vía fetch antes de reproducir',
+    fetchedUrls.length === 1 &&
+      fetchedUrls[0] === 'local-media://localhost/tmp/voice%201.ogg' &&
+      audio1.src === 'blob:conduit-test-1' &&
+      audio1.loaded === true &&
+      audio1.playedWith[0] === 'blob:conduit-test-1' &&
+      hydrateIcon1.className === 'fa-solid fa-pause',
+    JSON.stringify({ fetchedUrls, src: audio1.src, loaded: audio1.loaded, playedWith: audio1.playedWith, icon: hydrateIcon1.className })
+  );
+
+  const hydrateIcon2 = { className: 'fa-solid fa-play' };
+  const audio2 = makeHydratableAudio('local-media://localhost/tmp/voice%201.ogg');
+  const btn2 = {
+    closest: () => ({ querySelector: (sel) => (sel === '.audio-native-el' ? audio2 : null) }),
+    querySelector: () => hydrateIcon2,
+  };
+  await app.sandbox.toggleAudioPlay(btn2);
+  check(
+    'reutiliza el blob: URL cacheado en una segunda reproducción',
+    fetchedUrls.length === 1 &&
+      createdBlobCount === 1 &&
+      audio2.src === 'blob:conduit-test-1',
+    JSON.stringify({ fetchedUrls: fetchedUrls.length, createdBlobCount, src: audio2.src })
+  );
+
+  app.sandbox.fetch = origFetch;
+  app.sandbox.URL = origURL;
+  app.sandbox.Blob = origBlob;
 
   finish();
 })();
