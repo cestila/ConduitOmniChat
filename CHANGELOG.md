@@ -14,6 +14,14 @@ listed under an **SDK** heading inside each version.
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-23
+
+### Fixed
+
+- Audio/video playback: serve CORS headers and `OPTIONS` preflight on `local-media://`, register `local-media` as CORS-enabled on WebKitGTK's `SecurityManager`, hydrate `local-media://` audio (and videos on error) to `blob:` URLs via a bounded 64-entry LRU cache to bypass WebKitGTK's `isProtocolAllowed` restriction, enable `bundle.linux.appimage.bundleMediaFramework`, switch Nix expressions to `pkgs.gst_all_1.gstreamer.out`, and export `GST_PLUGIN_PATH_1_0` and `GST_REGISTRY_FORK=no` in `conduit-gui-tauri-bin`.
+- File picker dialog (`pickFiles` / `saveAttachmentAs`): switch `tauri-plugin-dialog` to `xdg-portal` on Linux (using `org.freedesktop.portal.FileChooser` with `zenity` fallback) to avoid the GTK3 `FileChooser` abort inside the AppImage.
+- Clipboard paste (`Ctrl+V`): extract files from both `dataTransfer.files` and `dataTransfer.items` (on paste and drop) and add the `conduit:readClipboardMedia` native fallback (`wl-paste` / `xclip`) for WebKitGTK environments that strip in-memory images from DOM paste events.
+
 ## [1.0.4] - 2026-12-22
 
 ### Fixed
