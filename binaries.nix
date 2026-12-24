@@ -4,9 +4,9 @@
 # artefactos del tag recién publicado (job `nix-hashes`) y abre el PR de bump.
 # Ver docs/RELEASING.md.
 {
-  version = "1.0.6";
+  version = "1.0.7";
   # Conduit-Tauri-<version>.AppImage (shell Tauri; placeholder hasta el primer release T5)
-  tauriAppImageHash = "sha256-AlA4TJtbXNY9ynIKVAHqL7zWawj7EHLl9HOdjLnl8OM=";
+  tauriAppImageHash = "sha256-Y3ouxoUJZ+rTdzVFH9RiRSNLeyswuj40PWevVYCp4wg=";
   # conduitd_<version>_linux_amd64.tar.gz
-  conduitdHash = "sha256-FXydydRED1GmU9zSuce4A8P642bXuC3CJp67U1QImtc=";
+  conduitdHash = "sha256-Lccwt5WbS9I/BEI/9efTg01x2iAi1/8oAwtqEPcrcBw=";
 }
