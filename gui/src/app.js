@@ -7711,11 +7711,12 @@ function renderCachedAttachmentHTML(att) {
 
   // 2. Videos (GIF/video nota se reproducen solos, sin controles)
   if (mime.startsWith('video/')) {
+    const playableSrc = resolvePlayableLocalMediaUrl(src);
     if (att.is_animated) {
       return `
         <div class="media-gif-wrapper">
           <video class="media-gif-video" autoplay loop muted playsinline preload="metadata" onerror="hydrateLocalVideoOnError(this)">
-            <source src="${escapeHTML(src)}" type="${escapeHTML(mime)}" onerror="hydrateLocalVideoOnError(this.parentElement)">
+            <source src="${escapeHTML(playableSrc)}" type="${escapeHTML(mime)}" onerror="hydrateLocalVideoOnError(this.parentElement)">
           </video>
           <div class="media-photo-overlay"><i class="fa-solid fa-play"></i> GIF</div>
         </div>
@@ -7728,7 +7729,7 @@ function renderCachedAttachmentHTML(att) {
           <i class="fa-solid fa-expand"></i> Pantalla completa
         </button>
         <video class="media-video-el" controls preload="metadata" onerror="hydrateLocalVideoOnError(this)">
-          <source src="${escapeHTML(src)}" type="${escapeHTML(mime)}" onerror="hydrateLocalVideoOnError(this.parentElement)">
+          <source src="${escapeHTML(playableSrc)}" type="${escapeHTML(mime)}" onerror="hydrateLocalVideoOnError(this.parentElement)">
           Tu sistema no soporta la reproducción directa de este video.
         </video>
       </div>
@@ -7782,12 +7783,23 @@ async function openMediaDocument(filePath) {
   }
 }
 
-// Variables activas del modal Lightbox y Carrusel
+// Variables activas del modal Lightbox, Carrusel y Zoom
 let activeLightboxPath = '';
 let activeLightboxAttachmentId = '';
 let activeLightboxOriginalUrl = '';
 let lightboxPlaylist = [];
 let lightboxCurrentIndex = -1;
+const LIGHTBOX_ZOOM_MIN = 1;
+const LIGHTBOX_ZOOM_MAX = 5;
+const LIGHTBOX_ZOOM_STEP = 0.25;
+let lightboxZoom = 1;
+let lightboxPanX = 0;
+let lightboxPanY = 0;
+let lightboxDragging = false;
+let lightboxDragStartX = 0;
+let lightboxDragStartY = 0;
+let lightboxPanStartX = 0;
+let lightboxPanStartY = 0;
 
 // ==========================================
 // Reenvío de Mensajes (S4, S5, S6)
@@ -8207,15 +8219,47 @@ function buildAudioWaveformBarsHTML(seedKey, waveform) {
   return bars.join('');
 }
 
+function normalizeAudioMime(mime) {
+  const base = String(mime || '').split(';')[0].trim().toLowerCase();
+  if (base === 'audio/x-flac') return 'audio/flac';
+  return base;
+}
+
+function resolvePlayableLocalMediaUrl(rawSrc) {
+  if (!rawSrc || typeof rawSrc !== 'string' || !/^local-media:\/\//i.test(rawSrc)) {
+    return rawSrc;
+  }
+  const base = typeof window !== 'undefined' && typeof window.__CONDUIT_MEDIA_BASE_URL__ === 'string'
+    ? window.__CONDUIT_MEDIA_BASE_URL__
+    : '';
+  if (!base) return rawSrc;
+  const normalized = normalizeLocalMediaFetchUrl(rawSrc);
+  const pathPart = normalized.replace(/^local-media:\/\/localhost/i, '');
+  if (!pathPart.startsWith('/')) return rawSrc;
+  return `${base}/media${pathPart}`;
+}
+
+function resolveEmbedUrl(embedUrl) {
+  if (!embedUrl || typeof embedUrl !== 'string') return embedUrl;
+  const ytMatch = embedUrl.match(/^https:\/\/www\.youtube(?:-nocookie)?\.com\/embed\/([a-zA-Z0-9_-]{11})(?:\?|$)/i);
+  if (!ytMatch) return embedUrl;
+  const base = typeof window !== 'undefined' && typeof window.__CONDUIT_MEDIA_BASE_URL__ === 'string'
+    ? window.__CONDUIT_MEDIA_BASE_URL__
+    : '';
+  if (!base) return embedUrl;
+  return `${base}/embed/youtube/${ytMatch[1]}`;
+}
+
 function renderAudioPlayerHTML(att, src, mime, name) {
   const seed = (att && att.id) || name || src;
   const barsHTML = buildAudioWaveformBarsHTML(seed, att && att.waveform);
   const durationLabel = att && Number(att.duration_seconds) > 0 ? formatDurationSeconds(att.duration_seconds) : '0:00';
   const voiceClass = att && att.is_voice ? ' is-voice' : '';
-  const sourceMime = String(mime || '').split(';')[0].trim();
+  const sourceMime = normalizeAudioMime(mime);
+  const playableSrc = resolvePlayableLocalMediaUrl(src);
   const sourceTag = sourceMime
-    ? `<source src="${escapeHTML(src)}" type="${escapeHTML(sourceMime)}">`
-    : `<source src="${escapeHTML(src)}">`;
+    ? `<source src="${escapeHTML(playableSrc)}" type="${escapeHTML(sourceMime)}">`
+    : `<source src="${escapeHTML(playableSrc)}">`;
   return `
     <div class="media-audio-card${voiceClass}" data-audio-seed="${escapeHTML(seed)}" data-duration="${Number(att && att.duration_seconds) || 0}">
       <audio class="audio-native-el" preload="metadata"
@@ -8277,7 +8321,7 @@ async function resolveLocalMediaBlobUrl(rawSrc, fallbackMime) {
     throw new Error(`HTTP ${res ? res.status : 'failed'}`);
   }
   let blob = await res.blob();
-  const cleanFallbackMime = String(fallbackMime || '').split(';')[0].trim();
+  const cleanFallbackMime = normalizeAudioMime(fallbackMime);
   if ((!blob.type || blob.type === 'application/octet-stream') && cleanFallbackMime && typeof Blob === 'function') {
     blob = new Blob([blob], { type: cleanFallbackMime });
   }
@@ -8304,12 +8348,15 @@ async function ensureMediaElementPlayable(mediaEl) {
   if (!src || !/^local-media:\/\//i.test(src)) return;
   if (mediaEl.dataset && mediaEl.dataset.blobHydrated === src) return;
 
-  const blobUrl = await resolveLocalMediaBlobUrl(src, sourceType);
-  if (blobUrl && blobUrl !== src) {
+  const loopbackUrl = resolvePlayableLocalMediaUrl(src);
+  const targetUrl = loopbackUrl !== src
+    ? loopbackUrl
+    : await resolveLocalMediaBlobUrl(src, sourceType);
+  if (targetUrl && targetUrl !== src) {
     if (sourceEl) {
       mediaEl.innerHTML = '';
     }
-    mediaEl.src = blobUrl;
+    mediaEl.src = targetUrl;
     if (mediaEl.dataset) {
       mediaEl.dataset.blobHydrated = src;
     }
@@ -8446,8 +8493,8 @@ function resetAudioPlayerUI(audio) {
 function parseSocialVideoLink(text) {
   if (!text || typeof text !== 'string') return null;
 
-  // 1. YouTube (watch?v=, youtu.be/, shorts/, embed/)
-  const ytMatch = text.match(/(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/i);
+  // 1. YouTube (watch?v=, youtu.be/, shorts/, live/, embed/, m./music.)
+  const ytMatch = text.match(/(?:https?:\/\/)?(?:(?:www|m|music)\.)?(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/i);
   if (ytMatch) {
     const videoId = ytMatch[1];
     return {
@@ -8581,6 +8628,55 @@ function buildConversationMediaPlaylist() {
   return items;
 }
 
+function applyLightboxImageTransform() {
+  const content = document.getElementById('lightbox-content');
+  const label = document.getElementById('lightbox-btn-zoom-reset');
+  const btnIn = document.getElementById('lightbox-btn-zoom-in');
+  const btnOut = document.getElementById('lightbox-btn-zoom-out');
+  if (label) label.textContent = `${Math.round(lightboxZoom * 100)}%`;
+  if (btnIn) btnIn.disabled = lightboxZoom >= LIGHTBOX_ZOOM_MAX;
+  if (btnOut) btnOut.disabled = lightboxZoom <= LIGHTBOX_ZOOM_MIN;
+  const img = content && typeof content.querySelector === 'function' ? content.querySelector('img') : null;
+  if (img) {
+    if (img.style) {
+      img.style.transform = `translate(${lightboxPanX}px, ${lightboxPanY}px) scale(${lightboxZoom})`;
+    }
+    if (img.classList) {
+      img.classList.toggle('is-zoomed', lightboxZoom > LIGHTBOX_ZOOM_MIN);
+      img.classList.toggle('is-dragging', lightboxDragging);
+    }
+  }
+}
+
+function setLightboxZoom(nextScale) {
+  const raw = Number(nextScale);
+  const clamped = Number.isFinite(raw)
+    ? Math.max(LIGHTBOX_ZOOM_MIN, Math.min(LIGHTBOX_ZOOM_MAX, raw))
+    : LIGHTBOX_ZOOM_MIN;
+  lightboxZoom = Math.round(clamped * 100) / 100;
+  if (lightboxZoom <= LIGHTBOX_ZOOM_MIN) {
+    lightboxPanX = 0;
+    lightboxPanY = 0;
+  }
+  applyLightboxImageTransform();
+  return lightboxZoom;
+}
+
+function lightboxZoomIn() {
+  return setLightboxZoom(lightboxZoom + LIGHTBOX_ZOOM_STEP);
+}
+
+function lightboxZoomOut() {
+  return setLightboxZoom(lightboxZoom - LIGHTBOX_ZOOM_STEP);
+}
+
+function resetLightboxZoom() {
+  lightboxPanX = 0;
+  lightboxPanY = 0;
+  lightboxDragging = false;
+  return setLightboxZoom(LIGHTBOX_ZOOM_MIN);
+}
+
 function renderLightboxCurrentItem() {
   const modal = document.getElementById('media-lightbox-modal');
   const content = document.getElementById('lightbox-content');
@@ -8590,6 +8686,7 @@ function renderLightboxCurrentItem() {
   const btnNext = document.getElementById('lightbox-btn-next');
   const btnSaveAs = document.getElementById('lightbox-btn-save-as');
   const btnOpenSys = document.getElementById('lightbox-btn-open-system');
+  const zoomControls = document.getElementById('lightbox-zoom-controls');
 
   if (!modal || !content || lightboxCurrentIndex < 0 || lightboxCurrentIndex >= lightboxPlaylist.length) return;
 
@@ -8598,7 +8695,19 @@ function renderLightboxCurrentItem() {
   activeLightboxAttachmentId = item.attachmentId || '';
   activeLightboxOriginalUrl = item.originalUrl || '';
 
+  lightboxZoom = LIGHTBOX_ZOOM_MIN;
+  lightboxPanX = 0;
+  lightboxPanY = 0;
+  lightboxDragging = false;
+
   if (title) title.textContent = item.name || 'Visualizador Multimedia';
+
+  if (zoomControls) {
+    zoomControls.classList.toggle('hidden', item.type !== 'image');
+  }
+  if (content.classList) {
+    content.classList.toggle('is-image', item.type === 'image');
+  }
 
   if (counter) {
     if (lightboxPlaylist.length > 1) {
@@ -8645,11 +8754,14 @@ function renderLightboxCurrentItem() {
 
   // Render según tipo
   if (item.type === 'image') {
-    content.innerHTML = `<img src="${escapeHTML(item.src)}" alt="${escapeHTML(item.name)}" />`;
+    content.innerHTML = `<img class="lightbox-zoom-img" src="${escapeHTML(item.src)}" alt="${escapeHTML(item.name)}" draggable="false" />`;
+    applyLightboxImageTransform();
   } else if (item.type === 'video') {
-    content.innerHTML = `<video src="${escapeHTML(item.src)}" controls autoplay onerror="hydrateLocalVideoOnError(this)" style="max-width:100%;max-height:80vh;border-radius:6px;outline:none;"></video>`;
+    const playableVideoSrc = resolvePlayableLocalMediaUrl(item.src);
+    content.innerHTML = `<video src="${escapeHTML(playableVideoSrc)}" controls autoplay onerror="hydrateLocalVideoOnError(this)" style="max-width:100%;max-height:80vh;border-radius:6px;outline:none;"></video>`;
   } else if (item.type === 'embed') {
-    content.innerHTML = `<iframe src="${escapeHTML(item.embedUrl)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
+    const finalEmbedUrl = resolveEmbedUrl(item.embedUrl);
+    content.innerHTML = `<iframe src="${escapeHTML(finalEmbedUrl)}" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
   }
 
   modal.classList.remove('hidden');
@@ -8722,14 +8834,23 @@ function openSocialVideoLightbox(embedUrl, title, originalUrl) {
 function closeMediaLightbox() {
   const modal = document.getElementById('media-lightbox-modal');
   const content = document.getElementById('lightbox-content');
+  const zoomControls = document.getElementById('lightbox-zoom-controls');
   if (!modal) return;
   modal.classList.add('hidden');
-  if (content) content.innerHTML = '';
+  if (content) {
+    content.innerHTML = '';
+    if (content.classList) content.classList.remove('is-image');
+  }
+  if (zoomControls) zoomControls.classList.add('hidden');
   activeLightboxPath = '';
   activeLightboxAttachmentId = '';
   activeLightboxOriginalUrl = '';
   lightboxCurrentIndex = -1;
   lightboxPlaylist = [];
+  lightboxZoom = LIGHTBOX_ZOOM_MIN;
+  lightboxPanX = 0;
+  lightboxPanY = 0;
+  lightboxDragging = false;
 }
 
 // Configurar eventos del modal Lightbox y Carrusel
@@ -8772,6 +8893,66 @@ document.addEventListener('DOMContentLoaded', () => {
   if (btnSaveAs) {
     btnSaveAs.addEventListener('click', () => {
       if (activeLightboxAttachmentId) saveAttachmentFromUI(activeLightboxAttachmentId);
+    });
+  }
+
+  const btnZoomIn = document.getElementById('lightbox-btn-zoom-in');
+  const btnZoomOut = document.getElementById('lightbox-btn-zoom-out');
+  const btnZoomReset = document.getElementById('lightbox-btn-zoom-reset');
+  const lightboxContent = document.getElementById('lightbox-content');
+  if (btnZoomIn) {
+    btnZoomIn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      lightboxZoomIn();
+    });
+  }
+  if (btnZoomOut) {
+    btnZoomOut.addEventListener('click', (e) => {
+      e.stopPropagation();
+      lightboxZoomOut();
+    });
+  }
+  if (btnZoomReset) {
+    btnZoomReset.addEventListener('click', (e) => {
+      e.stopPropagation();
+      resetLightboxZoom();
+    });
+  }
+  if (lightboxContent) {
+    lightboxContent.addEventListener('wheel', (e) => {
+      const currentItem = lightboxPlaylist[lightboxCurrentIndex];
+      if (!modal || modal.classList.contains('hidden') || !currentItem || currentItem.type !== 'image') return;
+      if (typeof e.preventDefault === 'function') e.preventDefault();
+      if (e.deltaY < 0) lightboxZoomIn();
+      else if (e.deltaY > 0) lightboxZoomOut();
+    }, { passive: false });
+    lightboxContent.addEventListener('dblclick', (e) => {
+      const currentItem = lightboxPlaylist[lightboxCurrentIndex];
+      if (!modal || modal.classList.contains('hidden') || !currentItem || currentItem.type !== 'image') return;
+      if (typeof e.preventDefault === 'function') e.preventDefault();
+      setLightboxZoom(lightboxZoom > LIGHTBOX_ZOOM_MIN ? LIGHTBOX_ZOOM_MIN : 2);
+    });
+    lightboxContent.addEventListener('mousedown', (e) => {
+      const currentItem = lightboxPlaylist[lightboxCurrentIndex];
+      if (!modal || modal.classList.contains('hidden') || !currentItem || currentItem.type !== 'image') return;
+      if (lightboxZoom <= LIGHTBOX_ZOOM_MIN || (e.button !== undefined && e.button !== 0)) return;
+      lightboxDragging = true;
+      lightboxDragStartX = e.clientX;
+      lightboxDragStartY = e.clientY;
+      lightboxPanStartX = lightboxPanX;
+      lightboxPanStartY = lightboxPanY;
+      applyLightboxImageTransform();
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!lightboxDragging) return;
+      lightboxPanX = lightboxPanStartX + (e.clientX - lightboxDragStartX);
+      lightboxPanY = lightboxPanStartY + (e.clientY - lightboxDragStartY);
+      applyLightboxImageTransform();
+    });
+    window.addEventListener('mouseup', () => {
+      if (!lightboxDragging) return;
+      lightboxDragging = false;
+      applyLightboxImageTransform();
     });
   }
 
@@ -8861,12 +9042,24 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (isModalOpen) {
+      const currentItem = lightboxPlaylist[lightboxCurrentIndex];
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
         lightboxPrev();
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         lightboxNext();
+      } else if (currentItem && currentItem.type === 'image') {
+        if (e.key === '+' || e.key === '=') {
+          e.preventDefault();
+          lightboxZoomIn();
+        } else if (e.key === '-') {
+          e.preventDefault();
+          lightboxZoomOut();
+        } else if (e.key === '0') {
+          e.preventDefault();
+          resetLightboxZoom();
+        }
       }
     }
   });

@@ -670,9 +670,62 @@ async fn stream_loop(app: AppHandle, mut cancel: CancelSignal) {
     }
 }
 
+fn grant_attachment_paths_in_value(grants: &crate::local_media::MediaGrantState, value: &Value) {
+    match value {
+        Value::Array(items) => {
+            for item in items {
+                grant_attachment_paths_in_value(grants, item);
+            }
+        }
+        Value::Object(map) => {
+            if let Some(local_path) = map.get("local_path").and_then(Value::as_str) {
+                let trimmed = local_path.trim();
+                if !trimmed.is_empty() {
+                    let _ = grants.grant(std::path::Path::new(trimmed));
+                }
+            }
+            for key in [
+                "attachments",
+                "message",
+                "messages",
+                "message_received",
+                "message_updated",
+                "message_sent",
+                "attachment",
+            ] {
+                if let Some(child) = map.get(key) {
+                    grant_attachment_paths_in_value(grants, child);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn grant_attachments_from_value(app: &AppHandle, value: &Value) {
+    if let Some(state) = app.try_state::<crate::local_media::MediaGrantState>() {
+        grant_attachment_paths_in_value(state.inner(), value);
+    }
+}
+
+fn channel_returns_attachments(channel: &str) -> bool {
+    matches!(
+        channel,
+        "conduit:getMessages"
+            | "conduit:sendMessage"
+            | "conduit:forwardMessage"
+            | "conduit:downloadAttachment"
+            | "conduit:searchMessages"
+            | "conduit:getPinnedMessages"
+            | "conduit:editMessage"
+            | "conduit:getPostComments"
+    )
+}
+
 fn emit_envelope(app: &AppHandle, envelope: &proto::EventEnvelope) {
     match envelope_to_json(envelope) {
         Ok(payload) => {
+            grant_attachments_from_value(app, &payload);
             let _ = app.emit(EVENT_NAME, payload);
         }
         Err(err) => eprintln!("{} {}", STREAM_NOTICE_PREFIX, err),
@@ -1669,9 +1722,15 @@ async fn call_channel(channel: &str, args: &Value, app_version: &str) -> Result<
 /// Despacha un canal gRPC del contrato (`conduit:*` con dueño `t4-io`).
 pub fn dispatch(app: &AppHandle, channel: &str, args: &Value) -> Result<Value, String> {
     let app_version = app.package_info().version.to_string();
-    let channel = channel.to_string();
+    let channel_owned = channel.to_string();
     let args = args.clone();
-    run_blocking(async move { call_channel(&channel, &args, &app_version).await })
+    let result = run_blocking(async move { call_channel(&channel_owned, &args, &app_version).await });
+    if let Ok(ref value) = result {
+        if channel_returns_attachments(channel) {
+            grant_attachments_from_value(app, value);
+        }
+    }
+    result
 }
 
 /// Helper bloqueante de `conduit:saveAttachmentAs` (T4c): corre el mismo canal
@@ -2032,5 +2091,54 @@ mod tests {
         let mut none = json!({"id": "a4", "qr_code": ""});
         with_qr_data_url(&mut none);
         assert!(none.get("qr_data_url").is_none());
+    }
+
+    #[test]
+    fn grant_attachment_paths_in_value_grants_regular_files_and_skips_missing_or_symlinks() {
+        let dir = crate::test_support::TempDir::new("conduit-grpc-grant-");
+        let real_file = dir.path().join("song.flac");
+        std::fs::write(&real_file, b"fLaC1234").unwrap();
+        let nested_file = dir.path().join("nested.png");
+        std::fs::write(&nested_file, b"png").unwrap();
+        let missing = dir.path().join("missing.flac");
+
+        let grants = crate::local_media::MediaGrantState::default();
+        let payload = json!({
+            "message_received": {
+                "message": {
+                    "attachments": [
+                        { "local_path": real_file.to_string_lossy() },
+                        { "local_path": missing.to_string_lossy() },
+                        { "local_path": "" }
+                    ]
+                }
+            },
+            "messages": [
+                {
+                    "attachments": [
+                        { "local_path": nested_file.to_string_lossy() }
+                    ]
+                }
+            ]
+        });
+
+        #[cfg(unix)]
+        let link = {
+            let link_path = dir.path().join("link.flac");
+            std::os::unix::fs::symlink(&real_file, &link_path).unwrap();
+            grant_attachment_paths_in_value(
+                &grants,
+                &json!({ "local_path": link_path.to_string_lossy() }),
+            );
+            link_path
+        };
+
+        grant_attachment_paths_in_value(&grants, &payload);
+        let snap = grants.snapshot();
+        assert!(snap.allows(&std::fs::canonicalize(&real_file).unwrap()));
+        assert!(snap.allows(&std::fs::canonicalize(&nested_file).unwrap()));
+        assert!(!snap.allows(&missing));
+        #[cfg(unix)]
+        assert!(!snap.allows(&link));
     }
 }

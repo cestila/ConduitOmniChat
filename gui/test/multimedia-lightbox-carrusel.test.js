@@ -159,14 +159,66 @@ async function testMultimediaLightboxAndCarrusel() {
   check('Escape cierra el modal lightbox', modal.classList.contains('hidden'));
   check('cerrar lightbox limpia el contenido para detener reproducción', content.innerHTML === '');
 
-  // 7. Apertura de video social directo en lightbox
+  // 7. Apertura de video social directo en lightbox (con referrerpolicy)
   app.sandbox.openSocialVideoLightbox('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1', 'YouTube: Video', 'https://youtu.be/dQw4w9WgXcQ');
   check('openSocialVideoLightbox abre modal', !modal.classList.contains('hidden'));
   check('openSocialVideoLightbox muestra iframe', content.innerHTML.includes('<iframe'));
+  check('embed incluye referrerpolicy strict-origin-when-cross-origin', content.innerHTML.includes('referrerpolicy="strict-origin-when-cross-origin"'), content.innerHTML);
   check('openSocialVideoLightbox posiciona carrusel en 3 de 3', counter.textContent === '3 de 3');
+
+  // Reescribe embed de YouTube al proxy HTML loopback cuando __CONDUIT_MEDIA_BASE_URL__ está activo
+  const origBase = app.sandbox.window.__CONDUIT_MEDIA_BASE_URL__;
+  app.sandbox.window.__CONDUIT_MEDIA_BASE_URL__ = 'http://127.0.0.1:45678/tok123';
+  app.sandbox.openSocialVideoLightbox('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1', 'YouTube: Video', 'https://youtu.be/dQw4w9WgXcQ');
+  check(
+    'embed de YouTube usa el servidor HTML loopback para enviar Referer HTTP válido',
+    content.innerHTML.includes('src="http://127.0.0.1:45678/tok123/embed/youtube/dQw4w9WgXcQ"'),
+    content.innerHTML
+  );
+  app.sandbox.window.__CONDUIT_MEDIA_BASE_URL__ = origBase;
+
+  // 8. Controles de zoom de imagen en el lightbox
+  const zoomControls = app.documentStub.getElementById('lightbox-zoom-controls');
+  const zoomLabel = app.documentStub.getElementById('lightbox-btn-zoom-reset');
+  check('controles de zoom ocultos para embeds de video social', zoomControls.classList.contains('hidden'));
+
+  app.sandbox.openMediaLightbox('/tmp/conduit/playa.jpg', 'image', 'playa.jpg', '/tmp/conduit/playa.jpg', 'att-img-1');
+  check('controles de zoom visibles para imágenes', !zoomControls.classList.contains('hidden'));
+  check('zoom inicial es 100%', zoomLabel.textContent === '100%', zoomLabel.textContent);
+
+  app.sandbox.lightboxZoomIn();
+  check('lightboxZoomIn sube a 125%', zoomLabel.textContent === '125%', zoomLabel.textContent);
+
+  app.sandbox.lightboxZoomOut();
+  check('lightboxZoomOut vuelve a 100%', zoomLabel.textContent === '100%', zoomLabel.textContent);
+
+  app.sandbox.lightboxZoomOut();
+  check('zoom mínimo se limita a 100%', zoomLabel.textContent === '100%', zoomLabel.textContent);
+
+  for (let i = 0; i < 30; i++) app.sandbox.lightboxZoomIn();
+  check('zoom máximo se limita a 500%', zoomLabel.textContent === '500%', zoomLabel.textContent);
+
+  app.sandbox.resetLightboxZoom();
+  check('resetLightboxZoom vuelve a 100%', zoomLabel.textContent === '100%', zoomLabel.textContent);
+
+  app.fireWindowEvent('keydown', { key: '+' });
+  check('tecla + acerca a 125%', zoomLabel.textContent === '125%', zoomLabel.textContent);
+  app.fireWindowEvent('keydown', { key: '-' });
+  check('tecla - aleja a 100%', zoomLabel.textContent === '100%', zoomLabel.textContent);
+  app.fireWindowEvent('keydown', { key: '=' });
+  check('tecla = acerca a 125%', zoomLabel.textContent === '125%', zoomLabel.textContent);
+  app.fireWindowEvent('keydown', { key: '0' });
+  check('tecla 0 restablece a 100%', zoomLabel.textContent === '100%', zoomLabel.textContent);
+
+  app.fireWindowEvent('keydown', { key: '+' });
+  app.sandbox.lightboxNext();
+  check('cambiar de elemento en el carrusel oculta zoom en video', zoomControls.classList.contains('hidden'));
+  app.sandbox.lightboxPrev();
+  check('volver a imagen restablece zoom a 100%', zoomLabel.textContent === '100%' && !zoomControls.classList.contains('hidden'));
 
   app.sandbox.closeMediaLightbox();
   check('closeMediaLightbox oculta modal', modal.classList.contains('hidden'));
+  check('closeMediaLightbox oculta controles de zoom', zoomControls.classList.contains('hidden'));
 
   finish();
 }
