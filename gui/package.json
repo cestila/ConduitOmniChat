@@ -1,6 +1,6 @@
 {
   "name": "conduit-gui",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "ConduitOmniChat Portable Multi-Platform GUI Client",
   "license": "Apache-2.0",
   "author": "Carlos Estilarte <cestila@gmail.com>",

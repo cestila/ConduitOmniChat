@@ -14,6 +14,17 @@ listed under an **SDK** heading inside each version.
 
 ## [Unreleased]
 
+## [1.0.6] - 2026-12-24
+
+### Added
+
+- Lightbox image zoom & pan: `-` / `100%` / `+` toolbar controls (shown only for images, `100%`–`500%`, step `25%`), mouse wheel zoom, double-click `1x`/`2x` toggle, click-and-drag panning when zoomed, keyboard shortcuts (`+`/`=`, `-`, `0`), and automatic reset on item switch or close.
+
+### Fixed
+
+- FLAC & large media playback: add `.flac` (`audio/flac`) and missing audio/video/image MIME extensions, normalize `audio/x-flac` → `audio/flac`, auto-grant cached `local_path` entries from RPC responses and event stream payloads (fixing previously sent files outside the media dir returning `404` after restart), and stream local media over a token-gated loopback HTTP server (`127.0.0.1:0`) with chunked `Range`/`206 Partial Content`, `HEAD`, and CORS support.
+- YouTube embeds (Error 500 / Error 153): serve a loopback HTML wrapper (`/{token}/embed/youtube/<id>`) with `Referrer-Policy: strict-origin-when-cross-origin` and `origin=http://127.0.0.1:<port>`, add `referrerpolicy="strict-origin-when-cross-origin"` to lightbox iframes, and also match `m.youtube.com`, `music.youtube.com`, and `youtube.com/live/<id>`.
+
 ## [1.0.5] - 2026-12-23
 
 ### Fixed
