@@ -209,7 +209,8 @@ async function run() {
   check(
     'main.rs elige parity-smoke.html y usa el mismo initialization_script del shim',
     mainRs.includes('parity-smoke.html') &&
-      mainRs.includes('.initialization_script(dispatcher::initialization_script())')
+      (mainRs.includes('.initialization_script(dispatcher::initialization_script())') ||
+        mainRs.includes('dispatcher::initialization_script_with_media_base('))
   );
   check(
     'main.rs arranca el conduitd real también en modo parity (solo smoke lo saltea)',

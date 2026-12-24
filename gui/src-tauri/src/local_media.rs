@@ -8,7 +8,7 @@
 use std::collections::BTreeSet;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use tauri::http::{header, Request, Response, StatusCode};
 
@@ -121,11 +121,20 @@ pub fn content_type_for_path(path: &Path) -> &'static str {
         Some("mp3") => "audio/mpeg",
         Some("wav") => "audio/wav",
         Some("m4a") => "audio/mp4",
+        Some("flac") => "audio/flac",
+        Some("aac") => "audio/aac",
+        Some("weba") => "audio/webm",
         Some("mp4") => "video/mp4",
+        Some("mov") => "video/quicktime",
+        Some("mkv") => "video/x-matroska",
+        Some("avi") => "video/x-msvideo",
         Some("png") => "image/png",
         Some("jpg") | Some("jpeg") => "image/jpeg",
         Some("gif") => "image/gif",
         Some("webp") => "image/webp",
+        Some("svg") => "image/svg+xml",
+        Some("bmp") => "image/bmp",
+        Some("avif") => "image/avif",
         Some("pdf") => "application/pdf",
         _ => "application/octet-stream",
     }
@@ -170,9 +179,10 @@ impl MediaGrants {
 }
 
 /// Estado gestionado por Tauri con los grants de la sesión (los agrega
-/// `conduit:pickFiles`, los consume el protocolo `local-media://`).
-#[derive(Default)]
-pub struct MediaGrantState(Mutex<MediaGrants>);
+/// `conduit:pickFiles` y las respuestas de mensajes con adjuntos cacheados; los
+/// consumen `local-media://` y el servidor loopback de media).
+#[derive(Clone, Default)]
+pub struct MediaGrantState(Arc<Mutex<MediaGrants>>);
 
 impl MediaGrantState {
     /// Autoriza un path elegido por el usuario: exige archivo regular y guarda
@@ -624,6 +634,16 @@ mod tests {
     fn content_types_cover_media_extensions() {
         assert_eq!(super::content_type_for_path(Path::new("/x/a.webm")), "video/webm");
         assert_eq!(super::content_type_for_path(Path::new("/x/a.ogg")), "audio/ogg");
+        assert_eq!(super::content_type_for_path(Path::new("/x/a.flac")), "audio/flac");
+        assert_eq!(super::content_type_for_path(Path::new("/x/a.FLAC")), "audio/flac");
+        assert_eq!(super::content_type_for_path(Path::new("/x/a.aac")), "audio/aac");
+        assert_eq!(super::content_type_for_path(Path::new("/x/a.weba")), "audio/webm");
+        assert_eq!(super::content_type_for_path(Path::new("/x/a.mov")), "video/quicktime");
+        assert_eq!(super::content_type_for_path(Path::new("/x/a.mkv")), "video/x-matroska");
+        assert_eq!(super::content_type_for_path(Path::new("/x/a.avi")), "video/x-msvideo");
+        assert_eq!(super::content_type_for_path(Path::new("/x/a.svg")), "image/svg+xml");
+        assert_eq!(super::content_type_for_path(Path::new("/x/a.bmp")), "image/bmp");
+        assert_eq!(super::content_type_for_path(Path::new("/x/a.avif")), "image/avif");
         assert_eq!(super::content_type_for_path(Path::new("/x/a.png")), "image/png");
         assert_eq!(super::content_type_for_path(Path::new("/x/a.bin")), "application/octet-stream");
     }
@@ -1147,6 +1167,18 @@ mod tests {
             assert_eq!(state.grant(&link), Err(LocalMediaError::NotAllowed));
         }
         assert!(state.snapshot().is_empty());
+    }
+
+    #[test]
+    fn cloned_media_grant_state_shares_grants() {
+        let dir = TempDir::new("conduit-grant-share-");
+        let file = dir.path().join("track.flac");
+        std::fs::write(&file, b"fLaC").unwrap();
+
+        let state = MediaGrantState::default();
+        let shared = state.clone();
+        let canonical = state.grant(&file).expect("grant succeeds");
+        assert!(shared.snapshot().allows(&canonical));
     }
 
     #[test]

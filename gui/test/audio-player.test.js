@@ -151,5 +151,40 @@ const { createHarness, createChecker } = require('./dom-harness');
   app.sandbox.URL = origURL;
   app.sandbox.Blob = origBlob;
 
+  // Normaliza audio/x-flac -> audio/flac para compatibilidad con WebKitGTK/GStreamer.
+  const flacHtml = app.sandbox.renderAudioPlayerHTML(
+    { id: 'att-flac', duration_seconds: 271, is_voice: false },
+    'local-media://%2Ftmp%2Fsong.flac',
+    'audio/x-flac',
+    'song.flac'
+  );
+  check(
+    'normaliza audio/x-flac a audio/flac en <source type>',
+    flacHtml.includes('type="audio/flac"') && !flacHtml.includes('audio/x-flac'),
+    flacHtml
+  );
+
+  // Cuando __CONDUIT_MEDIA_BASE_URL__ está definido, usa el servidor HTTP loopback.
+  const origBase = app.sandbox.window.__CONDUIT_MEDIA_BASE_URL__;
+  app.sandbox.window.__CONDUIT_MEDIA_BASE_URL__ = 'http://127.0.0.1:43210/deadbeef';
+  const loopbackUrl = app.sandbox.resolvePlayableLocalMediaUrl('local-media://%2Fhome%2Fuser%2FMy%20Song.flac');
+  check(
+    'resolvePlayableLocalMediaUrl reescribe local-media:// al servidor loopback',
+    loopbackUrl === 'http://127.0.0.1:43210/deadbeef/media/home/user/My%20Song.flac',
+    loopbackUrl
+  );
+  const flacLoopbackHtml = app.sandbox.renderAudioPlayerHTML(
+    { id: 'att-flac-2', duration_seconds: 271, is_voice: false },
+    'local-media://%2Ftmp%2Fsong.flac',
+    'audio/x-flac',
+    'song.flac'
+  );
+  check(
+    'renderAudioPlayerHTML apunta al servidor loopback cuando está disponible',
+    flacLoopbackHtml.includes('src="http://127.0.0.1:43210/deadbeef/media/tmp/song.flac"'),
+    flacLoopbackHtml
+  );
+  app.sandbox.window.__CONDUIT_MEDIA_BASE_URL__ = origBase;
+
   finish();
 })();

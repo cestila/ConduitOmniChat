@@ -6,6 +6,7 @@ mod grpc;
 mod io;
 mod link_preview;
 mod local_media;
+mod local_media_server;
 mod notifications;
 mod opener;
 mod parity;
@@ -128,6 +129,14 @@ fn main() {
                 config.url = WebviewUrl::App("smoke-tauri.html".into());
             }
 
+            app.manage(local_media::MediaGrantState::default());
+            let media_server = local_media_server::start(
+                app.state::<local_media::MediaGrantState>().inner().clone(),
+            );
+            let init_script = dispatcher::initialization_script_with_media_base(
+                media_server.as_ref().map(|server| server.base_url()),
+            );
+
             let window = WebviewWindowBuilder::from_config(app.handle(), &config)?
                 .on_permission_request(|webview, kind| {
                     let origin = webview
@@ -136,7 +145,7 @@ fn main() {
                         .unwrap_or_default();
                     permissions::permission_response_for(&origin, kind)
                 })
-                .initialization_script(dispatcher::initialization_script())
+                .initialization_script(init_script)
                 // R1-003: el handler de permisos no distingue frames (solo ve la
                 // URL top-level); esta guardia se inyecta en todos los frames y
                 // rechaza la captura fuera del frame principal.
@@ -187,7 +196,6 @@ fn main() {
                 })),
             ));
             app.manage(daemon::DaemonState(manager.clone()));
-            app.manage(local_media::MediaGrantState::default());
             app.manage(grpc::EventStreamState::default());
             // T4c: cache de `conduit:fetchLinkPreview` y mapa id→conversación
             // para el click de `conduit:showNotification`.

@@ -2827,6 +2827,33 @@ body.compact-mode .msg-avatar {
   gap: 8px;
 }
 
+.lightbox-zoom-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 8px;
+  margin-right: 4px;
+  border-right: 1px solid var(--border-color);
+}
+
+.lightbox-zoom-controls.hidden {
+  display: none !important;
+}
+
+.lightbox-zoom-label {
+  min-width: 52px;
+  width: auto;
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.lightbox-zoom-controls .icon-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .lightbox-stage {
   position: relative;
   display: flex;
@@ -2887,12 +2914,30 @@ body.compact-mode .msg-avatar {
   width: 100%;
 }
 
+.lightbox-body.is-image {
+  overflow: hidden;
+  min-width: 60vw;
+  min-height: 55vh;
+}
+
 .lightbox-body img {
   max-width: 100%;
   max-height: calc(85vh - 70px);
   object-fit: contain;
   border-radius: 6px;
   user-select: none;
+  transform-origin: center center;
+  transition: transform 0.14s ease-out;
+  cursor: zoom-in;
+}
+
+.lightbox-body img.is-zoomed {
+  cursor: grab;
+}
+
+.lightbox-body img.is-dragging {
+  cursor: grabbing;
+  transition: none;
 }
 
 .lightbox-body video {

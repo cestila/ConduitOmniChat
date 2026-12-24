@@ -250,6 +250,19 @@ pub fn initialization_script() -> String {
     )
 }
 
+/// Variante que también expone `globalThis.__CONDUIT_MEDIA_BASE_URL__` para el
+/// servidor HTTP loopback de media y embeds de YouTube.
+pub fn initialization_script_with_media_base(media_base_url: Option<&str>) -> String {
+    let base_script = initialization_script();
+    match media_base_url {
+        Some(url) if !url.is_empty() => {
+            let encoded = serde_json::to_string(url).unwrap_or_else(|_| "\"\"".to_string());
+            format!("globalThis.__CONDUIT_MEDIA_BASE_URL__ = {encoded};\n{base_script}")
+        }
+        _ => base_script,
+    }
+}
+
 /// Despacha un canal del comando genérico `conduit`.
 pub fn dispatch(window: &WebviewWindow, channel: &str, args: &Value) -> Result<Value, String> {
     match route(channel) {
