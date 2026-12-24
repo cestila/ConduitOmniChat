@@ -850,6 +850,7 @@ func main() {
 	rpcService.SetRegistryClient(registryClient)
 	rpcService.SetManifestStore(manifestStore)
 	rpcService.SetTUIVersion(probeTUIVersion(baseDir))
+	rpcService.SetStickersDir(filepath.Join(dataDir, "stickers"))
 	// El contexto de la petición RPC termina con ella; el plugin debe vivir con el daemon.
 	rpcService.SetPluginLoader(func(_ context.Context, path string) error {
 		return loadPlugin(context.Background(), path)

@@ -267,6 +267,21 @@ func (d *DB) migrate() error {
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 		PRIMARY KEY (message_id, sender_id, emoji)
 	);
+
+	CREATE TABLE IF NOT EXISTS favorite_stickers (
+		id TEXT PRIMARY KEY,
+		name TEXT NOT NULL DEFAULT '',
+		tags TEXT NOT NULL DEFAULT '',
+		file_path TEXT NOT NULL,
+		mime_type TEXT NOT NULL DEFAULT 'image/webp',
+		file_size INTEGER NOT NULL DEFAULT 0,
+		checksum TEXT NOT NULL DEFAULT '',
+		is_animated INTEGER NOT NULL DEFAULT 0,
+		use_count INTEGER NOT NULL DEFAULT 0,
+		last_used_at INTEGER NOT NULL DEFAULT 0,
+		created_at INTEGER NOT NULL DEFAULT 0
+	);
+	CREATE INDEX IF NOT EXISTS idx_favorite_stickers_usage ON favorite_stickers(use_count DESC, last_used_at DESC, created_at DESC);
 	`
 	if _, err := d.conn.Exec(query); err != nil {
 		return err

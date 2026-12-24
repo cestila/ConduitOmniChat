@@ -137,6 +137,182 @@ func (d *DB) GetReactionsByMessageIDs(ctx context.Context, messageIDs []string) 
 	return result, nil
 }
 
+func reactionIsAllDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func reactionDigits(raw string) string {
+	s := strings.TrimSpace(raw)
+	if idx := strings.IndexByte(s, '@'); idx > 0 {
+		s = s[:idx]
+	}
+	if idx := strings.IndexByte(s, ':'); idx > 0 {
+		s = s[:idx]
+	}
+	if len(s) > 1 && (s[0] == 'u' || s[0] == 'U') && reactionIsAllDigits(s[1:]) {
+		return s[1:]
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] >= '0' && s[i] <= '9' {
+			b.WriteByte(s[i])
+		} else if s[i] != '+' && s[i] != '-' && s[i] != ' ' && s[i] != '(' && s[i] != ')' {
+			return ""
+		}
+	}
+	return b.String()
+}
+
+func isRawReactionSenderLabel(label, rawID string) bool {
+	l := strings.TrimSpace(label)
+	if l == "" {
+		return true
+	}
+	if l == strings.TrimSpace(rawID) {
+		return true
+	}
+	if strings.Contains(l, "@lid") || strings.Contains(l, "@s.whatsapp.net") || strings.Contains(l, "@g.us") {
+		return true
+	}
+	if len(l) > 1 && (l[0] == 'u' || l[0] == 'U') && reactionIsAllDigits(l[1:]) {
+		return true
+	}
+	return reactionDigits(l) != "" && len(reactionDigits(l)) >= 7
+}
+
+func reactionSenderCandidates(raw string) (remoteIDs []string, phones []string) {
+	seenID := map[string]bool{}
+	seenPhone := map[string]bool{}
+	addID := func(v string) {
+		v = strings.TrimSpace(v)
+		if v != "" && !seenID[v] {
+			seenID[v] = true
+			remoteIDs = append(remoteIDs, v)
+		}
+	}
+	addPhone := func(v string) {
+		v = strings.TrimSpace(v)
+		if v != "" && !seenPhone[v] {
+			seenPhone[v] = true
+			phones = append(phones, v)
+		}
+	}
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, nil
+	}
+	addID(trimmed)
+	if idx := strings.IndexByte(trimmed, '@'); idx > 0 {
+		user := trimmed[:idx]
+		domainPart := trimmed[idx:]
+		if colon := strings.IndexByte(user, ':'); colon > 0 {
+			user = user[:colon]
+			addID(user + domainPart)
+		}
+		addID(user)
+		if reactionIsAllDigits(user) && len(user) >= 7 {
+			addPhone("+" + user)
+			addID(user + "@s.whatsapp.net")
+		}
+	} else if len(trimmed) > 1 && (trimmed[0] == 'u' || trimmed[0] == 'U') && reactionIsAllDigits(trimmed[1:]) {
+		addID("u" + trimmed[1:])
+		addID(trimmed[1:])
+	} else if d := reactionDigits(trimmed); len(d) >= 7 {
+		addPhone("+" + d)
+		addID(d)
+		addID(d + "@s.whatsapp.net")
+		addID("u" + d)
+	}
+	return remoteIDs, phones
+}
+
+// EnrichReactionSenders reemplaza IDs crudos (JID, LID, sufijo de dispositivo
+// :NN, u<id>, "me"/"YO") en Reaction.Senders por nombres de contacto o
+// participantes del grupo, sin modificar el sender_id guardado en DB.
+func (d *DB) EnrichReactionSenders(ctx context.Context, conversationID, provider string, reactions []domain.Reaction) []domain.Reaction {
+	if len(reactions) == 0 {
+		return reactions
+	}
+	participantNames := map[string]string{}
+	if conversationID != "" {
+		if parts, err := d.ListParticipants(ctx, conversationID); err == nil {
+			for _, p := range parts {
+				name := strings.TrimSpace(p.DisplayName)
+				if isRawReactionSenderLabel(name, p.RemoteID) {
+					continue
+				}
+				ids, _ := reactionSenderCandidates(p.RemoteID)
+				for _, key := range ids {
+					if participantNames[key] == "" {
+						participantNames[key] = name
+					}
+				}
+			}
+		}
+	}
+	resolveOne := func(raw string) string {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			return trimmed
+		}
+		if strings.EqualFold(trimmed, "me") || strings.EqualFold(trimmed, "YO") {
+			return "Tú"
+		}
+		if !isRawReactionSenderLabel(trimmed, trimmed) {
+			return trimmed
+		}
+		remoteIDs, phones := reactionSenderCandidates(trimmed)
+		for _, rid := range remoteIDs {
+			var ch *domain.ContactChannel
+			if provider != "" {
+				ch, _ = d.GetChannelByProviderAndRemoteID(ctx, provider, rid)
+			}
+			if ch == nil {
+				ch, _ = d.FindChannelByRemoteIDAcrossProviders(ctx, rid)
+			}
+			if ch != nil && ch.ContactID != "" {
+				if c, err := d.GetContactByID(ctx, ch.ContactID); err == nil && c != nil {
+					if name := strings.TrimSpace(c.DisplayName); !isRawReactionSenderLabel(name, rid) {
+						return name
+					}
+				}
+			}
+		}
+		for _, phone := range phones {
+			if c, err := d.FindContactByPhone(ctx, phone); err == nil && c != nil {
+				if name := strings.TrimSpace(c.DisplayName); !isRawReactionSenderLabel(name, phone) {
+					return name
+				}
+			}
+		}
+		for _, key := range remoteIDs {
+			if pName := participantNames[key]; pName != "" {
+				return pName
+			}
+		}
+		return trimmed
+	}
+
+	out := make([]domain.Reaction, len(reactions))
+	for i, r := range reactions {
+		enriched := make([]string, 0, len(r.Senders))
+		for _, s := range r.Senders {
+			enriched = append(enriched, resolveOne(s))
+		}
+		r.Senders = enriched
+		out[i] = r
+	}
+	return out
+}
+
 // FindMessageByID busca un mensaje por su identificador local primario.
 func (d *DB) FindMessageByID(ctx context.Context, id string) (*domain.Message, error) {
 	query := `

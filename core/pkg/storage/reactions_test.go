@@ -165,3 +165,48 @@ func TestGetMessagesIncludesRepliesAndReactions(t *testing.T) {
 		t.Errorf("reacción esperada 🔥, obtenida %s", replyMsg.Reactions[0].Emoji)
 	}
 }
+
+func TestEnrichReactionSenders(t *testing.T) {
+	ctx := context.Background()
+	db, err := NewDB(":memory:")
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer db.Close()
+
+	_, err = db.conn.ExecContext(ctx, `
+		INSERT INTO contacts (id, display_name, phone, email)
+		VALUES ('c-ana', 'Ana Gómez', '+5491133507971', '');
+	`)
+	if err != nil {
+		t.Fatalf("insert contact: %v", err)
+	}
+	_, err = db.conn.ExecContext(ctx, `
+		INSERT INTO contact_channels (id, contact_id, provider, account_id, remote_id, handle)
+		VALUES ('cc-ana', 'c-ana', 'whatsapp', 'acc-1', '5491133507971@s.whatsapp.net', 'Ana Gómez');
+	`)
+	if err != nil {
+		t.Fatalf("insert contact_channel: %v", err)
+	}
+
+	reactions := []domain.Reaction{
+		{
+			Emoji:      "👍",
+			Count:      3,
+			Senders:    []string{"me", "5491133507971:83@s.whatsapp.net", "unknown@s.whatsapp.net"},
+			IncludesMe: true,
+		},
+	}
+	enriched := db.EnrichReactionSenders(ctx, "", "whatsapp", reactions)
+
+	got := enriched[0].Senders
+	if got[0] != "Tú" {
+		t.Fatalf("esperaba 'Tú' para 'me', got %q", got[0])
+	}
+	if got[1] != "Ana Gómez" {
+		t.Fatalf("esperaba 'Ana Gómez' para JID con dispositivo, got %q", got[1])
+	}
+	if got[2] != "unknown@s.whatsapp.net" {
+		t.Fatalf("esperaba fallback sin cambios para ID desconocido, got %q", got[2])
+	}
+}

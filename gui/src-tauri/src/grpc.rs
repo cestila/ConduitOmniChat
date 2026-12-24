@@ -678,10 +678,12 @@ fn grant_attachment_paths_in_value(grants: &crate::local_media::MediaGrantState,
             }
         }
         Value::Object(map) => {
-            if let Some(local_path) = map.get("local_path").and_then(Value::as_str) {
-                let trimmed = local_path.trim();
-                if !trimmed.is_empty() {
-                    let _ = grants.grant(std::path::Path::new(trimmed));
+            for path_key in ["local_path", "file_path"] {
+                if let Some(p) = map.get(path_key).and_then(Value::as_str) {
+                    let trimmed = p.trim();
+                    if !trimmed.is_empty() {
+                        let _ = grants.grant(std::path::Path::new(trimmed));
+                    }
                 }
             }
             for key in [
@@ -692,6 +694,8 @@ fn grant_attachment_paths_in_value(grants: &crate::local_media::MediaGrantState,
                 "message_updated",
                 "message_sent",
                 "attachment",
+                "stickers",
+                "sticker",
             ] {
                 if let Some(child) = map.get(key) {
                     grant_attachment_paths_in_value(grants, child);
@@ -719,6 +723,9 @@ fn channel_returns_attachments(channel: &str) -> bool {
             | "conduit:getPinnedMessages"
             | "conduit:editMessage"
             | "conduit:getPostComments"
+            | "conduit:listFavoriteStickers"
+            | "conduit:saveFavoriteSticker"
+            | "conduit:recordFavoriteStickerUse"
     )
 }
 
@@ -1714,6 +1721,62 @@ async fn call_channel(channel: &str, args: &Value, app_version: &str) -> Result<
             let response: proto::SendEventRsvpResponse =
                 unary("/conduit.v1.ConduitService/SendEventRsvp", request).await?;
             message_to_json("conduit.v1.SendEventRsvpResponse", &response)
+        }
+        "conduit:listFavoriteStickers" => {
+            let request = proto::ListFavoriteStickersRequest {
+                query: arg_string(args, 0),
+            };
+            match unary::<_, proto::ListFavoriteStickersResponse>(
+                "/conduit.v1.ConduitService/ListFavoriteStickers",
+                request,
+            )
+            .await
+            {
+                Ok(response) => {
+                    message_list_to_json("conduit.v1.FavoriteSticker", &response.stickers)
+                }
+                Err(err) => fallback_empty_list("listFavoriteStickers", &err),
+            }
+        }
+        "conduit:saveFavoriteSticker" => {
+            let request = proto::SaveFavoriteStickerRequest {
+                source_path: arg_string(args, 0),
+                name: arg_string(args, 1),
+                tags: arg_string(args, 2),
+                mime_type: arg_string(args, 3),
+                is_animated: arg_bool(args, 4, false),
+            };
+            let response: proto::SaveFavoriteStickerResponse = unary(
+                "/conduit.v1.ConduitService/SaveFavoriteSticker",
+                request,
+            )
+            .await
+            .map_err(|err| logged_error("saveFavoriteSticker", &err))?;
+            optional_message_to_json("conduit.v1.FavoriteSticker", &response.sticker)
+        }
+        "conduit:deleteFavoriteSticker" => {
+            let request = proto::DeleteFavoriteStickerRequest {
+                id: arg_string(args, 0),
+            };
+            let response: proto::DeleteFavoriteStickerResponse = unary(
+                "/conduit.v1.ConduitService/DeleteFavoriteSticker",
+                request,
+            )
+            .await
+            .map_err(|err| logged_error("deleteFavoriteSticker", &err))?;
+            message_to_json("conduit.v1.DeleteFavoriteStickerResponse", &response)
+        }
+        "conduit:recordFavoriteStickerUse" => {
+            let request = proto::RecordFavoriteStickerUseRequest {
+                id: arg_string(args, 0),
+            };
+            let response: proto::RecordFavoriteStickerUseResponse = unary(
+                "/conduit.v1.ConduitService/RecordFavoriteStickerUse",
+                request,
+            )
+            .await
+            .map_err(|err| logged_error("recordFavoriteStickerUse", &err))?;
+            optional_message_to_json("conduit.v1.FavoriteSticker", &response.sticker)
         }
         other => Err(crate::dispatcher::unimplemented_message(other)),
     }

@@ -374,6 +374,22 @@
     "sendEventRsvp": {
       "channel": "conduit:sendEventRsvp",
       "arity": 3
+    },
+    "listFavoriteStickers": {
+      "channel": "conduit:listFavoriteStickers",
+      "arity": 1
+    },
+    "saveFavoriteSticker": {
+      "channel": "conduit:saveFavoriteSticker",
+      "arity": 5
+    },
+    "deleteFavoriteSticker": {
+      "channel": "conduit:deleteFavoriteSticker",
+      "arity": 1
+    },
+    "recordFavoriteStickerUse": {
+      "channel": "conduit:recordFavoriteStickerUse",
+      "arity": 1
     }
   },
   "events": {
@@ -484,6 +500,10 @@
     "conduit:updateOwnProfile": "t4-io",
     "conduit:submitAuthStep": "t4-io",
     "conduit:listStatuses": "t4-io",
-    "conduit:sendEventRsvp": "t4-io"
+    "conduit:sendEventRsvp": "t4-io",
+    "conduit:listFavoriteStickers": "t4-io",
+    "conduit:saveFavoriteSticker": "t4-io",
+    "conduit:deleteFavoriteSticker": "t4-io",
+    "conduit:recordFavoriteStickerUse": "t4-io"
   }
 }

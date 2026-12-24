@@ -186,6 +186,7 @@ type Server struct {
 	registry      *pluginmgr.RegistryClient
 	manifestStore *pluginmgr.ManifestStore
 	tuiVersion    string
+	stickersDir   string
 }
 
 // PluginInstaller descarga e instala plugins (lo implementa plugininstall.Installer).
@@ -223,6 +224,9 @@ func (s *Server) SetManifestStore(m *pluginmgr.ManifestStore) { s.manifestStore 
 
 // SetTUIVersion establece la versión detectada de conduit-tui para GetStatus.
 func (s *Server) SetTUIVersion(v string) { s.tuiVersion = strings.TrimSpace(v) }
+
+// SetStickersDir establece el directorio persistente donde se guardan los stickers favoritos.
+func (s *Server) SetStickersDir(dir string) { s.stickersDir = strings.TrimSpace(dir) }
 
 // NewServer inicializa una nueva instancia del servidor gRPC.
 func NewServer(db *storage.DB, bus *eventbus.Bus, graph *identity.Graph, plugins *pluginmgr.Manager) *Server {
@@ -1666,18 +1670,23 @@ func (s *Server) SendReaction(ctx context.Context, req *conduitv1.SendReactionRe
 		}
 	}
 
-	// Recargar reacciones actualizadas del mensaje
+	// Despachar al plugin correspondiente si está activo
+	channel, _ := s.db.GetChannelByID(ctx, msg.ChannelID)
+	provider := ""
+	if channel != nil {
+		provider = string(channel.Provider)
+	}
+
+	// Recargar reacciones actualizadas del mensaje y resolver nombres de contacto
 	reactionsMap, _ := s.db.GetReactionsByMessageIDs(ctx, []string{msg.ID})
-	currentReactions := reactionsMap[msg.ID]
+	currentReactions := s.db.EnrichReactionSenders(ctx, msg.ConversationID, provider, reactionsMap[msg.ID])
 	msg.Reactions = currentReactions
 
 	// Notificar a los clientes conectados
 	s.bus.Publish(eventbus.EventMessageUpdated, msg)
 
-	// Despachar al plugin correspondiente si está activo
-	channel, _ := s.db.GetChannelByID(ctx, msg.ChannelID)
 	if channel != nil && s.plugins != nil {
-		pluginName := string(channel.Provider)
+		pluginName := provider
 		if inst, ok := s.plugins.GetInstance(pluginName); ok {
 			accountID := channel.AccountID
 			remoteChatID := channel.RemoteID

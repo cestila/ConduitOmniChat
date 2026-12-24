@@ -18707,6 +18707,506 @@ func (x *PluginListStatusesResponse) GetErrorMessage() string {
 	return ""
 }
 
+type FavoriteSticker struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Id             string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name           string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Tags           string                 `protobuf:"bytes,3,opt,name=tags,proto3" json:"tags,omitempty"`
+	FilePath       string                 `protobuf:"bytes,4,opt,name=file_path,json=filePath,proto3" json:"file_path,omitempty"`
+	MimeType       string                 `protobuf:"bytes,5,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
+	FileSize       int64                  `protobuf:"varint,6,opt,name=file_size,json=fileSize,proto3" json:"file_size,omitempty"`
+	IsAnimated     bool                   `protobuf:"varint,7,opt,name=is_animated,json=isAnimated,proto3" json:"is_animated,omitempty"`
+	UseCount       int32                  `protobuf:"varint,8,opt,name=use_count,json=useCount,proto3" json:"use_count,omitempty"`
+	LastUsedAtUnix int64                  `protobuf:"varint,9,opt,name=last_used_at_unix,json=lastUsedAtUnix,proto3" json:"last_used_at_unix,omitempty"`
+	CreatedAtUnix  int64                  `protobuf:"varint,10,opt,name=created_at_unix,json=createdAtUnix,proto3" json:"created_at_unix,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *FavoriteSticker) Reset() {
+	*x = FavoriteSticker{}
+	mi := &file_conduit_proto_msgTypes[270]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FavoriteSticker) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FavoriteSticker) ProtoMessage() {}
+
+func (x *FavoriteSticker) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[270]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FavoriteSticker.ProtoReflect.Descriptor instead.
+func (*FavoriteSticker) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{270}
+}
+
+func (x *FavoriteSticker) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *FavoriteSticker) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *FavoriteSticker) GetTags() string {
+	if x != nil {
+		return x.Tags
+	}
+	return ""
+}
+
+func (x *FavoriteSticker) GetFilePath() string {
+	if x != nil {
+		return x.FilePath
+	}
+	return ""
+}
+
+func (x *FavoriteSticker) GetMimeType() string {
+	if x != nil {
+		return x.MimeType
+	}
+	return ""
+}
+
+func (x *FavoriteSticker) GetFileSize() int64 {
+	if x != nil {
+		return x.FileSize
+	}
+	return 0
+}
+
+func (x *FavoriteSticker) GetIsAnimated() bool {
+	if x != nil {
+		return x.IsAnimated
+	}
+	return false
+}
+
+func (x *FavoriteSticker) GetUseCount() int32 {
+	if x != nil {
+		return x.UseCount
+	}
+	return 0
+}
+
+func (x *FavoriteSticker) GetLastUsedAtUnix() int64 {
+	if x != nil {
+		return x.LastUsedAtUnix
+	}
+	return 0
+}
+
+func (x *FavoriteSticker) GetCreatedAtUnix() int64 {
+	if x != nil {
+		return x.CreatedAtUnix
+	}
+	return 0
+}
+
+type ListFavoriteStickersRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Query         string                 `protobuf:"bytes,1,opt,name=query,proto3" json:"query,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListFavoriteStickersRequest) Reset() {
+	*x = ListFavoriteStickersRequest{}
+	mi := &file_conduit_proto_msgTypes[271]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListFavoriteStickersRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListFavoriteStickersRequest) ProtoMessage() {}
+
+func (x *ListFavoriteStickersRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[271]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListFavoriteStickersRequest.ProtoReflect.Descriptor instead.
+func (*ListFavoriteStickersRequest) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{271}
+}
+
+func (x *ListFavoriteStickersRequest) GetQuery() string {
+	if x != nil {
+		return x.Query
+	}
+	return ""
+}
+
+type ListFavoriteStickersResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Stickers      []*FavoriteSticker     `protobuf:"bytes,1,rep,name=stickers,proto3" json:"stickers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListFavoriteStickersResponse) Reset() {
+	*x = ListFavoriteStickersResponse{}
+	mi := &file_conduit_proto_msgTypes[272]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListFavoriteStickersResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListFavoriteStickersResponse) ProtoMessage() {}
+
+func (x *ListFavoriteStickersResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[272]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListFavoriteStickersResponse.ProtoReflect.Descriptor instead.
+func (*ListFavoriteStickersResponse) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{272}
+}
+
+func (x *ListFavoriteStickersResponse) GetStickers() []*FavoriteSticker {
+	if x != nil {
+		return x.Stickers
+	}
+	return nil
+}
+
+type SaveFavoriteStickerRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SourcePath    string                 `protobuf:"bytes,1,opt,name=source_path,json=sourcePath,proto3" json:"source_path,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Tags          string                 `protobuf:"bytes,3,opt,name=tags,proto3" json:"tags,omitempty"`
+	MimeType      string                 `protobuf:"bytes,4,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
+	IsAnimated    bool                   `protobuf:"varint,5,opt,name=is_animated,json=isAnimated,proto3" json:"is_animated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SaveFavoriteStickerRequest) Reset() {
+	*x = SaveFavoriteStickerRequest{}
+	mi := &file_conduit_proto_msgTypes[273]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SaveFavoriteStickerRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SaveFavoriteStickerRequest) ProtoMessage() {}
+
+func (x *SaveFavoriteStickerRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[273]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SaveFavoriteStickerRequest.ProtoReflect.Descriptor instead.
+func (*SaveFavoriteStickerRequest) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{273}
+}
+
+func (x *SaveFavoriteStickerRequest) GetSourcePath() string {
+	if x != nil {
+		return x.SourcePath
+	}
+	return ""
+}
+
+func (x *SaveFavoriteStickerRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *SaveFavoriteStickerRequest) GetTags() string {
+	if x != nil {
+		return x.Tags
+	}
+	return ""
+}
+
+func (x *SaveFavoriteStickerRequest) GetMimeType() string {
+	if x != nil {
+		return x.MimeType
+	}
+	return ""
+}
+
+func (x *SaveFavoriteStickerRequest) GetIsAnimated() bool {
+	if x != nil {
+		return x.IsAnimated
+	}
+	return false
+}
+
+type SaveFavoriteStickerResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Sticker       *FavoriteSticker       `protobuf:"bytes,1,opt,name=sticker,proto3" json:"sticker,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SaveFavoriteStickerResponse) Reset() {
+	*x = SaveFavoriteStickerResponse{}
+	mi := &file_conduit_proto_msgTypes[274]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SaveFavoriteStickerResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SaveFavoriteStickerResponse) ProtoMessage() {}
+
+func (x *SaveFavoriteStickerResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[274]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SaveFavoriteStickerResponse.ProtoReflect.Descriptor instead.
+func (*SaveFavoriteStickerResponse) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{274}
+}
+
+func (x *SaveFavoriteStickerResponse) GetSticker() *FavoriteSticker {
+	if x != nil {
+		return x.Sticker
+	}
+	return nil
+}
+
+type DeleteFavoriteStickerRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteFavoriteStickerRequest) Reset() {
+	*x = DeleteFavoriteStickerRequest{}
+	mi := &file_conduit_proto_msgTypes[275]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteFavoriteStickerRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteFavoriteStickerRequest) ProtoMessage() {}
+
+func (x *DeleteFavoriteStickerRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[275]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteFavoriteStickerRequest.ProtoReflect.Descriptor instead.
+func (*DeleteFavoriteStickerRequest) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{275}
+}
+
+func (x *DeleteFavoriteStickerRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type DeleteFavoriteStickerResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Success       bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteFavoriteStickerResponse) Reset() {
+	*x = DeleteFavoriteStickerResponse{}
+	mi := &file_conduit_proto_msgTypes[276]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteFavoriteStickerResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteFavoriteStickerResponse) ProtoMessage() {}
+
+func (x *DeleteFavoriteStickerResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[276]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteFavoriteStickerResponse.ProtoReflect.Descriptor instead.
+func (*DeleteFavoriteStickerResponse) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{276}
+}
+
+func (x *DeleteFavoriteStickerResponse) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
+type RecordFavoriteStickerUseRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordFavoriteStickerUseRequest) Reset() {
+	*x = RecordFavoriteStickerUseRequest{}
+	mi := &file_conduit_proto_msgTypes[277]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordFavoriteStickerUseRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordFavoriteStickerUseRequest) ProtoMessage() {}
+
+func (x *RecordFavoriteStickerUseRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[277]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordFavoriteStickerUseRequest.ProtoReflect.Descriptor instead.
+func (*RecordFavoriteStickerUseRequest) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{277}
+}
+
+func (x *RecordFavoriteStickerUseRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type RecordFavoriteStickerUseResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Sticker       *FavoriteSticker       `protobuf:"bytes,1,opt,name=sticker,proto3" json:"sticker,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordFavoriteStickerUseResponse) Reset() {
+	*x = RecordFavoriteStickerUseResponse{}
+	mi := &file_conduit_proto_msgTypes[278]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordFavoriteStickerUseResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordFavoriteStickerUseResponse) ProtoMessage() {}
+
+func (x *RecordFavoriteStickerUseResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_conduit_proto_msgTypes[278]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordFavoriteStickerUseResponse.ProtoReflect.Descriptor instead.
+func (*RecordFavoriteStickerUseResponse) Descriptor() ([]byte, []int) {
+	return file_conduit_proto_rawDescGZIP(), []int{278}
+}
+
+func (x *RecordFavoriteStickerUseResponse) GetSticker() *FavoriteSticker {
+	if x != nil {
+		return x.Sticker
+	}
+	return nil
+}
+
 var File_conduit_proto protoreflect.FileDescriptor
 
 const file_conduit_proto_rawDesc = "" +
@@ -20250,7 +20750,42 @@ const file_conduit_proto_rawDesc = "" +
 	"account_id\x18\x01 \x01(\tR\taccountId\"w\n" +
 	"\x1aPluginListStatusesResponse\x124\n" +
 	"\bstatuses\x18\x01 \x03(\v2\x18.conduit.v1.StatusUpdateR\bstatuses\x12#\n" +
-	"\rerror_message\x18\x02 \x01(\tR\ferrorMessage*\xc1\x01\n" +
+	"\rerror_message\x18\x02 \x01(\tR\ferrorMessage\"\xb1\x02\n" +
+	"\x0fFavoriteSticker\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
+	"\x04tags\x18\x03 \x01(\tR\x04tags\x12\x1b\n" +
+	"\tfile_path\x18\x04 \x01(\tR\bfilePath\x12\x1b\n" +
+	"\tmime_type\x18\x05 \x01(\tR\bmimeType\x12\x1b\n" +
+	"\tfile_size\x18\x06 \x01(\x03R\bfileSize\x12\x1f\n" +
+	"\vis_animated\x18\a \x01(\bR\n" +
+	"isAnimated\x12\x1b\n" +
+	"\tuse_count\x18\b \x01(\x05R\buseCount\x12)\n" +
+	"\x11last_used_at_unix\x18\t \x01(\x03R\x0elastUsedAtUnix\x12&\n" +
+	"\x0fcreated_at_unix\x18\n" +
+	" \x01(\x03R\rcreatedAtUnix\"3\n" +
+	"\x1bListFavoriteStickersRequest\x12\x14\n" +
+	"\x05query\x18\x01 \x01(\tR\x05query\"W\n" +
+	"\x1cListFavoriteStickersResponse\x127\n" +
+	"\bstickers\x18\x01 \x03(\v2\x1b.conduit.v1.FavoriteStickerR\bstickers\"\xa3\x01\n" +
+	"\x1aSaveFavoriteStickerRequest\x12\x1f\n" +
+	"\vsource_path\x18\x01 \x01(\tR\n" +
+	"sourcePath\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
+	"\x04tags\x18\x03 \x01(\tR\x04tags\x12\x1b\n" +
+	"\tmime_type\x18\x04 \x01(\tR\bmimeType\x12\x1f\n" +
+	"\vis_animated\x18\x05 \x01(\bR\n" +
+	"isAnimated\"T\n" +
+	"\x1bSaveFavoriteStickerResponse\x125\n" +
+	"\asticker\x18\x01 \x01(\v2\x1b.conduit.v1.FavoriteStickerR\asticker\".\n" +
+	"\x1cDeleteFavoriteStickerRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"9\n" +
+	"\x1dDeleteFavoriteStickerResponse\x12\x18\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\"1\n" +
+	"\x1fRecordFavoriteStickerUseRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"Y\n" +
+	" RecordFavoriteStickerUseResponse\x125\n" +
+	"\asticker\x18\x01 \x01(\v2\x1b.conduit.v1.FavoriteStickerR\asticker*\xc1\x01\n" +
 	"\x13CredentialFieldKind\x12%\n" +
 	"!CREDENTIAL_FIELD_KIND_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aCREDENTIAL_FIELD_KIND_TEXT\x10\x01\x12 \n" +
@@ -20275,7 +20810,7 @@ const file_conduit_proto_rawDesc = "" +
 	"\x15GROUP_ADMIN_OP_REMOVE\x10\x02\x12\x1a\n" +
 	"\x16GROUP_ADMIN_OP_PROMOTE\x10\x03\x12\x19\n" +
 	"\x15GROUP_ADMIN_OP_DEMOTE\x10\x04\x12\x18\n" +
-	"\x14GROUP_ADMIN_OP_LEAVE\x10\x052\xf12\n" +
+	"\x14GROUP_ADMIN_OP_LEAVE\x10\x052\xa96\n" +
 	"\x0eConduitService\x12N\n" +
 	"\vSendMessage\x12\x1e.conduit.v1.SendMessageRequest\x1a\x1f.conduit.v1.SendMessageResponse\x12L\n" +
 	"\fStreamEvents\x12\x1f.conduit.v1.StreamEventsRequest\x1a\x19.conduit.v1.EventEnvelope0\x01\x12`\n" +
@@ -20354,7 +20889,11 @@ const file_conduit_proto_rawDesc = "" +
 	"\x10UpdateOwnProfile\x12#.conduit.v1.UpdateOwnProfileRequest\x1a$.conduit.v1.UpdateOwnProfileResponse\x12W\n" +
 	"\x0eSubmitAuthStep\x12!.conduit.v1.SubmitAuthStepRequest\x1a\".conduit.v1.SubmitAuthStepResponse\x12Q\n" +
 	"\fListStatuses\x12\x1f.conduit.v1.ListStatusesRequest\x1a .conduit.v1.ListStatusesResponse\x12T\n" +
-	"\rSendEventRsvp\x12 .conduit.v1.SendEventRsvpRequest\x1a!.conduit.v1.SendEventRsvpResponse2\x85\x1e\n" +
+	"\rSendEventRsvp\x12 .conduit.v1.SendEventRsvpRequest\x1a!.conduit.v1.SendEventRsvpResponse\x12i\n" +
+	"\x14ListFavoriteStickers\x12'.conduit.v1.ListFavoriteStickersRequest\x1a(.conduit.v1.ListFavoriteStickersResponse\x12f\n" +
+	"\x13SaveFavoriteSticker\x12&.conduit.v1.SaveFavoriteStickerRequest\x1a'.conduit.v1.SaveFavoriteStickerResponse\x12l\n" +
+	"\x15DeleteFavoriteSticker\x12(.conduit.v1.DeleteFavoriteStickerRequest\x1a).conduit.v1.DeleteFavoriteStickerResponse\x12u\n" +
+	"\x18RecordFavoriteStickerUse\x12+.conduit.v1.RecordFavoriteStickerUseRequest\x1a,.conduit.v1.RecordFavoriteStickerUseResponse2\x85\x1e\n" +
 	"\rPluginService\x12B\n" +
 	"\aConnect\x12\x1a.conduit.v1.ConnectRequest\x1a\x1b.conduit.v1.ConnectResponse\x12K\n" +
 	"\n" +
@@ -20415,7 +20954,7 @@ func file_conduit_proto_rawDescGZIP() []byte {
 }
 
 var file_conduit_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_conduit_proto_msgTypes = make([]protoimpl.MessageInfo, 272)
+var file_conduit_proto_msgTypes = make([]protoimpl.MessageInfo, 281)
 var file_conduit_proto_goTypes = []any{
 	(CredentialFieldKind)(0),                 // 0: conduit.v1.CredentialFieldKind
 	(LoginFlow)(0),                           // 1: conduit.v1.LoginFlow
@@ -20691,8 +21230,17 @@ var file_conduit_proto_goTypes = []any{
 	(*ListStatusesResponse)(nil),             // 271: conduit.v1.ListStatusesResponse
 	(*PluginListStatusesRequest)(nil),        // 272: conduit.v1.PluginListStatusesRequest
 	(*PluginListStatusesResponse)(nil),       // 273: conduit.v1.PluginListStatusesResponse
-	nil,                                      // 274: conduit.v1.GetStatusResponse.ChannelStatusesEntry
-	nil,                                      // 275: conduit.v1.ProviderCredentials.ValuesEntry
+	(*FavoriteSticker)(nil),                  // 274: conduit.v1.FavoriteSticker
+	(*ListFavoriteStickersRequest)(nil),      // 275: conduit.v1.ListFavoriteStickersRequest
+	(*ListFavoriteStickersResponse)(nil),     // 276: conduit.v1.ListFavoriteStickersResponse
+	(*SaveFavoriteStickerRequest)(nil),       // 277: conduit.v1.SaveFavoriteStickerRequest
+	(*SaveFavoriteStickerResponse)(nil),      // 278: conduit.v1.SaveFavoriteStickerResponse
+	(*DeleteFavoriteStickerRequest)(nil),     // 279: conduit.v1.DeleteFavoriteStickerRequest
+	(*DeleteFavoriteStickerResponse)(nil),    // 280: conduit.v1.DeleteFavoriteStickerResponse
+	(*RecordFavoriteStickerUseRequest)(nil),  // 281: conduit.v1.RecordFavoriteStickerUseRequest
+	(*RecordFavoriteStickerUseResponse)(nil), // 282: conduit.v1.RecordFavoriteStickerUseResponse
+	nil,                                      // 283: conduit.v1.GetStatusResponse.ChannelStatusesEntry
+	nil,                                      // 284: conduit.v1.ProviderCredentials.ValuesEntry
 }
 var file_conduit_proto_depIdxs = []int32{
 	0,   // 0: conduit.v1.CredentialField.kind:type_name -> conduit.v1.CredentialFieldKind
@@ -20739,8 +21287,8 @@ var file_conduit_proto_depIdxs = []int32{
 	7,   // 41: conduit.v1.FindContactsByIdentityResponse.contacts:type_name -> conduit.v1.ProtoContact
 	54,  // 42: conduit.v1.PluginSyncContactsResponse.contacts:type_name -> conduit.v1.PluginContact
 	9,   // 43: conduit.v1.StartChatResponse.conversation:type_name -> conduit.v1.ProtoConversation
-	274, // 44: conduit.v1.GetStatusResponse.channel_statuses:type_name -> conduit.v1.GetStatusResponse.ChannelStatusesEntry
-	275, // 45: conduit.v1.ProviderCredentials.values:type_name -> conduit.v1.ProviderCredentials.ValuesEntry
+	283, // 44: conduit.v1.GetStatusResponse.channel_statuses:type_name -> conduit.v1.GetStatusResponse.ChannelStatusesEntry
+	284, // 45: conduit.v1.ProviderCredentials.values:type_name -> conduit.v1.ProviderCredentials.ValuesEntry
 	60,  // 46: conduit.v1.ConnectRequest.credentials:type_name -> conduit.v1.ProviderCredentials
 	20,  // 47: conduit.v1.OutgoingMessageRequest.attachments:type_name -> conduit.v1.OutgoingAttachment
 	16,  // 48: conduit.v1.OutgoingMessageRequest.location:type_name -> conduit.v1.ProtoLocation
@@ -20813,239 +21361,250 @@ var file_conduit_proto_depIdxs = []int32{
 	247, // 115: conduit.v1.ListScheduledMessagesResponse.messages:type_name -> conduit.v1.ScheduledMessage
 	269, // 116: conduit.v1.ListStatusesResponse.statuses:type_name -> conduit.v1.StatusUpdate
 	269, // 117: conduit.v1.PluginListStatusesResponse.statuses:type_name -> conduit.v1.StatusUpdate
-	21,  // 118: conduit.v1.ConduitService.SendMessage:input_type -> conduit.v1.SendMessageRequest
-	23,  // 119: conduit.v1.ConduitService.StreamEvents:input_type -> conduit.v1.StreamEventsRequest
-	34,  // 120: conduit.v1.ConduitService.ListConversations:input_type -> conduit.v1.ListConversationsRequest
-	168, // 121: conduit.v1.ConduitService.GetConversationDetails:input_type -> conduit.v1.GetConversationDetailsRequest
-	36,  // 122: conduit.v1.ConduitService.GetMessages:input_type -> conduit.v1.GetMessagesRequest
-	38,  // 123: conduit.v1.ConduitService.GetPinnedMessages:input_type -> conduit.v1.GetPinnedMessagesRequest
-	40,  // 124: conduit.v1.ConduitService.SearchMessages:input_type -> conduit.v1.SearchMessagesRequest
-	42,  // 125: conduit.v1.ConduitService.ListContacts:input_type -> conduit.v1.ListContactsRequest
-	44,  // 126: conduit.v1.ConduitService.MergeContacts:input_type -> conduit.v1.MergeContactsRequest
-	46,  // 127: conduit.v1.ConduitService.SplitChannel:input_type -> conduit.v1.SplitChannelRequest
-	52,  // 128: conduit.v1.ConduitService.SyncContacts:input_type -> conduit.v1.SyncContactsRequest
-	56,  // 129: conduit.v1.ConduitService.StartChat:input_type -> conduit.v1.StartChatRequest
-	30,  // 130: conduit.v1.ConduitService.RenameContact:input_type -> conduit.v1.RenameContactRequest
-	48,  // 131: conduit.v1.ConduitService.SetContactIdentity:input_type -> conduit.v1.SetContactIdentityRequest
-	50,  // 132: conduit.v1.ConduitService.FindContactsByIdentity:input_type -> conduit.v1.FindContactsByIdentityRequest
-	72,  // 133: conduit.v1.ConduitService.ListAccounts:input_type -> conduit.v1.ListAccountsRequest
-	74,  // 134: conduit.v1.ConduitService.AddAccount:input_type -> conduit.v1.AddAccountRequest
-	76,  // 135: conduit.v1.ConduitService.RemoveAccount:input_type -> conduit.v1.RemoveAccountRequest
-	78,  // 136: conduit.v1.ConduitService.ConnectAccount:input_type -> conduit.v1.ConnectAccountRequest
-	80,  // 137: conduit.v1.ConduitService.DisconnectAccount:input_type -> conduit.v1.DisconnectAccountRequest
-	83,  // 138: conduit.v1.ConduitService.ListPlugins:input_type -> conduit.v1.ListPluginsRequest
-	85,  // 139: conduit.v1.ConduitService.InstallPlugin:input_type -> conduit.v1.InstallPluginRequest
-	87,  // 140: conduit.v1.ConduitService.TogglePlugin:input_type -> conduit.v1.TogglePluginRequest
-	89,  // 141: conduit.v1.ConduitService.UninstallPlugin:input_type -> conduit.v1.UninstallPluginRequest
-	91,  // 142: conduit.v1.ConduitService.UpdatePlugin:input_type -> conduit.v1.UpdatePluginRequest
-	94,  // 143: conduit.v1.ConduitService.CheckUpdates:input_type -> conduit.v1.CheckUpdatesRequest
-	96,  // 144: conduit.v1.ConduitService.MarkPluginsSeen:input_type -> conduit.v1.MarkPluginsSeenRequest
-	99,  // 145: conduit.v1.ConduitService.GetSettings:input_type -> conduit.v1.GetSettingsRequest
-	101, // 146: conduit.v1.ConduitService.UpdateSettings:input_type -> conduit.v1.UpdateSettingsRequest
-	58,  // 147: conduit.v1.ConduitService.GetStatus:input_type -> conduit.v1.GetStatusRequest
-	103, // 148: conduit.v1.ConduitService.SendReaction:input_type -> conduit.v1.SendReactionRequest
-	107, // 149: conduit.v1.ConduitService.SendVote:input_type -> conduit.v1.SendVoteRequest
-	111, // 150: conduit.v1.ConduitService.SendPoll:input_type -> conduit.v1.SendPollRequest
-	113, // 151: conduit.v1.ConduitService.ClosePoll:input_type -> conduit.v1.ClosePollRequest
-	115, // 152: conduit.v1.ConduitService.GetPollVoters:input_type -> conduit.v1.GetPollVotersRequest
-	124, // 153: conduit.v1.ConduitService.ClickButton:input_type -> conduit.v1.ClickButtonRequest
-	128, // 154: conduit.v1.ConduitService.EditMessage:input_type -> conduit.v1.EditMessageRequest
-	130, // 155: conduit.v1.ConduitService.DeleteMessage:input_type -> conduit.v1.DeleteMessageRequest
-	132, // 156: conduit.v1.ConduitService.PinMessage:input_type -> conduit.v1.PinMessageRequest
-	140, // 157: conduit.v1.ConduitService.MarkConversationRead:input_type -> conduit.v1.MarkConversationReadRequest
-	144, // 158: conduit.v1.ConduitService.DownloadAttachment:input_type -> conduit.v1.DownloadAttachmentRequest
-	178, // 159: conduit.v1.ConduitService.AddGroupMember:input_type -> conduit.v1.AddGroupMemberRequest
-	179, // 160: conduit.v1.ConduitService.RemoveGroupMember:input_type -> conduit.v1.RemoveGroupMemberRequest
-	180, // 161: conduit.v1.ConduitService.SetGroupMemberRole:input_type -> conduit.v1.SetGroupMemberRoleRequest
-	181, // 162: conduit.v1.ConduitService.LeaveGroup:input_type -> conduit.v1.LeaveGroupRequest
-	183, // 163: conduit.v1.ConduitService.SearchDirectory:input_type -> conduit.v1.SearchDirectoryRequest
-	148, // 164: conduit.v1.ConduitService.ForwardMessage:input_type -> conduit.v1.ForwardMessageRequest
-	152, // 165: conduit.v1.ConduitService.SendChatAction:input_type -> conduit.v1.SendChatActionRequest
-	156, // 166: conduit.v1.ConduitService.SaveDraft:input_type -> conduit.v1.SaveDraftRequest
-	158, // 167: conduit.v1.ConduitService.ClearDraft:input_type -> conduit.v1.ClearDraftRequest
-	160, // 168: conduit.v1.ConduitService.ListDrafts:input_type -> conduit.v1.ListDraftsRequest
-	185, // 169: conduit.v1.ConduitService.UpdateConversationState:input_type -> conduit.v1.UpdateConversationStateRequest
-	187, // 170: conduit.v1.ConduitService.DeleteConversation:input_type -> conduit.v1.DeleteConversationRequest
-	189, // 171: conduit.v1.ConduitService.ClearConversation:input_type -> conduit.v1.ClearConversationRequest
-	192, // 172: conduit.v1.ConduitService.ListFolders:input_type -> conduit.v1.ListFoldersRequest
-	194, // 173: conduit.v1.ConduitService.UpdateFolder:input_type -> conduit.v1.UpdateFolderRequest
-	196, // 174: conduit.v1.ConduitService.DeleteFolder:input_type -> conduit.v1.DeleteFolderRequest
-	206, // 175: conduit.v1.ConduitService.CreateGroup:input_type -> conduit.v1.CreateGroupRequest
-	208, // 176: conduit.v1.ConduitService.UpdateGroupInfo:input_type -> conduit.v1.UpdateGroupInfoRequest
-	210, // 177: conduit.v1.ConduitService.ManageInviteLink:input_type -> conduit.v1.ManageInviteLinkRequest
-	212, // 178: conduit.v1.ConduitService.ManageGroupMember:input_type -> conduit.v1.ManageGroupMemberRequest
-	223, // 179: conduit.v1.ConduitService.ListForumTopics:input_type -> conduit.v1.ListForumTopicsRequest
-	225, // 180: conduit.v1.ConduitService.ManageForumTopic:input_type -> conduit.v1.ManageForumTopicRequest
-	229, // 181: conduit.v1.ConduitService.GetPostComments:input_type -> conduit.v1.GetPostCommentsRequest
-	235, // 182: conduit.v1.ConduitService.ListBotCommands:input_type -> conduit.v1.ListBotCommandsRequest
-	243, // 183: conduit.v1.ConduitService.SendInteractiveMessage:input_type -> conduit.v1.SendInteractiveMessageRequest
-	248, // 184: conduit.v1.ConduitService.ListScheduledMessages:input_type -> conduit.v1.ListScheduledMessagesRequest
-	250, // 185: conduit.v1.ConduitService.CancelScheduledMessage:input_type -> conduit.v1.CancelScheduledMessageRequest
-	252, // 186: conduit.v1.ConduitService.BlockContact:input_type -> conduit.v1.BlockContactRequest
-	256, // 187: conduit.v1.ConduitService.UpdateOwnProfile:input_type -> conduit.v1.UpdateOwnProfileRequest
-	260, // 188: conduit.v1.ConduitService.SubmitAuthStep:input_type -> conduit.v1.SubmitAuthStepRequest
-	270, // 189: conduit.v1.ConduitService.ListStatuses:input_type -> conduit.v1.ListStatusesRequest
-	265, // 190: conduit.v1.ConduitService.SendEventRsvp:input_type -> conduit.v1.SendEventRsvpRequest
-	61,  // 191: conduit.v1.PluginService.Connect:input_type -> conduit.v1.ConnectRequest
-	63,  // 192: conduit.v1.PluginService.Disconnect:input_type -> conduit.v1.DisconnectRequest
-	65,  // 193: conduit.v1.PluginService.SendOutgoingMessage:input_type -> conduit.v1.OutgoingMessageRequest
-	69,  // 194: conduit.v1.PluginService.StreamIncomingEvents:input_type -> conduit.v1.PluginStreamRequest
-	67,  // 195: conduit.v1.PluginService.SyncChatHistory:input_type -> conduit.v1.SyncChatHistoryRequest
-	52,  // 196: conduit.v1.PluginService.SyncContacts:input_type -> conduit.v1.SyncContactsRequest
-	171, // 197: conduit.v1.PluginService.GetGroupInfo:input_type -> conduit.v1.PluginGetGroupInfoRequest
-	105, // 198: conduit.v1.PluginService.SendReaction:input_type -> conduit.v1.PluginReactionRequest
-	109, // 199: conduit.v1.PluginService.SendVote:input_type -> conduit.v1.PluginVoteRequest
-	118, // 200: conduit.v1.PluginService.SendPoll:input_type -> conduit.v1.PluginSendPollRequest
-	120, // 201: conduit.v1.PluginService.ClosePoll:input_type -> conduit.v1.PluginClosePollRequest
-	122, // 202: conduit.v1.PluginService.GetPollVoters:input_type -> conduit.v1.PluginGetPollVotersRequest
-	126, // 203: conduit.v1.PluginService.ClickButton:input_type -> conduit.v1.PluginClickButtonRequest
-	134, // 204: conduit.v1.PluginService.EditMessage:input_type -> conduit.v1.PluginEditMessageRequest
-	136, // 205: conduit.v1.PluginService.DeleteMessage:input_type -> conduit.v1.PluginDeleteMessageRequest
-	138, // 206: conduit.v1.PluginService.PinMessage:input_type -> conduit.v1.PluginPinMessageRequest
-	142, // 207: conduit.v1.PluginService.MarkRead:input_type -> conduit.v1.PluginMarkReadRequest
-	146, // 208: conduit.v1.PluginService.DownloadMedia:input_type -> conduit.v1.PluginDownloadMediaRequest
-	4,   // 209: conduit.v1.PluginService.GetManifest:input_type -> conduit.v1.GetManifestRequest
-	173, // 210: conduit.v1.PluginService.GroupAdmin:input_type -> conduit.v1.PluginGroupAdminRequest
-	176, // 211: conduit.v1.PluginService.SearchDirectory:input_type -> conduit.v1.PluginSearchDirectoryRequest
-	150, // 212: conduit.v1.PluginService.ForwardMessage:input_type -> conduit.v1.PluginForwardMessageRequest
-	154, // 213: conduit.v1.PluginService.SendChatAction:input_type -> conduit.v1.PluginChatActionRequest
-	163, // 214: conduit.v1.PluginService.SaveDraft:input_type -> conduit.v1.PluginSaveDraftRequest
-	165, // 215: conduit.v1.PluginService.ClearDraft:input_type -> conduit.v1.PluginClearDraftRequest
-	198, // 216: conduit.v1.PluginService.UpdateConversationState:input_type -> conduit.v1.PluginConversationStateRequest
-	200, // 217: conduit.v1.PluginService.DeleteConversation:input_type -> conduit.v1.PluginDeleteConversationRequest
-	202, // 218: conduit.v1.PluginService.ListFolders:input_type -> conduit.v1.PluginFolderListRequest
-	204, // 219: conduit.v1.PluginService.UpdateFolder:input_type -> conduit.v1.PluginUpdateFolderRequest
-	214, // 220: conduit.v1.PluginService.CreateGroup:input_type -> conduit.v1.PluginCreateGroupRequest
-	216, // 221: conduit.v1.PluginService.UpdateGroupInfo:input_type -> conduit.v1.PluginUpdateGroupInfoRequest
-	218, // 222: conduit.v1.PluginService.ManageInviteLink:input_type -> conduit.v1.PluginManageInviteLinkRequest
-	220, // 223: conduit.v1.PluginService.ManageGroupMember:input_type -> conduit.v1.PluginManageGroupMemberRequest
-	227, // 224: conduit.v1.PluginService.ManageForumTopics:input_type -> conduit.v1.PluginForumTopicsRequest
-	231, // 225: conduit.v1.PluginService.GetPostComments:input_type -> conduit.v1.PluginPostCommentsRequest
-	245, // 226: conduit.v1.PluginService.SendInteractiveMessage:input_type -> conduit.v1.PluginInteractiveRequest
-	254, // 227: conduit.v1.PluginService.BlockContact:input_type -> conduit.v1.PluginBlockContactRequest
-	258, // 228: conduit.v1.PluginService.UpdateOwnProfile:input_type -> conduit.v1.PluginUpdateOwnProfileRequest
-	262, // 229: conduit.v1.PluginService.SubmitAuthStep:input_type -> conduit.v1.PluginSubmitAuthStepRequest
-	272, // 230: conduit.v1.PluginService.ListStatuses:input_type -> conduit.v1.PluginListStatusesRequest
-	267, // 231: conduit.v1.PluginService.SendEventRsvp:input_type -> conduit.v1.PluginEventRsvpRequest
-	22,  // 232: conduit.v1.ConduitService.SendMessage:output_type -> conduit.v1.SendMessageResponse
-	24,  // 233: conduit.v1.ConduitService.StreamEvents:output_type -> conduit.v1.EventEnvelope
-	35,  // 234: conduit.v1.ConduitService.ListConversations:output_type -> conduit.v1.ListConversationsResponse
-	169, // 235: conduit.v1.ConduitService.GetConversationDetails:output_type -> conduit.v1.GetConversationDetailsResponse
-	37,  // 236: conduit.v1.ConduitService.GetMessages:output_type -> conduit.v1.GetMessagesResponse
-	39,  // 237: conduit.v1.ConduitService.GetPinnedMessages:output_type -> conduit.v1.GetPinnedMessagesResponse
-	41,  // 238: conduit.v1.ConduitService.SearchMessages:output_type -> conduit.v1.SearchMessagesResponse
-	43,  // 239: conduit.v1.ConduitService.ListContacts:output_type -> conduit.v1.ListContactsResponse
-	45,  // 240: conduit.v1.ConduitService.MergeContacts:output_type -> conduit.v1.MergeContactsResponse
-	47,  // 241: conduit.v1.ConduitService.SplitChannel:output_type -> conduit.v1.SplitChannelResponse
-	53,  // 242: conduit.v1.ConduitService.SyncContacts:output_type -> conduit.v1.SyncContactsResponse
-	57,  // 243: conduit.v1.ConduitService.StartChat:output_type -> conduit.v1.StartChatResponse
-	31,  // 244: conduit.v1.ConduitService.RenameContact:output_type -> conduit.v1.RenameContactResponse
-	49,  // 245: conduit.v1.ConduitService.SetContactIdentity:output_type -> conduit.v1.SetContactIdentityResponse
-	51,  // 246: conduit.v1.ConduitService.FindContactsByIdentity:output_type -> conduit.v1.FindContactsByIdentityResponse
-	73,  // 247: conduit.v1.ConduitService.ListAccounts:output_type -> conduit.v1.ListAccountsResponse
-	75,  // 248: conduit.v1.ConduitService.AddAccount:output_type -> conduit.v1.AddAccountResponse
-	77,  // 249: conduit.v1.ConduitService.RemoveAccount:output_type -> conduit.v1.RemoveAccountResponse
-	79,  // 250: conduit.v1.ConduitService.ConnectAccount:output_type -> conduit.v1.ConnectAccountResponse
-	81,  // 251: conduit.v1.ConduitService.DisconnectAccount:output_type -> conduit.v1.DisconnectAccountResponse
-	84,  // 252: conduit.v1.ConduitService.ListPlugins:output_type -> conduit.v1.ListPluginsResponse
-	86,  // 253: conduit.v1.ConduitService.InstallPlugin:output_type -> conduit.v1.InstallPluginResponse
-	88,  // 254: conduit.v1.ConduitService.TogglePlugin:output_type -> conduit.v1.TogglePluginResponse
-	90,  // 255: conduit.v1.ConduitService.UninstallPlugin:output_type -> conduit.v1.UninstallPluginResponse
-	93,  // 256: conduit.v1.ConduitService.UpdatePlugin:output_type -> conduit.v1.UpdatePluginResponse
-	95,  // 257: conduit.v1.ConduitService.CheckUpdates:output_type -> conduit.v1.CheckUpdatesResponse
-	97,  // 258: conduit.v1.ConduitService.MarkPluginsSeen:output_type -> conduit.v1.MarkPluginsSeenResponse
-	100, // 259: conduit.v1.ConduitService.GetSettings:output_type -> conduit.v1.GetSettingsResponse
-	102, // 260: conduit.v1.ConduitService.UpdateSettings:output_type -> conduit.v1.UpdateSettingsResponse
-	59,  // 261: conduit.v1.ConduitService.GetStatus:output_type -> conduit.v1.GetStatusResponse
-	104, // 262: conduit.v1.ConduitService.SendReaction:output_type -> conduit.v1.SendReactionResponse
-	108, // 263: conduit.v1.ConduitService.SendVote:output_type -> conduit.v1.SendVoteResponse
-	112, // 264: conduit.v1.ConduitService.SendPoll:output_type -> conduit.v1.SendPollResponse
-	114, // 265: conduit.v1.ConduitService.ClosePoll:output_type -> conduit.v1.ClosePollResponse
-	117, // 266: conduit.v1.ConduitService.GetPollVoters:output_type -> conduit.v1.GetPollVotersResponse
-	125, // 267: conduit.v1.ConduitService.ClickButton:output_type -> conduit.v1.ClickButtonResponse
-	129, // 268: conduit.v1.ConduitService.EditMessage:output_type -> conduit.v1.EditMessageResponse
-	131, // 269: conduit.v1.ConduitService.DeleteMessage:output_type -> conduit.v1.DeleteMessageResponse
-	133, // 270: conduit.v1.ConduitService.PinMessage:output_type -> conduit.v1.PinMessageResponse
-	141, // 271: conduit.v1.ConduitService.MarkConversationRead:output_type -> conduit.v1.MarkConversationReadResponse
-	145, // 272: conduit.v1.ConduitService.DownloadAttachment:output_type -> conduit.v1.DownloadAttachmentResponse
-	169, // 273: conduit.v1.ConduitService.AddGroupMember:output_type -> conduit.v1.GetConversationDetailsResponse
-	169, // 274: conduit.v1.ConduitService.RemoveGroupMember:output_type -> conduit.v1.GetConversationDetailsResponse
-	169, // 275: conduit.v1.ConduitService.SetGroupMemberRole:output_type -> conduit.v1.GetConversationDetailsResponse
-	169, // 276: conduit.v1.ConduitService.LeaveGroup:output_type -> conduit.v1.GetConversationDetailsResponse
-	184, // 277: conduit.v1.ConduitService.SearchDirectory:output_type -> conduit.v1.SearchDirectoryResponse
-	149, // 278: conduit.v1.ConduitService.ForwardMessage:output_type -> conduit.v1.ForwardMessageResponse
-	153, // 279: conduit.v1.ConduitService.SendChatAction:output_type -> conduit.v1.SendChatActionResponse
-	157, // 280: conduit.v1.ConduitService.SaveDraft:output_type -> conduit.v1.SaveDraftResponse
-	159, // 281: conduit.v1.ConduitService.ClearDraft:output_type -> conduit.v1.ClearDraftResponse
-	162, // 282: conduit.v1.ConduitService.ListDrafts:output_type -> conduit.v1.ListDraftsResponse
-	186, // 283: conduit.v1.ConduitService.UpdateConversationState:output_type -> conduit.v1.UpdateConversationStateResponse
-	188, // 284: conduit.v1.ConduitService.DeleteConversation:output_type -> conduit.v1.DeleteConversationResponse
-	190, // 285: conduit.v1.ConduitService.ClearConversation:output_type -> conduit.v1.ClearConversationResponse
-	193, // 286: conduit.v1.ConduitService.ListFolders:output_type -> conduit.v1.ListFoldersResponse
-	195, // 287: conduit.v1.ConduitService.UpdateFolder:output_type -> conduit.v1.UpdateFolderResponse
-	197, // 288: conduit.v1.ConduitService.DeleteFolder:output_type -> conduit.v1.DeleteFolderResponse
-	207, // 289: conduit.v1.ConduitService.CreateGroup:output_type -> conduit.v1.CreateGroupResponse
-	209, // 290: conduit.v1.ConduitService.UpdateGroupInfo:output_type -> conduit.v1.UpdateGroupInfoResponse
-	211, // 291: conduit.v1.ConduitService.ManageInviteLink:output_type -> conduit.v1.ManageInviteLinkResponse
-	213, // 292: conduit.v1.ConduitService.ManageGroupMember:output_type -> conduit.v1.ManageGroupMemberResponse
-	224, // 293: conduit.v1.ConduitService.ListForumTopics:output_type -> conduit.v1.ListForumTopicsResponse
-	226, // 294: conduit.v1.ConduitService.ManageForumTopic:output_type -> conduit.v1.ManageForumTopicResponse
-	230, // 295: conduit.v1.ConduitService.GetPostComments:output_type -> conduit.v1.GetPostCommentsResponse
-	236, // 296: conduit.v1.ConduitService.ListBotCommands:output_type -> conduit.v1.ListBotCommandsResponse
-	244, // 297: conduit.v1.ConduitService.SendInteractiveMessage:output_type -> conduit.v1.SendInteractiveMessageResponse
-	249, // 298: conduit.v1.ConduitService.ListScheduledMessages:output_type -> conduit.v1.ListScheduledMessagesResponse
-	251, // 299: conduit.v1.ConduitService.CancelScheduledMessage:output_type -> conduit.v1.CancelScheduledMessageResponse
-	253, // 300: conduit.v1.ConduitService.BlockContact:output_type -> conduit.v1.BlockContactResponse
-	257, // 301: conduit.v1.ConduitService.UpdateOwnProfile:output_type -> conduit.v1.UpdateOwnProfileResponse
-	261, // 302: conduit.v1.ConduitService.SubmitAuthStep:output_type -> conduit.v1.SubmitAuthStepResponse
-	271, // 303: conduit.v1.ConduitService.ListStatuses:output_type -> conduit.v1.ListStatusesResponse
-	266, // 304: conduit.v1.ConduitService.SendEventRsvp:output_type -> conduit.v1.SendEventRsvpResponse
-	62,  // 305: conduit.v1.PluginService.Connect:output_type -> conduit.v1.ConnectResponse
-	64,  // 306: conduit.v1.PluginService.Disconnect:output_type -> conduit.v1.DisconnectResponse
-	66,  // 307: conduit.v1.PluginService.SendOutgoingMessage:output_type -> conduit.v1.OutgoingMessageResponse
-	70,  // 308: conduit.v1.PluginService.StreamIncomingEvents:output_type -> conduit.v1.PluginEvent
-	68,  // 309: conduit.v1.PluginService.SyncChatHistory:output_type -> conduit.v1.SyncChatHistoryResponse
-	55,  // 310: conduit.v1.PluginService.SyncContacts:output_type -> conduit.v1.PluginSyncContactsResponse
-	172, // 311: conduit.v1.PluginService.GetGroupInfo:output_type -> conduit.v1.PluginGroupInfoResponse
-	106, // 312: conduit.v1.PluginService.SendReaction:output_type -> conduit.v1.PluginReactionResponse
-	110, // 313: conduit.v1.PluginService.SendVote:output_type -> conduit.v1.PluginVoteResponse
-	119, // 314: conduit.v1.PluginService.SendPoll:output_type -> conduit.v1.PluginSendPollResponse
-	121, // 315: conduit.v1.PluginService.ClosePoll:output_type -> conduit.v1.PluginClosePollResponse
-	123, // 316: conduit.v1.PluginService.GetPollVoters:output_type -> conduit.v1.PluginGetPollVotersResponse
-	127, // 317: conduit.v1.PluginService.ClickButton:output_type -> conduit.v1.PluginClickButtonResponse
-	135, // 318: conduit.v1.PluginService.EditMessage:output_type -> conduit.v1.PluginEditMessageResponse
-	137, // 319: conduit.v1.PluginService.DeleteMessage:output_type -> conduit.v1.PluginDeleteMessageResponse
-	139, // 320: conduit.v1.PluginService.PinMessage:output_type -> conduit.v1.PluginPinMessageResponse
-	143, // 321: conduit.v1.PluginService.MarkRead:output_type -> conduit.v1.PluginMarkReadResponse
-	147, // 322: conduit.v1.PluginService.DownloadMedia:output_type -> conduit.v1.PluginDownloadMediaResponse
-	6,   // 323: conduit.v1.PluginService.GetManifest:output_type -> conduit.v1.PluginManifest
-	174, // 324: conduit.v1.PluginService.GroupAdmin:output_type -> conduit.v1.PluginGroupAdminResponse
-	177, // 325: conduit.v1.PluginService.SearchDirectory:output_type -> conduit.v1.PluginSearchDirectoryResponse
-	151, // 326: conduit.v1.PluginService.ForwardMessage:output_type -> conduit.v1.PluginForwardMessageResponse
-	155, // 327: conduit.v1.PluginService.SendChatAction:output_type -> conduit.v1.PluginChatActionResponse
-	164, // 328: conduit.v1.PluginService.SaveDraft:output_type -> conduit.v1.PluginSaveDraftResponse
-	166, // 329: conduit.v1.PluginService.ClearDraft:output_type -> conduit.v1.PluginClearDraftResponse
-	199, // 330: conduit.v1.PluginService.UpdateConversationState:output_type -> conduit.v1.PluginConversationStateResponse
-	201, // 331: conduit.v1.PluginService.DeleteConversation:output_type -> conduit.v1.PluginDeleteConversationResponse
-	203, // 332: conduit.v1.PluginService.ListFolders:output_type -> conduit.v1.PluginFolderListResponse
-	205, // 333: conduit.v1.PluginService.UpdateFolder:output_type -> conduit.v1.PluginUpdateFolderResponse
-	215, // 334: conduit.v1.PluginService.CreateGroup:output_type -> conduit.v1.PluginCreateGroupResponse
-	217, // 335: conduit.v1.PluginService.UpdateGroupInfo:output_type -> conduit.v1.PluginUpdateGroupInfoResponse
-	219, // 336: conduit.v1.PluginService.ManageInviteLink:output_type -> conduit.v1.PluginManageInviteLinkResponse
-	221, // 337: conduit.v1.PluginService.ManageGroupMember:output_type -> conduit.v1.PluginManageGroupMemberResponse
-	228, // 338: conduit.v1.PluginService.ManageForumTopics:output_type -> conduit.v1.PluginForumTopicsResponse
-	233, // 339: conduit.v1.PluginService.GetPostComments:output_type -> conduit.v1.PluginPostCommentsResponse
-	246, // 340: conduit.v1.PluginService.SendInteractiveMessage:output_type -> conduit.v1.PluginInteractiveResponse
-	255, // 341: conduit.v1.PluginService.BlockContact:output_type -> conduit.v1.PluginBlockContactResponse
-	259, // 342: conduit.v1.PluginService.UpdateOwnProfile:output_type -> conduit.v1.PluginUpdateOwnProfileResponse
-	263, // 343: conduit.v1.PluginService.SubmitAuthStep:output_type -> conduit.v1.PluginSubmitAuthStepResponse
-	273, // 344: conduit.v1.PluginService.ListStatuses:output_type -> conduit.v1.PluginListStatusesResponse
-	268, // 345: conduit.v1.PluginService.SendEventRsvp:output_type -> conduit.v1.PluginEventRsvpResponse
-	232, // [232:346] is the sub-list for method output_type
-	118, // [118:232] is the sub-list for method input_type
-	118, // [118:118] is the sub-list for extension type_name
-	118, // [118:118] is the sub-list for extension extendee
-	0,   // [0:118] is the sub-list for field type_name
+	274, // 118: conduit.v1.ListFavoriteStickersResponse.stickers:type_name -> conduit.v1.FavoriteSticker
+	274, // 119: conduit.v1.SaveFavoriteStickerResponse.sticker:type_name -> conduit.v1.FavoriteSticker
+	274, // 120: conduit.v1.RecordFavoriteStickerUseResponse.sticker:type_name -> conduit.v1.FavoriteSticker
+	21,  // 121: conduit.v1.ConduitService.SendMessage:input_type -> conduit.v1.SendMessageRequest
+	23,  // 122: conduit.v1.ConduitService.StreamEvents:input_type -> conduit.v1.StreamEventsRequest
+	34,  // 123: conduit.v1.ConduitService.ListConversations:input_type -> conduit.v1.ListConversationsRequest
+	168, // 124: conduit.v1.ConduitService.GetConversationDetails:input_type -> conduit.v1.GetConversationDetailsRequest
+	36,  // 125: conduit.v1.ConduitService.GetMessages:input_type -> conduit.v1.GetMessagesRequest
+	38,  // 126: conduit.v1.ConduitService.GetPinnedMessages:input_type -> conduit.v1.GetPinnedMessagesRequest
+	40,  // 127: conduit.v1.ConduitService.SearchMessages:input_type -> conduit.v1.SearchMessagesRequest
+	42,  // 128: conduit.v1.ConduitService.ListContacts:input_type -> conduit.v1.ListContactsRequest
+	44,  // 129: conduit.v1.ConduitService.MergeContacts:input_type -> conduit.v1.MergeContactsRequest
+	46,  // 130: conduit.v1.ConduitService.SplitChannel:input_type -> conduit.v1.SplitChannelRequest
+	52,  // 131: conduit.v1.ConduitService.SyncContacts:input_type -> conduit.v1.SyncContactsRequest
+	56,  // 132: conduit.v1.ConduitService.StartChat:input_type -> conduit.v1.StartChatRequest
+	30,  // 133: conduit.v1.ConduitService.RenameContact:input_type -> conduit.v1.RenameContactRequest
+	48,  // 134: conduit.v1.ConduitService.SetContactIdentity:input_type -> conduit.v1.SetContactIdentityRequest
+	50,  // 135: conduit.v1.ConduitService.FindContactsByIdentity:input_type -> conduit.v1.FindContactsByIdentityRequest
+	72,  // 136: conduit.v1.ConduitService.ListAccounts:input_type -> conduit.v1.ListAccountsRequest
+	74,  // 137: conduit.v1.ConduitService.AddAccount:input_type -> conduit.v1.AddAccountRequest
+	76,  // 138: conduit.v1.ConduitService.RemoveAccount:input_type -> conduit.v1.RemoveAccountRequest
+	78,  // 139: conduit.v1.ConduitService.ConnectAccount:input_type -> conduit.v1.ConnectAccountRequest
+	80,  // 140: conduit.v1.ConduitService.DisconnectAccount:input_type -> conduit.v1.DisconnectAccountRequest
+	83,  // 141: conduit.v1.ConduitService.ListPlugins:input_type -> conduit.v1.ListPluginsRequest
+	85,  // 142: conduit.v1.ConduitService.InstallPlugin:input_type -> conduit.v1.InstallPluginRequest
+	87,  // 143: conduit.v1.ConduitService.TogglePlugin:input_type -> conduit.v1.TogglePluginRequest
+	89,  // 144: conduit.v1.ConduitService.UninstallPlugin:input_type -> conduit.v1.UninstallPluginRequest
+	91,  // 145: conduit.v1.ConduitService.UpdatePlugin:input_type -> conduit.v1.UpdatePluginRequest
+	94,  // 146: conduit.v1.ConduitService.CheckUpdates:input_type -> conduit.v1.CheckUpdatesRequest
+	96,  // 147: conduit.v1.ConduitService.MarkPluginsSeen:input_type -> conduit.v1.MarkPluginsSeenRequest
+	99,  // 148: conduit.v1.ConduitService.GetSettings:input_type -> conduit.v1.GetSettingsRequest
+	101, // 149: conduit.v1.ConduitService.UpdateSettings:input_type -> conduit.v1.UpdateSettingsRequest
+	58,  // 150: conduit.v1.ConduitService.GetStatus:input_type -> conduit.v1.GetStatusRequest
+	103, // 151: conduit.v1.ConduitService.SendReaction:input_type -> conduit.v1.SendReactionRequest
+	107, // 152: conduit.v1.ConduitService.SendVote:input_type -> conduit.v1.SendVoteRequest
+	111, // 153: conduit.v1.ConduitService.SendPoll:input_type -> conduit.v1.SendPollRequest
+	113, // 154: conduit.v1.ConduitService.ClosePoll:input_type -> conduit.v1.ClosePollRequest
+	115, // 155: conduit.v1.ConduitService.GetPollVoters:input_type -> conduit.v1.GetPollVotersRequest
+	124, // 156: conduit.v1.ConduitService.ClickButton:input_type -> conduit.v1.ClickButtonRequest
+	128, // 157: conduit.v1.ConduitService.EditMessage:input_type -> conduit.v1.EditMessageRequest
+	130, // 158: conduit.v1.ConduitService.DeleteMessage:input_type -> conduit.v1.DeleteMessageRequest
+	132, // 159: conduit.v1.ConduitService.PinMessage:input_type -> conduit.v1.PinMessageRequest
+	140, // 160: conduit.v1.ConduitService.MarkConversationRead:input_type -> conduit.v1.MarkConversationReadRequest
+	144, // 161: conduit.v1.ConduitService.DownloadAttachment:input_type -> conduit.v1.DownloadAttachmentRequest
+	178, // 162: conduit.v1.ConduitService.AddGroupMember:input_type -> conduit.v1.AddGroupMemberRequest
+	179, // 163: conduit.v1.ConduitService.RemoveGroupMember:input_type -> conduit.v1.RemoveGroupMemberRequest
+	180, // 164: conduit.v1.ConduitService.SetGroupMemberRole:input_type -> conduit.v1.SetGroupMemberRoleRequest
+	181, // 165: conduit.v1.ConduitService.LeaveGroup:input_type -> conduit.v1.LeaveGroupRequest
+	183, // 166: conduit.v1.ConduitService.SearchDirectory:input_type -> conduit.v1.SearchDirectoryRequest
+	148, // 167: conduit.v1.ConduitService.ForwardMessage:input_type -> conduit.v1.ForwardMessageRequest
+	152, // 168: conduit.v1.ConduitService.SendChatAction:input_type -> conduit.v1.SendChatActionRequest
+	156, // 169: conduit.v1.ConduitService.SaveDraft:input_type -> conduit.v1.SaveDraftRequest
+	158, // 170: conduit.v1.ConduitService.ClearDraft:input_type -> conduit.v1.ClearDraftRequest
+	160, // 171: conduit.v1.ConduitService.ListDrafts:input_type -> conduit.v1.ListDraftsRequest
+	185, // 172: conduit.v1.ConduitService.UpdateConversationState:input_type -> conduit.v1.UpdateConversationStateRequest
+	187, // 173: conduit.v1.ConduitService.DeleteConversation:input_type -> conduit.v1.DeleteConversationRequest
+	189, // 174: conduit.v1.ConduitService.ClearConversation:input_type -> conduit.v1.ClearConversationRequest
+	192, // 175: conduit.v1.ConduitService.ListFolders:input_type -> conduit.v1.ListFoldersRequest
+	194, // 176: conduit.v1.ConduitService.UpdateFolder:input_type -> conduit.v1.UpdateFolderRequest
+	196, // 177: conduit.v1.ConduitService.DeleteFolder:input_type -> conduit.v1.DeleteFolderRequest
+	206, // 178: conduit.v1.ConduitService.CreateGroup:input_type -> conduit.v1.CreateGroupRequest
+	208, // 179: conduit.v1.ConduitService.UpdateGroupInfo:input_type -> conduit.v1.UpdateGroupInfoRequest
+	210, // 180: conduit.v1.ConduitService.ManageInviteLink:input_type -> conduit.v1.ManageInviteLinkRequest
+	212, // 181: conduit.v1.ConduitService.ManageGroupMember:input_type -> conduit.v1.ManageGroupMemberRequest
+	223, // 182: conduit.v1.ConduitService.ListForumTopics:input_type -> conduit.v1.ListForumTopicsRequest
+	225, // 183: conduit.v1.ConduitService.ManageForumTopic:input_type -> conduit.v1.ManageForumTopicRequest
+	229, // 184: conduit.v1.ConduitService.GetPostComments:input_type -> conduit.v1.GetPostCommentsRequest
+	235, // 185: conduit.v1.ConduitService.ListBotCommands:input_type -> conduit.v1.ListBotCommandsRequest
+	243, // 186: conduit.v1.ConduitService.SendInteractiveMessage:input_type -> conduit.v1.SendInteractiveMessageRequest
+	248, // 187: conduit.v1.ConduitService.ListScheduledMessages:input_type -> conduit.v1.ListScheduledMessagesRequest
+	250, // 188: conduit.v1.ConduitService.CancelScheduledMessage:input_type -> conduit.v1.CancelScheduledMessageRequest
+	252, // 189: conduit.v1.ConduitService.BlockContact:input_type -> conduit.v1.BlockContactRequest
+	256, // 190: conduit.v1.ConduitService.UpdateOwnProfile:input_type -> conduit.v1.UpdateOwnProfileRequest
+	260, // 191: conduit.v1.ConduitService.SubmitAuthStep:input_type -> conduit.v1.SubmitAuthStepRequest
+	270, // 192: conduit.v1.ConduitService.ListStatuses:input_type -> conduit.v1.ListStatusesRequest
+	265, // 193: conduit.v1.ConduitService.SendEventRsvp:input_type -> conduit.v1.SendEventRsvpRequest
+	275, // 194: conduit.v1.ConduitService.ListFavoriteStickers:input_type -> conduit.v1.ListFavoriteStickersRequest
+	277, // 195: conduit.v1.ConduitService.SaveFavoriteSticker:input_type -> conduit.v1.SaveFavoriteStickerRequest
+	279, // 196: conduit.v1.ConduitService.DeleteFavoriteSticker:input_type -> conduit.v1.DeleteFavoriteStickerRequest
+	281, // 197: conduit.v1.ConduitService.RecordFavoriteStickerUse:input_type -> conduit.v1.RecordFavoriteStickerUseRequest
+	61,  // 198: conduit.v1.PluginService.Connect:input_type -> conduit.v1.ConnectRequest
+	63,  // 199: conduit.v1.PluginService.Disconnect:input_type -> conduit.v1.DisconnectRequest
+	65,  // 200: conduit.v1.PluginService.SendOutgoingMessage:input_type -> conduit.v1.OutgoingMessageRequest
+	69,  // 201: conduit.v1.PluginService.StreamIncomingEvents:input_type -> conduit.v1.PluginStreamRequest
+	67,  // 202: conduit.v1.PluginService.SyncChatHistory:input_type -> conduit.v1.SyncChatHistoryRequest
+	52,  // 203: conduit.v1.PluginService.SyncContacts:input_type -> conduit.v1.SyncContactsRequest
+	171, // 204: conduit.v1.PluginService.GetGroupInfo:input_type -> conduit.v1.PluginGetGroupInfoRequest
+	105, // 205: conduit.v1.PluginService.SendReaction:input_type -> conduit.v1.PluginReactionRequest
+	109, // 206: conduit.v1.PluginService.SendVote:input_type -> conduit.v1.PluginVoteRequest
+	118, // 207: conduit.v1.PluginService.SendPoll:input_type -> conduit.v1.PluginSendPollRequest
+	120, // 208: conduit.v1.PluginService.ClosePoll:input_type -> conduit.v1.PluginClosePollRequest
+	122, // 209: conduit.v1.PluginService.GetPollVoters:input_type -> conduit.v1.PluginGetPollVotersRequest
+	126, // 210: conduit.v1.PluginService.ClickButton:input_type -> conduit.v1.PluginClickButtonRequest
+	134, // 211: conduit.v1.PluginService.EditMessage:input_type -> conduit.v1.PluginEditMessageRequest
+	136, // 212: conduit.v1.PluginService.DeleteMessage:input_type -> conduit.v1.PluginDeleteMessageRequest
+	138, // 213: conduit.v1.PluginService.PinMessage:input_type -> conduit.v1.PluginPinMessageRequest
+	142, // 214: conduit.v1.PluginService.MarkRead:input_type -> conduit.v1.PluginMarkReadRequest
+	146, // 215: conduit.v1.PluginService.DownloadMedia:input_type -> conduit.v1.PluginDownloadMediaRequest
+	4,   // 216: conduit.v1.PluginService.GetManifest:input_type -> conduit.v1.GetManifestRequest
+	173, // 217: conduit.v1.PluginService.GroupAdmin:input_type -> conduit.v1.PluginGroupAdminRequest
+	176, // 218: conduit.v1.PluginService.SearchDirectory:input_type -> conduit.v1.PluginSearchDirectoryRequest
+	150, // 219: conduit.v1.PluginService.ForwardMessage:input_type -> conduit.v1.PluginForwardMessageRequest
+	154, // 220: conduit.v1.PluginService.SendChatAction:input_type -> conduit.v1.PluginChatActionRequest
+	163, // 221: conduit.v1.PluginService.SaveDraft:input_type -> conduit.v1.PluginSaveDraftRequest
+	165, // 222: conduit.v1.PluginService.ClearDraft:input_type -> conduit.v1.PluginClearDraftRequest
+	198, // 223: conduit.v1.PluginService.UpdateConversationState:input_type -> conduit.v1.PluginConversationStateRequest
+	200, // 224: conduit.v1.PluginService.DeleteConversation:input_type -> conduit.v1.PluginDeleteConversationRequest
+	202, // 225: conduit.v1.PluginService.ListFolders:input_type -> conduit.v1.PluginFolderListRequest
+	204, // 226: conduit.v1.PluginService.UpdateFolder:input_type -> conduit.v1.PluginUpdateFolderRequest
+	214, // 227: conduit.v1.PluginService.CreateGroup:input_type -> conduit.v1.PluginCreateGroupRequest
+	216, // 228: conduit.v1.PluginService.UpdateGroupInfo:input_type -> conduit.v1.PluginUpdateGroupInfoRequest
+	218, // 229: conduit.v1.PluginService.ManageInviteLink:input_type -> conduit.v1.PluginManageInviteLinkRequest
+	220, // 230: conduit.v1.PluginService.ManageGroupMember:input_type -> conduit.v1.PluginManageGroupMemberRequest
+	227, // 231: conduit.v1.PluginService.ManageForumTopics:input_type -> conduit.v1.PluginForumTopicsRequest
+	231, // 232: conduit.v1.PluginService.GetPostComments:input_type -> conduit.v1.PluginPostCommentsRequest
+	245, // 233: conduit.v1.PluginService.SendInteractiveMessage:input_type -> conduit.v1.PluginInteractiveRequest
+	254, // 234: conduit.v1.PluginService.BlockContact:input_type -> conduit.v1.PluginBlockContactRequest
+	258, // 235: conduit.v1.PluginService.UpdateOwnProfile:input_type -> conduit.v1.PluginUpdateOwnProfileRequest
+	262, // 236: conduit.v1.PluginService.SubmitAuthStep:input_type -> conduit.v1.PluginSubmitAuthStepRequest
+	272, // 237: conduit.v1.PluginService.ListStatuses:input_type -> conduit.v1.PluginListStatusesRequest
+	267, // 238: conduit.v1.PluginService.SendEventRsvp:input_type -> conduit.v1.PluginEventRsvpRequest
+	22,  // 239: conduit.v1.ConduitService.SendMessage:output_type -> conduit.v1.SendMessageResponse
+	24,  // 240: conduit.v1.ConduitService.StreamEvents:output_type -> conduit.v1.EventEnvelope
+	35,  // 241: conduit.v1.ConduitService.ListConversations:output_type -> conduit.v1.ListConversationsResponse
+	169, // 242: conduit.v1.ConduitService.GetConversationDetails:output_type -> conduit.v1.GetConversationDetailsResponse
+	37,  // 243: conduit.v1.ConduitService.GetMessages:output_type -> conduit.v1.GetMessagesResponse
+	39,  // 244: conduit.v1.ConduitService.GetPinnedMessages:output_type -> conduit.v1.GetPinnedMessagesResponse
+	41,  // 245: conduit.v1.ConduitService.SearchMessages:output_type -> conduit.v1.SearchMessagesResponse
+	43,  // 246: conduit.v1.ConduitService.ListContacts:output_type -> conduit.v1.ListContactsResponse
+	45,  // 247: conduit.v1.ConduitService.MergeContacts:output_type -> conduit.v1.MergeContactsResponse
+	47,  // 248: conduit.v1.ConduitService.SplitChannel:output_type -> conduit.v1.SplitChannelResponse
+	53,  // 249: conduit.v1.ConduitService.SyncContacts:output_type -> conduit.v1.SyncContactsResponse
+	57,  // 250: conduit.v1.ConduitService.StartChat:output_type -> conduit.v1.StartChatResponse
+	31,  // 251: conduit.v1.ConduitService.RenameContact:output_type -> conduit.v1.RenameContactResponse
+	49,  // 252: conduit.v1.ConduitService.SetContactIdentity:output_type -> conduit.v1.SetContactIdentityResponse
+	51,  // 253: conduit.v1.ConduitService.FindContactsByIdentity:output_type -> conduit.v1.FindContactsByIdentityResponse
+	73,  // 254: conduit.v1.ConduitService.ListAccounts:output_type -> conduit.v1.ListAccountsResponse
+	75,  // 255: conduit.v1.ConduitService.AddAccount:output_type -> conduit.v1.AddAccountResponse
+	77,  // 256: conduit.v1.ConduitService.RemoveAccount:output_type -> conduit.v1.RemoveAccountResponse
+	79,  // 257: conduit.v1.ConduitService.ConnectAccount:output_type -> conduit.v1.ConnectAccountResponse
+	81,  // 258: conduit.v1.ConduitService.DisconnectAccount:output_type -> conduit.v1.DisconnectAccountResponse
+	84,  // 259: conduit.v1.ConduitService.ListPlugins:output_type -> conduit.v1.ListPluginsResponse
+	86,  // 260: conduit.v1.ConduitService.InstallPlugin:output_type -> conduit.v1.InstallPluginResponse
+	88,  // 261: conduit.v1.ConduitService.TogglePlugin:output_type -> conduit.v1.TogglePluginResponse
+	90,  // 262: conduit.v1.ConduitService.UninstallPlugin:output_type -> conduit.v1.UninstallPluginResponse
+	93,  // 263: conduit.v1.ConduitService.UpdatePlugin:output_type -> conduit.v1.UpdatePluginResponse
+	95,  // 264: conduit.v1.ConduitService.CheckUpdates:output_type -> conduit.v1.CheckUpdatesResponse
+	97,  // 265: conduit.v1.ConduitService.MarkPluginsSeen:output_type -> conduit.v1.MarkPluginsSeenResponse
+	100, // 266: conduit.v1.ConduitService.GetSettings:output_type -> conduit.v1.GetSettingsResponse
+	102, // 267: conduit.v1.ConduitService.UpdateSettings:output_type -> conduit.v1.UpdateSettingsResponse
+	59,  // 268: conduit.v1.ConduitService.GetStatus:output_type -> conduit.v1.GetStatusResponse
+	104, // 269: conduit.v1.ConduitService.SendReaction:output_type -> conduit.v1.SendReactionResponse
+	108, // 270: conduit.v1.ConduitService.SendVote:output_type -> conduit.v1.SendVoteResponse
+	112, // 271: conduit.v1.ConduitService.SendPoll:output_type -> conduit.v1.SendPollResponse
+	114, // 272: conduit.v1.ConduitService.ClosePoll:output_type -> conduit.v1.ClosePollResponse
+	117, // 273: conduit.v1.ConduitService.GetPollVoters:output_type -> conduit.v1.GetPollVotersResponse
+	125, // 274: conduit.v1.ConduitService.ClickButton:output_type -> conduit.v1.ClickButtonResponse
+	129, // 275: conduit.v1.ConduitService.EditMessage:output_type -> conduit.v1.EditMessageResponse
+	131, // 276: conduit.v1.ConduitService.DeleteMessage:output_type -> conduit.v1.DeleteMessageResponse
+	133, // 277: conduit.v1.ConduitService.PinMessage:output_type -> conduit.v1.PinMessageResponse
+	141, // 278: conduit.v1.ConduitService.MarkConversationRead:output_type -> conduit.v1.MarkConversationReadResponse
+	145, // 279: conduit.v1.ConduitService.DownloadAttachment:output_type -> conduit.v1.DownloadAttachmentResponse
+	169, // 280: conduit.v1.ConduitService.AddGroupMember:output_type -> conduit.v1.GetConversationDetailsResponse
+	169, // 281: conduit.v1.ConduitService.RemoveGroupMember:output_type -> conduit.v1.GetConversationDetailsResponse
+	169, // 282: conduit.v1.ConduitService.SetGroupMemberRole:output_type -> conduit.v1.GetConversationDetailsResponse
+	169, // 283: conduit.v1.ConduitService.LeaveGroup:output_type -> conduit.v1.GetConversationDetailsResponse
+	184, // 284: conduit.v1.ConduitService.SearchDirectory:output_type -> conduit.v1.SearchDirectoryResponse
+	149, // 285: conduit.v1.ConduitService.ForwardMessage:output_type -> conduit.v1.ForwardMessageResponse
+	153, // 286: conduit.v1.ConduitService.SendChatAction:output_type -> conduit.v1.SendChatActionResponse
+	157, // 287: conduit.v1.ConduitService.SaveDraft:output_type -> conduit.v1.SaveDraftResponse
+	159, // 288: conduit.v1.ConduitService.ClearDraft:output_type -> conduit.v1.ClearDraftResponse
+	162, // 289: conduit.v1.ConduitService.ListDrafts:output_type -> conduit.v1.ListDraftsResponse
+	186, // 290: conduit.v1.ConduitService.UpdateConversationState:output_type -> conduit.v1.UpdateConversationStateResponse
+	188, // 291: conduit.v1.ConduitService.DeleteConversation:output_type -> conduit.v1.DeleteConversationResponse
+	190, // 292: conduit.v1.ConduitService.ClearConversation:output_type -> conduit.v1.ClearConversationResponse
+	193, // 293: conduit.v1.ConduitService.ListFolders:output_type -> conduit.v1.ListFoldersResponse
+	195, // 294: conduit.v1.ConduitService.UpdateFolder:output_type -> conduit.v1.UpdateFolderResponse
+	197, // 295: conduit.v1.ConduitService.DeleteFolder:output_type -> conduit.v1.DeleteFolderResponse
+	207, // 296: conduit.v1.ConduitService.CreateGroup:output_type -> conduit.v1.CreateGroupResponse
+	209, // 297: conduit.v1.ConduitService.UpdateGroupInfo:output_type -> conduit.v1.UpdateGroupInfoResponse
+	211, // 298: conduit.v1.ConduitService.ManageInviteLink:output_type -> conduit.v1.ManageInviteLinkResponse
+	213, // 299: conduit.v1.ConduitService.ManageGroupMember:output_type -> conduit.v1.ManageGroupMemberResponse
+	224, // 300: conduit.v1.ConduitService.ListForumTopics:output_type -> conduit.v1.ListForumTopicsResponse
+	226, // 301: conduit.v1.ConduitService.ManageForumTopic:output_type -> conduit.v1.ManageForumTopicResponse
+	230, // 302: conduit.v1.ConduitService.GetPostComments:output_type -> conduit.v1.GetPostCommentsResponse
+	236, // 303: conduit.v1.ConduitService.ListBotCommands:output_type -> conduit.v1.ListBotCommandsResponse
+	244, // 304: conduit.v1.ConduitService.SendInteractiveMessage:output_type -> conduit.v1.SendInteractiveMessageResponse
+	249, // 305: conduit.v1.ConduitService.ListScheduledMessages:output_type -> conduit.v1.ListScheduledMessagesResponse
+	251, // 306: conduit.v1.ConduitService.CancelScheduledMessage:output_type -> conduit.v1.CancelScheduledMessageResponse
+	253, // 307: conduit.v1.ConduitService.BlockContact:output_type -> conduit.v1.BlockContactResponse
+	257, // 308: conduit.v1.ConduitService.UpdateOwnProfile:output_type -> conduit.v1.UpdateOwnProfileResponse
+	261, // 309: conduit.v1.ConduitService.SubmitAuthStep:output_type -> conduit.v1.SubmitAuthStepResponse
+	271, // 310: conduit.v1.ConduitService.ListStatuses:output_type -> conduit.v1.ListStatusesResponse
+	266, // 311: conduit.v1.ConduitService.SendEventRsvp:output_type -> conduit.v1.SendEventRsvpResponse
+	276, // 312: conduit.v1.ConduitService.ListFavoriteStickers:output_type -> conduit.v1.ListFavoriteStickersResponse
+	278, // 313: conduit.v1.ConduitService.SaveFavoriteSticker:output_type -> conduit.v1.SaveFavoriteStickerResponse
+	280, // 314: conduit.v1.ConduitService.DeleteFavoriteSticker:output_type -> conduit.v1.DeleteFavoriteStickerResponse
+	282, // 315: conduit.v1.ConduitService.RecordFavoriteStickerUse:output_type -> conduit.v1.RecordFavoriteStickerUseResponse
+	62,  // 316: conduit.v1.PluginService.Connect:output_type -> conduit.v1.ConnectResponse
+	64,  // 317: conduit.v1.PluginService.Disconnect:output_type -> conduit.v1.DisconnectResponse
+	66,  // 318: conduit.v1.PluginService.SendOutgoingMessage:output_type -> conduit.v1.OutgoingMessageResponse
+	70,  // 319: conduit.v1.PluginService.StreamIncomingEvents:output_type -> conduit.v1.PluginEvent
+	68,  // 320: conduit.v1.PluginService.SyncChatHistory:output_type -> conduit.v1.SyncChatHistoryResponse
+	55,  // 321: conduit.v1.PluginService.SyncContacts:output_type -> conduit.v1.PluginSyncContactsResponse
+	172, // 322: conduit.v1.PluginService.GetGroupInfo:output_type -> conduit.v1.PluginGroupInfoResponse
+	106, // 323: conduit.v1.PluginService.SendReaction:output_type -> conduit.v1.PluginReactionResponse
+	110, // 324: conduit.v1.PluginService.SendVote:output_type -> conduit.v1.PluginVoteResponse
+	119, // 325: conduit.v1.PluginService.SendPoll:output_type -> conduit.v1.PluginSendPollResponse
+	121, // 326: conduit.v1.PluginService.ClosePoll:output_type -> conduit.v1.PluginClosePollResponse
+	123, // 327: conduit.v1.PluginService.GetPollVoters:output_type -> conduit.v1.PluginGetPollVotersResponse
+	127, // 328: conduit.v1.PluginService.ClickButton:output_type -> conduit.v1.PluginClickButtonResponse
+	135, // 329: conduit.v1.PluginService.EditMessage:output_type -> conduit.v1.PluginEditMessageResponse
+	137, // 330: conduit.v1.PluginService.DeleteMessage:output_type -> conduit.v1.PluginDeleteMessageResponse
+	139, // 331: conduit.v1.PluginService.PinMessage:output_type -> conduit.v1.PluginPinMessageResponse
+	143, // 332: conduit.v1.PluginService.MarkRead:output_type -> conduit.v1.PluginMarkReadResponse
+	147, // 333: conduit.v1.PluginService.DownloadMedia:output_type -> conduit.v1.PluginDownloadMediaResponse
+	6,   // 334: conduit.v1.PluginService.GetManifest:output_type -> conduit.v1.PluginManifest
+	174, // 335: conduit.v1.PluginService.GroupAdmin:output_type -> conduit.v1.PluginGroupAdminResponse
+	177, // 336: conduit.v1.PluginService.SearchDirectory:output_type -> conduit.v1.PluginSearchDirectoryResponse
+	151, // 337: conduit.v1.PluginService.ForwardMessage:output_type -> conduit.v1.PluginForwardMessageResponse
+	155, // 338: conduit.v1.PluginService.SendChatAction:output_type -> conduit.v1.PluginChatActionResponse
+	164, // 339: conduit.v1.PluginService.SaveDraft:output_type -> conduit.v1.PluginSaveDraftResponse
+	166, // 340: conduit.v1.PluginService.ClearDraft:output_type -> conduit.v1.PluginClearDraftResponse
+	199, // 341: conduit.v1.PluginService.UpdateConversationState:output_type -> conduit.v1.PluginConversationStateResponse
+	201, // 342: conduit.v1.PluginService.DeleteConversation:output_type -> conduit.v1.PluginDeleteConversationResponse
+	203, // 343: conduit.v1.PluginService.ListFolders:output_type -> conduit.v1.PluginFolderListResponse
+	205, // 344: conduit.v1.PluginService.UpdateFolder:output_type -> conduit.v1.PluginUpdateFolderResponse
+	215, // 345: conduit.v1.PluginService.CreateGroup:output_type -> conduit.v1.PluginCreateGroupResponse
+	217, // 346: conduit.v1.PluginService.UpdateGroupInfo:output_type -> conduit.v1.PluginUpdateGroupInfoResponse
+	219, // 347: conduit.v1.PluginService.ManageInviteLink:output_type -> conduit.v1.PluginManageInviteLinkResponse
+	221, // 348: conduit.v1.PluginService.ManageGroupMember:output_type -> conduit.v1.PluginManageGroupMemberResponse
+	228, // 349: conduit.v1.PluginService.ManageForumTopics:output_type -> conduit.v1.PluginForumTopicsResponse
+	233, // 350: conduit.v1.PluginService.GetPostComments:output_type -> conduit.v1.PluginPostCommentsResponse
+	246, // 351: conduit.v1.PluginService.SendInteractiveMessage:output_type -> conduit.v1.PluginInteractiveResponse
+	255, // 352: conduit.v1.PluginService.BlockContact:output_type -> conduit.v1.PluginBlockContactResponse
+	259, // 353: conduit.v1.PluginService.UpdateOwnProfile:output_type -> conduit.v1.PluginUpdateOwnProfileResponse
+	263, // 354: conduit.v1.PluginService.SubmitAuthStep:output_type -> conduit.v1.PluginSubmitAuthStepResponse
+	273, // 355: conduit.v1.PluginService.ListStatuses:output_type -> conduit.v1.PluginListStatusesResponse
+	268, // 356: conduit.v1.PluginService.SendEventRsvp:output_type -> conduit.v1.PluginEventRsvpResponse
+	239, // [239:357] is the sub-list for method output_type
+	121, // [121:239] is the sub-list for method input_type
+	121, // [121:121] is the sub-list for extension type_name
+	121, // [121:121] is the sub-list for extension extendee
+	0,   // [0:121] is the sub-list for field type_name
 }
 
 func init() { file_conduit_proto_init() }
@@ -21073,7 +21632,7 @@ func file_conduit_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_conduit_proto_rawDesc), len(file_conduit_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   272,
+			NumMessages:   281,
 			NumExtensions: 0,
 			NumServices:   2,
 		},
