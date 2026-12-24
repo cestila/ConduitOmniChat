@@ -15,8 +15,8 @@ const CHANNELS_PATH = path.join(SHIM_DIR, 'channels.json');
 const SHIM_PATH = path.join(SHIM_DIR, 'conduit-shim.js');
 
 const VALID_OWNERS = ['t2-window', 't3-daemon', 't4-io'];
-const EXPECTED_METHOD_COUNT = 97;
-const EXPECTED_CHANNEL_COUNT = 96;
+const EXPECTED_METHOD_COUNT = 101;
+const EXPECTED_CHANNEL_COUNT = 100;
 
 // Contrato vigente del shell (reemplaza al `preload.js` retirado en T5b):
 // métodos declarados en `channels.json`, su aridad y los canales que referencia.
@@ -91,8 +91,8 @@ async function run() {
   const excluded = channelsData.excludedChannels || [];
   const owners = channelsData.owners || {};
 
-  check('el mapa declara los 97 métodos de window.conduitAPI', preload.methods.length === EXPECTED_METHOD_COUNT, `got ${preload.methods.length}`);
-  check('el mapa referencia los 96 canales IPC', preload.channels.size === EXPECTED_CHANNEL_COUNT, `got ${preload.channels.size}`);
+  check('el mapa declara los 101 métodos de window.conduitAPI', preload.methods.length === EXPECTED_METHOD_COUNT, `got ${preload.methods.length}`);
+  check('el mapa referencia los 100 canales IPC', preload.channels.size === EXPECTED_CHANNEL_COUNT, `got ${preload.channels.size}`);
   check('el mapa está versionado (version entero >= 1)', Number.isInteger(channelsData.version) && channelsData.version >= 1);
 
   const transport = makeTransport();

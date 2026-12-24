@@ -126,6 +126,11 @@ service ConduitService {
   // Fase 6: ecosistema extendido (estados e eventos de grupo)
   rpc ListStatuses(ListStatusesRequest) returns (ListStatusesResponse);
   rpc SendEventRsvp(SendEventRsvpRequest) returns (SendEventRsvpResponse);
+  // Stickers favoritos multi-cuenta y multi-proveedor
+  rpc ListFavoriteStickers(ListFavoriteStickersRequest) returns (ListFavoriteStickersResponse);
+  rpc SaveFavoriteSticker(SaveFavoriteStickerRequest) returns (SaveFavoriteStickerResponse);
+  rpc DeleteFavoriteSticker(DeleteFavoriteStickerRequest) returns (DeleteFavoriteStickerResponse);
+  rpc RecordFavoriteStickerUse(RecordFavoriteStickerUseRequest) returns (RecordFavoriteStickerUseResponse);
 }
 
 // PluginService es la interfaz que cada plugin de canal (Telegram, WhatsApp, etc.) expone al Core.
@@ -2161,4 +2166,53 @@ message PluginListStatusesRequest {
 message PluginListStatusesResponse {
   repeated StatusUpdate statuses = 1;
   string error_message = 2;
+}
+
+message FavoriteSticker {
+  string id = 1;
+  string name = 2;
+  string tags = 3;
+  string file_path = 4;
+  string mime_type = 5;
+  int64 file_size = 6;
+  bool is_animated = 7;
+  int32 use_count = 8;
+  int64 last_used_at_unix = 9;
+  int64 created_at_unix = 10;
+}
+
+message ListFavoriteStickersRequest {
+  string query = 1;
+}
+
+message ListFavoriteStickersResponse {
+  repeated FavoriteSticker stickers = 1;
+}
+
+message SaveFavoriteStickerRequest {
+  string source_path = 1;
+  string name = 2;
+  string tags = 3;
+  string mime_type = 4;
+  bool is_animated = 5;
+}
+
+message SaveFavoriteStickerResponse {
+  FavoriteSticker sticker = 1;
+}
+
+message DeleteFavoriteStickerRequest {
+  string id = 1;
+}
+
+message DeleteFavoriteStickerResponse {
+  bool success = 1;
+}
+
+message RecordFavoriteStickerUseRequest {
+  string id = 1;
+}
+
+message RecordFavoriteStickerUseResponse {
+  FavoriteSticker sticker = 1;
 }

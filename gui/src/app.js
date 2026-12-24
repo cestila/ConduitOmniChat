@@ -6405,10 +6405,219 @@ const EMOJI_GROUPS = [
   }
 ];
 
+let emojiPanelActiveTab = 'emojis';
+let favoriteStickersCache = [];
+let stickerSearchTimer = null;
+
+function buildStickerMediaSrc(filePath) {
+  if (!filePath) return '';
+  return resolvePlayableLocalMediaUrl(`local-media://${encodeURIComponent(filePath)}`);
+}
+
+async function loadFavoriteStickers(query = '') {
+  const api = window.conduitAPI;
+  if (!api || typeof api.listFavoriteStickers !== 'function') return [];
+  try {
+    const items = await api.listFavoriteStickers(String(query || '').trim());
+    favoriteStickersCache = Array.isArray(items) ? items : [];
+  } catch (err) {
+    console.warn('Error cargando stickers favoritos:', err);
+    favoriteStickersCache = [];
+  }
+  renderFavoriteStickersGrid(query);
+  return favoriteStickersCache;
+}
+
+function renderFavoriteStickersGrid(query = '') {
+  const panel = el.emojiPanel;
+  if (!panel || typeof panel.querySelector !== 'function') return;
+  const grid = panel.querySelector('.sticker-grid');
+  if (!grid) return;
+  grid.innerHTML = '';
+  const items = Array.isArray(favoriteStickersCache) ? favoriteStickersCache : [];
+  if (items.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'sticker-empty-state';
+    empty.textContent = String(query || '').trim()
+      ? 'No se encontraron stickers.'
+      : 'Aún no tienes stickers favoritos. Toca ★ en cualquier sticker para guardarlo.';
+    grid.appendChild(empty);
+    return;
+  }
+
+  items.forEach(st => {
+    const item = document.createElement('div');
+    item.className = 'sticker-fav-item';
+    item.title = st.tags ? `${st.name} (${st.tags})` : (st.name || 'Sticker');
+    item.dataset.stickerId = st.id || '';
+
+    const sendBtn = document.createElement('button');
+    sendBtn.type = 'button';
+    sendBtn.className = 'sticker-fav-send';
+    const isTgs = (st.mime_type || '').toLowerCase() === 'application/x-tgsticker' ||
+      String(st.file_path || st.name || '').toLowerCase().endsWith('.tgs');
+    if (isTgs) {
+      const icon = document.createElement('i');
+      icon.className = 'fa-solid fa-note-sticky';
+      sendBtn.appendChild(icon);
+    } else {
+      const img = document.createElement('img');
+      img.className = 'sticker-fav-img';
+      img.src = buildStickerMediaSrc(st.file_path);
+      img.alt = st.name || 'Sticker';
+      img.loading = 'lazy';
+      sendBtn.appendChild(img);
+    }
+    sendBtn.addEventListener('click', () => sendFavoriteSticker(st));
+    item.appendChild(sendBtn);
+
+    if (Number(st.use_count || 0) > 0) {
+      const badge = document.createElement('span');
+      badge.className = 'sticker-fav-count';
+      badge.textContent = String(st.use_count);
+      item.appendChild(badge);
+    }
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'sticker-fav-delete';
+    delBtn.title = 'Quitar de favoritos';
+    delBtn.textContent = '×';
+    delBtn.addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      await deleteFavoriteStickerById(st.id);
+    });
+    item.appendChild(delBtn);
+
+    grid.appendChild(item);
+  });
+}
+
+async function sendFavoriteSticker(st) {
+  if (!st || !st.file_path) return;
+  const convId = state.activeConversationId;
+  if (!convId) {
+    showNotice('Abrí una conversación para enviar el sticker', true);
+    return;
+  }
+  const api = window.conduitAPI;
+  if (!api || typeof api.sendMessage !== 'function') return;
+  const targetChannelId = (typeof getActiveTargetChannelId === 'function' ? getActiveTargetChannelId() : '') || '';
+  const attachment = {
+    file_path: st.file_path,
+    file_name: st.name || 'sticker.webp',
+    mime_type: st.mime_type || 'image/webp',
+    file_size: Number(st.file_size || 0),
+    is_animated: Boolean(st.is_animated),
+  };
+  try {
+    await api.sendMessage(convId, '', targetChannelId, '', [attachment]);
+    if (st.id && typeof api.recordFavoriteStickerUse === 'function') {
+      await api.recordFavoriteStickerUse(st.id);
+    }
+    toggleEmojiPanel(false);
+  } catch (err) {
+    console.error('Error enviando sticker favorito:', err);
+    showNotice(`No se pudo enviar el sticker: ${err?.message || err}`, true);
+  }
+}
+
+async function deleteFavoriteStickerById(id) {
+  const api = window.conduitAPI;
+  if (!id || !api || typeof api.deleteFavoriteSticker !== 'function') return;
+  try {
+    await api.deleteFavoriteSticker(id);
+    const searchInput = el.emojiPanel && el.emojiPanel.querySelector
+      ? el.emojiPanel.querySelector('.sticker-search-input')
+      : null;
+    await loadFavoriteStickers(searchInput ? searchInput.value : '');
+  } catch (err) {
+    console.error('Error eliminando sticker favorito:', err);
+    showNotice('No se pudo eliminar el sticker', true);
+  }
+}
+
+async function saveStickerFromAttachment(btn) {
+  if (!btn || !window.conduitAPI || typeof window.conduitAPI.saveFavoriteSticker !== 'function') return;
+  const sourcePath = btn.getAttribute('data-sticker-path') || '';
+  if (!sourcePath) {
+    showNotice('Descargá el sticker primero para guardarlo como favorito', true);
+    return;
+  }
+  const rawName = btn.getAttribute('data-sticker-name') || 'sticker.webp';
+  const mimeType = btn.getAttribute('data-sticker-mime') || 'image/webp';
+  const isAnimated = btn.getAttribute('data-sticker-animated') === 'true';
+  let name = rawName;
+  let tags = '';
+  if (typeof window.prompt === 'function') {
+    const input = window.prompt('Etiquetas o nombre para buscar este sticker (opcional):', '');
+    if (input === null) return;
+    const trimmed = String(input).trim();
+    if (trimmed) {
+      name = trimmed;
+      tags = trimmed;
+    }
+  }
+  try {
+    await window.conduitAPI.saveFavoriteSticker(sourcePath, name, tags, mimeType, isAnimated);
+    btn.classList.add('saved');
+    showNotice('Sticker guardado en favoritos');
+    if (emojiPanelActiveTab === 'stickers') {
+      const searchInput = el.emojiPanel && el.emojiPanel.querySelector
+        ? el.emojiPanel.querySelector('.sticker-search-input')
+        : null;
+      await loadFavoriteStickers(searchInput ? searchInput.value : '');
+    }
+  } catch (err) {
+    console.error('Error guardando sticker favorito:', err);
+    showNotice(`No se pudo guardar el sticker: ${err?.message || err}`, true);
+  }
+}
+
+function setEmojiPanelTab(tab) {
+  const panel = el.emojiPanel;
+  if (!panel) return;
+  emojiPanelActiveTab = tab === 'stickers' ? 'stickers' : 'emojis';
+  if (typeof panel.querySelectorAll === 'function') {
+    panel.querySelectorAll('.emoji-panel-tab').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.tab === emojiPanelActiveTab);
+    });
+  }
+  const emojiBody = typeof panel.querySelector === 'function' ? panel.querySelector('.emoji-panel-body') : null;
+  const stickerBody = typeof panel.querySelector === 'function' ? panel.querySelector('.sticker-panel-body') : null;
+  if (emojiBody) emojiBody.classList.toggle('hidden', emojiPanelActiveTab !== 'emojis');
+  if (stickerBody) stickerBody.classList.toggle('hidden', emojiPanelActiveTab !== 'stickers');
+  if (emojiPanelActiveTab === 'stickers') {
+    const searchInput = stickerBody && stickerBody.querySelector ? stickerBody.querySelector('.sticker-search-input') : null;
+    loadFavoriteStickers(searchInput ? searchInput.value : '');
+  }
+}
+
 function buildEmojiPanel() {
   const panel = el.emojiPanel;
   if (!panel || panel.dataset.built === 'true') return;
 
+  const tabs = document.createElement('div');
+  tabs.className = 'emoji-panel-tabs';
+  [
+    { id: 'emojis', label: 'Emojis' },
+    { id: 'stickers', label: 'Stickers' }
+  ].forEach(tab => {
+    const tabBtn = document.createElement('button');
+    tabBtn.type = 'button';
+    tabBtn.className = `emoji-panel-tab${tab.id === 'emojis' ? ' active' : ''}`;
+    tabBtn.dataset.tab = tab.id;
+    tabBtn.textContent = tab.label;
+    tabBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      setEmojiPanelTab(tab.id);
+    });
+    tabs.appendChild(tabBtn);
+  });
+  panel.appendChild(tabs);
+
+  const emojiBody = document.createElement('div');
+  emojiBody.className = 'emoji-panel-body';
   EMOJI_GROUPS.forEach(group => {
     const section = document.createElement('div');
     section.className = 'emoji-group';
@@ -6431,8 +6640,30 @@ function buildEmojiPanel() {
     });
 
     section.appendChild(grid);
-    panel.appendChild(section);
+    emojiBody.appendChild(section);
   });
+  panel.appendChild(emojiBody);
+
+  const stickerBody = document.createElement('div');
+  stickerBody.className = 'sticker-panel-body hidden';
+  const searchInput = document.createElement('input');
+  searchInput.type = 'search';
+  searchInput.className = 'sticker-search-input';
+  searchInput.placeholder = 'Buscar stickers...';
+  searchInput.setAttribute('aria-label', 'Buscar stickers favoritos');
+  searchInput.addEventListener('input', () => {
+    if (stickerSearchTimer) clearTimeout(stickerSearchTimer);
+    const q = searchInput.value;
+    stickerSearchTimer = setTimeout(() => {
+      loadFavoriteStickers(q);
+    }, 150);
+  });
+  stickerBody.appendChild(searchInput);
+
+  const stickerGrid = document.createElement('div');
+  stickerGrid.className = 'sticker-grid';
+  stickerBody.appendChild(stickerGrid);
+  panel.appendChild(stickerBody);
 
   panel.dataset.built = 'true';
 }
@@ -6445,6 +6676,10 @@ function toggleEmojiPanel(force) {
   const shouldOpen = force === undefined ? !isOpen : Boolean(force);
   if (shouldOpen) {
     toggleComposerToolsMenu(false);
+    if (emojiPanelActiveTab === 'stickers') {
+      const searchInput = typeof panel.querySelector === 'function' ? panel.querySelector('.sticker-search-input') : null;
+      loadFavoriteStickers(searchInput ? searchInput.value : '');
+    }
   }
   panel.classList.toggle('hidden', !shouldOpen);
 }
@@ -7696,17 +7931,23 @@ function renderCachedAttachmentHTML(att) {
     const isGif = mime.includes('gif') || name.toLowerCase().endsWith('.gif') || !!att.is_animated;
     const isSticker = mime.includes('webp') || name.toLowerCase().startsWith('stk_');
     const wrapperClass = isSticker ? 'media-sticker-wrapper' : 'media-photo-wrapper';
+    const starBtn = isSticker && att.local_path
+      ? `<button type="button" class="sticker-star-btn" title="Guardar sticker en favoritos" data-sticker-path="${safePath}" data-sticker-name="${escapeHTML(name)}" data-sticker-mime="${escapeHTML(mime)}" data-sticker-animated="${att.is_animated ? 'true' : 'false'}" onclick="event.stopPropagation(); saveStickerFromAttachment(this)"><i class="fa-solid fa-star"></i></button>`
+      : '';
     return `
       <div class="${wrapperClass}" data-media-src="${escapeHTML(src)}" data-media-type="image" data-media-name="${escapeHTML(name)}" data-media-path="${safePath}" data-media-att-id="${escapeHTML(att.id || '')}" onclick="openMediaLightbox(this.getAttribute('data-media-src'), this.getAttribute('data-media-type'), this.getAttribute('data-media-name'), this.getAttribute('data-media-path'), this.getAttribute('data-media-att-id'))">
         <img class="media-photo-img${isSticker ? ' media-sticker-img' : ''}" src="${escapeHTML(src)}" alt="${escapeHTML(name)}" loading="lazy" />
         ${isGif ? `<div class="media-photo-overlay"><i class="fa-solid fa-play"></i> GIF</div>` : ''}
-        ${isSticker ? `<div class="media-photo-overlay"><i class="fa-solid fa-note-sticky"></i> Sticker</div>` : ''}
+        ${isSticker ? `<div class="media-photo-overlay"><i class="fa-solid fa-note-sticky"></i> Sticker</div>${starBtn}` : ''}
       </div>
     `;
   }
   // Sticker animado de Telegram (.tgs): sin reproducción nativa, tarjeta identificable.
   if (mime === 'application/x-tgsticker' || name.toLowerCase().endsWith('.tgs')) {
-    return `<div class="media-sticker-card"><i class="fa-solid fa-note-sticky"></i><span>${escapeHTML(name)}</span></div>`;
+    const starBtn = att.local_path
+      ? `<button type="button" class="sticker-star-btn" title="Guardar sticker en favoritos" data-sticker-path="${safePath}" data-sticker-name="${escapeHTML(name)}" data-sticker-mime="${escapeHTML(mime)}" data-sticker-animated="true" onclick="event.stopPropagation(); saveStickerFromAttachment(this)"><i class="fa-solid fa-star"></i></button>`
+      : '';
+    return `<div class="media-sticker-card"><i class="fa-solid fa-note-sticky"></i><span>${escapeHTML(name)}</span>${starBtn}</div>`;
   }
 
   // 2. Videos (GIF/video nota se reproducen solos, sin controles)

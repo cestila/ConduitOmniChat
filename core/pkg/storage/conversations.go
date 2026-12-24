@@ -630,12 +630,25 @@ func (d *DB) enrichProtoMessages(ctx context.Context, list []*conduitv1.ProtoMes
 		}
 	}
 
-	// 3. Cargar reacciones asociadas
+	// 3. Cargar reacciones asociadas (enriqueciendo IDs crudos a nombres de contacto)
 	reactsMap, err := d.GetReactionsByMessageIDs(ctx, msgIDs)
 	if err == nil && len(reactsMap) > 0 {
+		providerByChannel := map[string]string{}
 		for _, m := range list {
 			if rList, exists := reactsMap[m.Id]; exists {
-				for _, r := range rList {
+				provider := ""
+				if m.ChannelId != "" {
+					if p, ok := providerByChannel[m.ChannelId]; ok {
+						provider = p
+					} else {
+						if ch, _ := d.GetChannelByID(ctx, m.ChannelId); ch != nil {
+							provider = string(ch.Provider)
+						}
+						providerByChannel[m.ChannelId] = provider
+					}
+				}
+				enriched := d.EnrichReactionSenders(ctx, m.ConversationId, provider, rList)
+				for _, r := range enriched {
 					m.Reactions = append(m.Reactions, &conduitv1.ProtoReaction{
 						Emoji:      r.Emoji,
 						Count:      int32(r.Count),

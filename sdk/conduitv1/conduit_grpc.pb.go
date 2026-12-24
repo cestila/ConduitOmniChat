@@ -19,79 +19,83 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	ConduitService_SendMessage_FullMethodName             = "/conduit.v1.ConduitService/SendMessage"
-	ConduitService_StreamEvents_FullMethodName            = "/conduit.v1.ConduitService/StreamEvents"
-	ConduitService_ListConversations_FullMethodName       = "/conduit.v1.ConduitService/ListConversations"
-	ConduitService_GetConversationDetails_FullMethodName  = "/conduit.v1.ConduitService/GetConversationDetails"
-	ConduitService_GetMessages_FullMethodName             = "/conduit.v1.ConduitService/GetMessages"
-	ConduitService_GetPinnedMessages_FullMethodName       = "/conduit.v1.ConduitService/GetPinnedMessages"
-	ConduitService_SearchMessages_FullMethodName          = "/conduit.v1.ConduitService/SearchMessages"
-	ConduitService_ListContacts_FullMethodName            = "/conduit.v1.ConduitService/ListContacts"
-	ConduitService_MergeContacts_FullMethodName           = "/conduit.v1.ConduitService/MergeContacts"
-	ConduitService_SplitChannel_FullMethodName            = "/conduit.v1.ConduitService/SplitChannel"
-	ConduitService_SyncContacts_FullMethodName            = "/conduit.v1.ConduitService/SyncContacts"
-	ConduitService_StartChat_FullMethodName               = "/conduit.v1.ConduitService/StartChat"
-	ConduitService_RenameContact_FullMethodName           = "/conduit.v1.ConduitService/RenameContact"
-	ConduitService_SetContactIdentity_FullMethodName      = "/conduit.v1.ConduitService/SetContactIdentity"
-	ConduitService_FindContactsByIdentity_FullMethodName  = "/conduit.v1.ConduitService/FindContactsByIdentity"
-	ConduitService_ListAccounts_FullMethodName            = "/conduit.v1.ConduitService/ListAccounts"
-	ConduitService_AddAccount_FullMethodName              = "/conduit.v1.ConduitService/AddAccount"
-	ConduitService_RemoveAccount_FullMethodName           = "/conduit.v1.ConduitService/RemoveAccount"
-	ConduitService_ConnectAccount_FullMethodName          = "/conduit.v1.ConduitService/ConnectAccount"
-	ConduitService_DisconnectAccount_FullMethodName       = "/conduit.v1.ConduitService/DisconnectAccount"
-	ConduitService_ListPlugins_FullMethodName             = "/conduit.v1.ConduitService/ListPlugins"
-	ConduitService_InstallPlugin_FullMethodName           = "/conduit.v1.ConduitService/InstallPlugin"
-	ConduitService_TogglePlugin_FullMethodName            = "/conduit.v1.ConduitService/TogglePlugin"
-	ConduitService_UninstallPlugin_FullMethodName         = "/conduit.v1.ConduitService/UninstallPlugin"
-	ConduitService_UpdatePlugin_FullMethodName            = "/conduit.v1.ConduitService/UpdatePlugin"
-	ConduitService_CheckUpdates_FullMethodName            = "/conduit.v1.ConduitService/CheckUpdates"
-	ConduitService_MarkPluginsSeen_FullMethodName         = "/conduit.v1.ConduitService/MarkPluginsSeen"
-	ConduitService_GetSettings_FullMethodName             = "/conduit.v1.ConduitService/GetSettings"
-	ConduitService_UpdateSettings_FullMethodName          = "/conduit.v1.ConduitService/UpdateSettings"
-	ConduitService_GetStatus_FullMethodName               = "/conduit.v1.ConduitService/GetStatus"
-	ConduitService_SendReaction_FullMethodName            = "/conduit.v1.ConduitService/SendReaction"
-	ConduitService_SendVote_FullMethodName                = "/conduit.v1.ConduitService/SendVote"
-	ConduitService_SendPoll_FullMethodName                = "/conduit.v1.ConduitService/SendPoll"
-	ConduitService_ClosePoll_FullMethodName               = "/conduit.v1.ConduitService/ClosePoll"
-	ConduitService_GetPollVoters_FullMethodName           = "/conduit.v1.ConduitService/GetPollVoters"
-	ConduitService_ClickButton_FullMethodName             = "/conduit.v1.ConduitService/ClickButton"
-	ConduitService_EditMessage_FullMethodName             = "/conduit.v1.ConduitService/EditMessage"
-	ConduitService_DeleteMessage_FullMethodName           = "/conduit.v1.ConduitService/DeleteMessage"
-	ConduitService_PinMessage_FullMethodName              = "/conduit.v1.ConduitService/PinMessage"
-	ConduitService_MarkConversationRead_FullMethodName    = "/conduit.v1.ConduitService/MarkConversationRead"
-	ConduitService_DownloadAttachment_FullMethodName      = "/conduit.v1.ConduitService/DownloadAttachment"
-	ConduitService_AddGroupMember_FullMethodName          = "/conduit.v1.ConduitService/AddGroupMember"
-	ConduitService_RemoveGroupMember_FullMethodName       = "/conduit.v1.ConduitService/RemoveGroupMember"
-	ConduitService_SetGroupMemberRole_FullMethodName      = "/conduit.v1.ConduitService/SetGroupMemberRole"
-	ConduitService_LeaveGroup_FullMethodName              = "/conduit.v1.ConduitService/LeaveGroup"
-	ConduitService_SearchDirectory_FullMethodName         = "/conduit.v1.ConduitService/SearchDirectory"
-	ConduitService_ForwardMessage_FullMethodName          = "/conduit.v1.ConduitService/ForwardMessage"
-	ConduitService_SendChatAction_FullMethodName          = "/conduit.v1.ConduitService/SendChatAction"
-	ConduitService_SaveDraft_FullMethodName               = "/conduit.v1.ConduitService/SaveDraft"
-	ConduitService_ClearDraft_FullMethodName              = "/conduit.v1.ConduitService/ClearDraft"
-	ConduitService_ListDrafts_FullMethodName              = "/conduit.v1.ConduitService/ListDrafts"
-	ConduitService_UpdateConversationState_FullMethodName = "/conduit.v1.ConduitService/UpdateConversationState"
-	ConduitService_DeleteConversation_FullMethodName      = "/conduit.v1.ConduitService/DeleteConversation"
-	ConduitService_ClearConversation_FullMethodName       = "/conduit.v1.ConduitService/ClearConversation"
-	ConduitService_ListFolders_FullMethodName             = "/conduit.v1.ConduitService/ListFolders"
-	ConduitService_UpdateFolder_FullMethodName            = "/conduit.v1.ConduitService/UpdateFolder"
-	ConduitService_DeleteFolder_FullMethodName            = "/conduit.v1.ConduitService/DeleteFolder"
-	ConduitService_CreateGroup_FullMethodName             = "/conduit.v1.ConduitService/CreateGroup"
-	ConduitService_UpdateGroupInfo_FullMethodName         = "/conduit.v1.ConduitService/UpdateGroupInfo"
-	ConduitService_ManageInviteLink_FullMethodName        = "/conduit.v1.ConduitService/ManageInviteLink"
-	ConduitService_ManageGroupMember_FullMethodName       = "/conduit.v1.ConduitService/ManageGroupMember"
-	ConduitService_ListForumTopics_FullMethodName         = "/conduit.v1.ConduitService/ListForumTopics"
-	ConduitService_ManageForumTopic_FullMethodName        = "/conduit.v1.ConduitService/ManageForumTopic"
-	ConduitService_GetPostComments_FullMethodName         = "/conduit.v1.ConduitService/GetPostComments"
-	ConduitService_ListBotCommands_FullMethodName         = "/conduit.v1.ConduitService/ListBotCommands"
-	ConduitService_SendInteractiveMessage_FullMethodName  = "/conduit.v1.ConduitService/SendInteractiveMessage"
-	ConduitService_ListScheduledMessages_FullMethodName   = "/conduit.v1.ConduitService/ListScheduledMessages"
-	ConduitService_CancelScheduledMessage_FullMethodName  = "/conduit.v1.ConduitService/CancelScheduledMessage"
-	ConduitService_BlockContact_FullMethodName            = "/conduit.v1.ConduitService/BlockContact"
-	ConduitService_UpdateOwnProfile_FullMethodName        = "/conduit.v1.ConduitService/UpdateOwnProfile"
-	ConduitService_SubmitAuthStep_FullMethodName          = "/conduit.v1.ConduitService/SubmitAuthStep"
-	ConduitService_ListStatuses_FullMethodName            = "/conduit.v1.ConduitService/ListStatuses"
-	ConduitService_SendEventRsvp_FullMethodName           = "/conduit.v1.ConduitService/SendEventRsvp"
+	ConduitService_SendMessage_FullMethodName              = "/conduit.v1.ConduitService/SendMessage"
+	ConduitService_StreamEvents_FullMethodName             = "/conduit.v1.ConduitService/StreamEvents"
+	ConduitService_ListConversations_FullMethodName        = "/conduit.v1.ConduitService/ListConversations"
+	ConduitService_GetConversationDetails_FullMethodName   = "/conduit.v1.ConduitService/GetConversationDetails"
+	ConduitService_GetMessages_FullMethodName              = "/conduit.v1.ConduitService/GetMessages"
+	ConduitService_GetPinnedMessages_FullMethodName        = "/conduit.v1.ConduitService/GetPinnedMessages"
+	ConduitService_SearchMessages_FullMethodName           = "/conduit.v1.ConduitService/SearchMessages"
+	ConduitService_ListContacts_FullMethodName             = "/conduit.v1.ConduitService/ListContacts"
+	ConduitService_MergeContacts_FullMethodName            = "/conduit.v1.ConduitService/MergeContacts"
+	ConduitService_SplitChannel_FullMethodName             = "/conduit.v1.ConduitService/SplitChannel"
+	ConduitService_SyncContacts_FullMethodName             = "/conduit.v1.ConduitService/SyncContacts"
+	ConduitService_StartChat_FullMethodName                = "/conduit.v1.ConduitService/StartChat"
+	ConduitService_RenameContact_FullMethodName            = "/conduit.v1.ConduitService/RenameContact"
+	ConduitService_SetContactIdentity_FullMethodName       = "/conduit.v1.ConduitService/SetContactIdentity"
+	ConduitService_FindContactsByIdentity_FullMethodName   = "/conduit.v1.ConduitService/FindContactsByIdentity"
+	ConduitService_ListAccounts_FullMethodName             = "/conduit.v1.ConduitService/ListAccounts"
+	ConduitService_AddAccount_FullMethodName               = "/conduit.v1.ConduitService/AddAccount"
+	ConduitService_RemoveAccount_FullMethodName            = "/conduit.v1.ConduitService/RemoveAccount"
+	ConduitService_ConnectAccount_FullMethodName           = "/conduit.v1.ConduitService/ConnectAccount"
+	ConduitService_DisconnectAccount_FullMethodName        = "/conduit.v1.ConduitService/DisconnectAccount"
+	ConduitService_ListPlugins_FullMethodName              = "/conduit.v1.ConduitService/ListPlugins"
+	ConduitService_InstallPlugin_FullMethodName            = "/conduit.v1.ConduitService/InstallPlugin"
+	ConduitService_TogglePlugin_FullMethodName             = "/conduit.v1.ConduitService/TogglePlugin"
+	ConduitService_UninstallPlugin_FullMethodName          = "/conduit.v1.ConduitService/UninstallPlugin"
+	ConduitService_UpdatePlugin_FullMethodName             = "/conduit.v1.ConduitService/UpdatePlugin"
+	ConduitService_CheckUpdates_FullMethodName             = "/conduit.v1.ConduitService/CheckUpdates"
+	ConduitService_MarkPluginsSeen_FullMethodName          = "/conduit.v1.ConduitService/MarkPluginsSeen"
+	ConduitService_GetSettings_FullMethodName              = "/conduit.v1.ConduitService/GetSettings"
+	ConduitService_UpdateSettings_FullMethodName           = "/conduit.v1.ConduitService/UpdateSettings"
+	ConduitService_GetStatus_FullMethodName                = "/conduit.v1.ConduitService/GetStatus"
+	ConduitService_SendReaction_FullMethodName             = "/conduit.v1.ConduitService/SendReaction"
+	ConduitService_SendVote_FullMethodName                 = "/conduit.v1.ConduitService/SendVote"
+	ConduitService_SendPoll_FullMethodName                 = "/conduit.v1.ConduitService/SendPoll"
+	ConduitService_ClosePoll_FullMethodName                = "/conduit.v1.ConduitService/ClosePoll"
+	ConduitService_GetPollVoters_FullMethodName            = "/conduit.v1.ConduitService/GetPollVoters"
+	ConduitService_ClickButton_FullMethodName              = "/conduit.v1.ConduitService/ClickButton"
+	ConduitService_EditMessage_FullMethodName              = "/conduit.v1.ConduitService/EditMessage"
+	ConduitService_DeleteMessage_FullMethodName            = "/conduit.v1.ConduitService/DeleteMessage"
+	ConduitService_PinMessage_FullMethodName               = "/conduit.v1.ConduitService/PinMessage"
+	ConduitService_MarkConversationRead_FullMethodName     = "/conduit.v1.ConduitService/MarkConversationRead"
+	ConduitService_DownloadAttachment_FullMethodName       = "/conduit.v1.ConduitService/DownloadAttachment"
+	ConduitService_AddGroupMember_FullMethodName           = "/conduit.v1.ConduitService/AddGroupMember"
+	ConduitService_RemoveGroupMember_FullMethodName        = "/conduit.v1.ConduitService/RemoveGroupMember"
+	ConduitService_SetGroupMemberRole_FullMethodName       = "/conduit.v1.ConduitService/SetGroupMemberRole"
+	ConduitService_LeaveGroup_FullMethodName               = "/conduit.v1.ConduitService/LeaveGroup"
+	ConduitService_SearchDirectory_FullMethodName          = "/conduit.v1.ConduitService/SearchDirectory"
+	ConduitService_ForwardMessage_FullMethodName           = "/conduit.v1.ConduitService/ForwardMessage"
+	ConduitService_SendChatAction_FullMethodName           = "/conduit.v1.ConduitService/SendChatAction"
+	ConduitService_SaveDraft_FullMethodName                = "/conduit.v1.ConduitService/SaveDraft"
+	ConduitService_ClearDraft_FullMethodName               = "/conduit.v1.ConduitService/ClearDraft"
+	ConduitService_ListDrafts_FullMethodName               = "/conduit.v1.ConduitService/ListDrafts"
+	ConduitService_UpdateConversationState_FullMethodName  = "/conduit.v1.ConduitService/UpdateConversationState"
+	ConduitService_DeleteConversation_FullMethodName       = "/conduit.v1.ConduitService/DeleteConversation"
+	ConduitService_ClearConversation_FullMethodName        = "/conduit.v1.ConduitService/ClearConversation"
+	ConduitService_ListFolders_FullMethodName              = "/conduit.v1.ConduitService/ListFolders"
+	ConduitService_UpdateFolder_FullMethodName             = "/conduit.v1.ConduitService/UpdateFolder"
+	ConduitService_DeleteFolder_FullMethodName             = "/conduit.v1.ConduitService/DeleteFolder"
+	ConduitService_CreateGroup_FullMethodName              = "/conduit.v1.ConduitService/CreateGroup"
+	ConduitService_UpdateGroupInfo_FullMethodName          = "/conduit.v1.ConduitService/UpdateGroupInfo"
+	ConduitService_ManageInviteLink_FullMethodName         = "/conduit.v1.ConduitService/ManageInviteLink"
+	ConduitService_ManageGroupMember_FullMethodName        = "/conduit.v1.ConduitService/ManageGroupMember"
+	ConduitService_ListForumTopics_FullMethodName          = "/conduit.v1.ConduitService/ListForumTopics"
+	ConduitService_ManageForumTopic_FullMethodName         = "/conduit.v1.ConduitService/ManageForumTopic"
+	ConduitService_GetPostComments_FullMethodName          = "/conduit.v1.ConduitService/GetPostComments"
+	ConduitService_ListBotCommands_FullMethodName          = "/conduit.v1.ConduitService/ListBotCommands"
+	ConduitService_SendInteractiveMessage_FullMethodName   = "/conduit.v1.ConduitService/SendInteractiveMessage"
+	ConduitService_ListScheduledMessages_FullMethodName    = "/conduit.v1.ConduitService/ListScheduledMessages"
+	ConduitService_CancelScheduledMessage_FullMethodName   = "/conduit.v1.ConduitService/CancelScheduledMessage"
+	ConduitService_BlockContact_FullMethodName             = "/conduit.v1.ConduitService/BlockContact"
+	ConduitService_UpdateOwnProfile_FullMethodName         = "/conduit.v1.ConduitService/UpdateOwnProfile"
+	ConduitService_SubmitAuthStep_FullMethodName           = "/conduit.v1.ConduitService/SubmitAuthStep"
+	ConduitService_ListStatuses_FullMethodName             = "/conduit.v1.ConduitService/ListStatuses"
+	ConduitService_SendEventRsvp_FullMethodName            = "/conduit.v1.ConduitService/SendEventRsvp"
+	ConduitService_ListFavoriteStickers_FullMethodName     = "/conduit.v1.ConduitService/ListFavoriteStickers"
+	ConduitService_SaveFavoriteSticker_FullMethodName      = "/conduit.v1.ConduitService/SaveFavoriteSticker"
+	ConduitService_DeleteFavoriteSticker_FullMethodName    = "/conduit.v1.ConduitService/DeleteFavoriteSticker"
+	ConduitService_RecordFavoriteStickerUse_FullMethodName = "/conduit.v1.ConduitService/RecordFavoriteStickerUse"
 )
 
 // ConduitServiceClient is the client API for ConduitService service.
@@ -201,6 +205,11 @@ type ConduitServiceClient interface {
 	// Fase 6: ecosistema extendido (estados e eventos de grupo)
 	ListStatuses(ctx context.Context, in *ListStatusesRequest, opts ...grpc.CallOption) (*ListStatusesResponse, error)
 	SendEventRsvp(ctx context.Context, in *SendEventRsvpRequest, opts ...grpc.CallOption) (*SendEventRsvpResponse, error)
+	// Stickers favoritos multi-cuenta y multi-proveedor
+	ListFavoriteStickers(ctx context.Context, in *ListFavoriteStickersRequest, opts ...grpc.CallOption) (*ListFavoriteStickersResponse, error)
+	SaveFavoriteSticker(ctx context.Context, in *SaveFavoriteStickerRequest, opts ...grpc.CallOption) (*SaveFavoriteStickerResponse, error)
+	DeleteFavoriteSticker(ctx context.Context, in *DeleteFavoriteStickerRequest, opts ...grpc.CallOption) (*DeleteFavoriteStickerResponse, error)
+	RecordFavoriteStickerUse(ctx context.Context, in *RecordFavoriteStickerUseRequest, opts ...grpc.CallOption) (*RecordFavoriteStickerUseResponse, error)
 }
 
 type conduitServiceClient struct {
@@ -950,6 +959,46 @@ func (c *conduitServiceClient) SendEventRsvp(ctx context.Context, in *SendEventR
 	return out, nil
 }
 
+func (c *conduitServiceClient) ListFavoriteStickers(ctx context.Context, in *ListFavoriteStickersRequest, opts ...grpc.CallOption) (*ListFavoriteStickersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListFavoriteStickersResponse)
+	err := c.cc.Invoke(ctx, ConduitService_ListFavoriteStickers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) SaveFavoriteSticker(ctx context.Context, in *SaveFavoriteStickerRequest, opts ...grpc.CallOption) (*SaveFavoriteStickerResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SaveFavoriteStickerResponse)
+	err := c.cc.Invoke(ctx, ConduitService_SaveFavoriteSticker_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) DeleteFavoriteSticker(ctx context.Context, in *DeleteFavoriteStickerRequest, opts ...grpc.CallOption) (*DeleteFavoriteStickerResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteFavoriteStickerResponse)
+	err := c.cc.Invoke(ctx, ConduitService_DeleteFavoriteSticker_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conduitServiceClient) RecordFavoriteStickerUse(ctx context.Context, in *RecordFavoriteStickerUseRequest, opts ...grpc.CallOption) (*RecordFavoriteStickerUseResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecordFavoriteStickerUseResponse)
+	err := c.cc.Invoke(ctx, ConduitService_RecordFavoriteStickerUse_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ConduitServiceServer is the server API for ConduitService service.
 // All implementations must embed UnimplementedConduitServiceServer
 // for forward compatibility.
@@ -1057,6 +1106,11 @@ type ConduitServiceServer interface {
 	// Fase 6: ecosistema extendido (estados e eventos de grupo)
 	ListStatuses(context.Context, *ListStatusesRequest) (*ListStatusesResponse, error)
 	SendEventRsvp(context.Context, *SendEventRsvpRequest) (*SendEventRsvpResponse, error)
+	// Stickers favoritos multi-cuenta y multi-proveedor
+	ListFavoriteStickers(context.Context, *ListFavoriteStickersRequest) (*ListFavoriteStickersResponse, error)
+	SaveFavoriteSticker(context.Context, *SaveFavoriteStickerRequest) (*SaveFavoriteStickerResponse, error)
+	DeleteFavoriteSticker(context.Context, *DeleteFavoriteStickerRequest) (*DeleteFavoriteStickerResponse, error)
+	RecordFavoriteStickerUse(context.Context, *RecordFavoriteStickerUseRequest) (*RecordFavoriteStickerUseResponse, error)
 	mustEmbedUnimplementedConduitServiceServer()
 }
 
@@ -1285,6 +1339,18 @@ func (UnimplementedConduitServiceServer) ListStatuses(context.Context, *ListStat
 }
 func (UnimplementedConduitServiceServer) SendEventRsvp(context.Context, *SendEventRsvpRequest) (*SendEventRsvpResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SendEventRsvp not implemented")
+}
+func (UnimplementedConduitServiceServer) ListFavoriteStickers(context.Context, *ListFavoriteStickersRequest) (*ListFavoriteStickersResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListFavoriteStickers not implemented")
+}
+func (UnimplementedConduitServiceServer) SaveFavoriteSticker(context.Context, *SaveFavoriteStickerRequest) (*SaveFavoriteStickerResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SaveFavoriteSticker not implemented")
+}
+func (UnimplementedConduitServiceServer) DeleteFavoriteSticker(context.Context, *DeleteFavoriteStickerRequest) (*DeleteFavoriteStickerResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteFavoriteSticker not implemented")
+}
+func (UnimplementedConduitServiceServer) RecordFavoriteStickerUse(context.Context, *RecordFavoriteStickerUseRequest) (*RecordFavoriteStickerUseResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RecordFavoriteStickerUse not implemented")
 }
 func (UnimplementedConduitServiceServer) mustEmbedUnimplementedConduitServiceServer() {}
 func (UnimplementedConduitServiceServer) testEmbeddedByValue()                        {}
@@ -2614,6 +2680,78 @@ func _ConduitService_SendEventRsvp_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ConduitService_ListFavoriteStickers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListFavoriteStickersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).ListFavoriteStickers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_ListFavoriteStickers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).ListFavoriteStickers(ctx, req.(*ListFavoriteStickersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_SaveFavoriteSticker_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SaveFavoriteStickerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).SaveFavoriteSticker(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_SaveFavoriteSticker_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).SaveFavoriteSticker(ctx, req.(*SaveFavoriteStickerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_DeleteFavoriteSticker_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteFavoriteStickerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).DeleteFavoriteSticker(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_DeleteFavoriteSticker_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).DeleteFavoriteSticker(ctx, req.(*DeleteFavoriteStickerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConduitService_RecordFavoriteStickerUse_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecordFavoriteStickerUseRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConduitServiceServer).RecordFavoriteStickerUse(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConduitService_RecordFavoriteStickerUse_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConduitServiceServer).RecordFavoriteStickerUse(ctx, req.(*RecordFavoriteStickerUseRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ConduitService_ServiceDesc is the grpc.ServiceDesc for ConduitService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -2908,6 +3046,22 @@ var ConduitService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SendEventRsvp",
 			Handler:    _ConduitService_SendEventRsvp_Handler,
+		},
+		{
+			MethodName: "ListFavoriteStickers",
+			Handler:    _ConduitService_ListFavoriteStickers_Handler,
+		},
+		{
+			MethodName: "SaveFavoriteSticker",
+			Handler:    _ConduitService_SaveFavoriteSticker_Handler,
+		},
+		{
+			MethodName: "DeleteFavoriteSticker",
+			Handler:    _ConduitService_DeleteFavoriteSticker_Handler,
+		},
+		{
+			MethodName: "RecordFavoriteStickerUse",
+			Handler:    _ConduitService_RecordFavoriteStickerUse_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

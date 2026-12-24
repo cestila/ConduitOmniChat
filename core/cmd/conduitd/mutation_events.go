@@ -105,6 +105,6 @@ func applyReactionEvent(ctx context.Context, db *storage.DB, bus *eventbus.Bus, 
 		_ = db.AddReaction(ctx, targetMsg.ID, sender, emoji)
 	}
 	reactsMap, _ := db.GetReactionsByMessageIDs(ctx, []string{targetMsg.ID})
-	targetMsg.Reactions = reactsMap[targetMsg.ID]
+	targetMsg.Reactions = db.EnrichReactionSenders(ctx, targetMsg.ConversationID, string(provider), reactsMap[targetMsg.ID])
 	bus.Publish(eventbus.EventMessageUpdated, targetMsg)
 }
