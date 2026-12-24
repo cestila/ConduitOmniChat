@@ -14,6 +14,16 @@ listed under an **SDK** heading inside each version.
 
 ## [Unreleased]
 
+## [1.0.7] - 2026-12-24
+
+### Added
+
+- Favorite cross-provider stickers: new **Stickers** tab inside the emoji panel (`#emoji-panel`) with search by name/tags, most-used-first ordering (`use_count DESC, last_used_at DESC, created_at DESC`), persistent SHA-256 deduplicated storage in `~/.local/share/conduit/stickers`, hover delete, and ★ favorite button on sticker attachments in chat.
+
+### Fixed
+
+- Reaction sender names: resolve contact names (`Tú` for `me`/`YO`, strip WhatsApp `:device` suffixes, and look up `contact_channels` → `contacts` → phone → group participants) across history hydration, live events, and `SendReaction` instead of displaying raw IDs.
+
 ## [1.0.6] - 2026-12-24
 
 ### Added
